@@ -618,9 +618,12 @@ mod tests {
         let named = |v: &str| PIECE_META.replace(r#""temperature":1.4"#, &format!(r#""temperature":1.4,"accept_min_confidence":{v}"#));
         assert_eq!(gate(&named("0.95")).unwrap(), 0.95);
         assert_eq!(gate(&named("1")).unwrap(), 1.0);
-        for bad in ["0", "-0.2", "1.5", "1e40"] {
+        for bad in ["0", "-0.2", "1.5"] {
             assert!(matches!(gate(&named(bad)), Err(ModelError::Meta(ref why)) if why.contains("accept_min_confidence")), "{bad}");
         }
+        // Past an f32, serde_json itself refuses the number when a crate of the build turns on its
+        // `float_roundtrip` (craft-wordmodel does), and hands over infinity when none does.
+        assert!(matches!(gate(&named("1e40")), Err(ModelError::Meta(_))));
         assert!(matches!(gate(&named("\"high\"")), Err(ModelError::Meta(_))));
     }
 
