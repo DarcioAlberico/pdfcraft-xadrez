@@ -332,6 +332,8 @@ pub(crate) fn seen(code: u16, drawable: impl FnMut(&str) -> bool) -> Seen {
 pub(crate) enum GlyphIcon {
     /// `⌓` better is: a circle's segment.
     BetterIs,
+    /// `⟳` development advantage: a circle with an arrow head at its open end.
+    Development,
     /// `⯺` connected pawns: two rings joined.
     ConnectedPawns,
     /// `⯻` isolated pawns: two rings kept apart by a bar.
@@ -358,6 +360,7 @@ pub(crate) enum GlyphIcon {
 pub(crate) fn glyph_icon(code: u16) -> Option<GlyphIcon> {
     Some(match nag::by_code(code)?.code {
         142 => GlyphIcon::BetterIs,
+        32 => GlyphIcon::Development,
         249 => GlyphIcon::ConnectedPawns,
         250 => GlyphIcon::IsolatedPawns,
         251 => GlyphIcon::DoubledPawns,
@@ -409,6 +412,13 @@ pub(crate) fn paint_icon(painter: &egui::Painter, rect: egui::Rect, color: egui:
                 .collect();
             vec![Shape::line(arc, stroke), line(at(0.1, 0.7), at(0.9, 0.7))]
         }
+        GlyphIcon::Development => {
+            // Clockwise from the right to the upper right, where the head is.
+            let (c, r) = (at(0.5, 0.52), 0.34 * side);
+            let angle = |i: usize| std::f32::consts::TAU * 0.85 * i as f32 / 24.0;
+            let arc: Vec<Pos2> = (0..=24).map(|i| c + r * vec2(angle(i).cos(), angle(i).sin())).collect();
+            vec![Shape::line(arc, stroke), line(at(0.7, 0.24), at(0.46, 0.24)), line(at(0.7, 0.24), at(0.7, 0.02))]
+        }
         GlyphIcon::ConnectedPawns => vec![ring(at(0.25, 0.5), 0.15), ring(at(0.75, 0.5), 0.15), line(at(0.4, 0.5), at(0.6, 0.5))],
         GlyphIcon::IsolatedPawns => vec![ring(at(0.2, 0.5), 0.14), ring(at(0.8, 0.5), 0.14), line(at(0.5, 0.25), at(0.5, 0.75))],
         GlyphIcon::DoubledPawns => vec![ring(at(0.5, 0.27), 0.15), ring(at(0.5, 0.73), 0.15)],
@@ -435,7 +445,7 @@ pub(crate) fn paint_icon(painter: &egui::Painter, rect: egui::Rect, color: egui:
 pub(crate) fn icon_label(ui: &mut egui::Ui, icon: GlyphIcon, size: f32, color: egui::Color32, name: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
     paint_icon(ui.painter(), rect, color, icon);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
     r.on_hover_text(name)
 }
 
@@ -815,7 +825,7 @@ pub(crate) fn palette_window(ctx: &egui::Context, chess: &mut ChessState, anchor
     // The glyphs the move shown has, ticked in the palette.
     let on: Vec<u16> = nag::NAGS.iter().map(|n| n.code).filter(|&c| has_glyph(board, c)).collect();
     let mut window = egui::Window::new(tl!("Glyph palette"))
-        .id(Id::new(PALETTE_ID))
+        .id(Id::unique(PALETTE_ID))
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
@@ -832,8 +842,8 @@ pub(crate) fn palette_window(ctx: &egui::Context, chess: &mut ChessState, anchor
     // opened low in the window) the palette moves up by what was missing, as far as the top. A
     // palette that still ended below the window moves up too. Once the list has its room it stays.
     let viewport = ctx.content_rect();
-    let shortfall = ctx.data_mut(|d| d.remove_temp::<f32>(Id::new(SHORTFALL_ID))).unwrap_or(0.0);
-    if let Some(last) = ctx.memory(|m| m.area_rect(Id::new(PALETTE_ID)))
+    let shortfall = ctx.data_mut(|d| d.remove_temp::<f32>(Id::unique(SHORTFALL_ID))).unwrap_or(0.0);
+    if let Some(last) = ctx.memory(|m| m.area_rect(Id::unique(PALETTE_ID)))
         && last.is_finite()
     {
         let up = shortfall.max(last.bottom() - viewport.bottom());
@@ -901,7 +911,7 @@ pub(crate) fn palette_buttons(ui: &mut egui::Ui, correction: bool, on: impl Fn(u
             let color = ui.style().interact_selectable(&r, selected).fg_stroke.color;
             paint_icon(ui.painter(), egui::Rect::from_center_size(r.rect.center(), egui::vec2(14.0, 14.0)), color, icon);
         }
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, name));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
         if r.on_hover_text(name).clicked() {
             chosen = Some(pick);
         }
@@ -1013,7 +1023,7 @@ pub(crate) fn more_assessments(ui: &mut egui::Ui, on: impl Fn(u16) -> bool) -> O
         let selected = on(n.code);
         let r = ui.selectable_label(selected, name);
         // Ticked for assistive technology as the palette's buttons are.
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, name));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
         if r.on_hover_text(codes).clicked() {
             chosen = Some(n.code);
         }
@@ -1036,7 +1046,7 @@ pub(crate) fn more_assessments(ui: &mut egui::Ui, on: impl Fn(u16) -> bool) -> O
         let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - BOTTOM_MARGIN;
         let room = if room.is_finite() { room } else { MIN_LIST };
         let height = room.clamp(FLOOR_LIST, MAX_LIST);
-        ui.data_mut(|d| d.insert_temp(Id::new(SHORTFALL_ID), (MIN_LIST - room).max(0.0)));
+        ui.data_mut(|d| d.insert_temp(Id::unique(SHORTFALL_ID), (MIN_LIST - room).max(0.0)));
         // As tall as that when it has more (a window that does not resize would otherwise keep it at its
         // first height), shorter when it has less.
         let area = egui::ScrollArea::vertical().id_salt("chess-palette-more-list");
@@ -1087,7 +1097,7 @@ pub(crate) fn glyph_menu(ui: &mut egui::Ui, board: &BoardState, node: NodeId) ->
                 let selected = has(code);
                 let shown = face(code, |s| drawable(&ctx, s));
                 let r = ui.add(egui::Button::new(egui::RichText::new(shown).monospace()).min_size(egui::vec2(26.0, 22.0)).selected(selected));
-                r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, name));
+                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
                 if r.on_hover_text(name).clicked() {
                     chosen = Some(code);
                 }
@@ -1352,13 +1362,9 @@ mod tests {
         }
         painted.dedup();
         let codes: Vec<u16> = painted.iter().map(|(c, _)| *c).collect();
-        assert_eq!(codes, [142, 254, 255, 240, 249, 250, 251, 252, 246, 247, 248]);
-        // A painted sign is one no bundled font draws, or a bishop sign, whose glyph is only a
-        // stand-in (no character exists).
-        for code in codes.into_iter().filter(|c| !(246..=248).contains(c)) {
-            let n = nag::by_code(code).unwrap();
-            assert!(n.glyph.is_none_or(|g| !drawable(&ctx, g)), "${code} could be text");
-        }
+        // These are painted even where a fallback face has a character for them (craft-fonts' Noto
+        // Sans Symbols does), so they look the same with and without it.
+        assert_eq!(codes, [32, 142, 254, 255, 240, 249, 250, 251, 252, 246, 247, 248]);
         // Painting never panics, whatever the box.
         let painter = ctx.layer_painter(egui::LayerId::background());
         for (_, icon) in painted {

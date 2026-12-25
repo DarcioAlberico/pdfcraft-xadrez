@@ -20,7 +20,7 @@
 //!
 //! **What is hashed once outlives an edit** (plan A9-I3b, §2.4): the memo keeps, for each object
 //! it hashed, the objects it refers to, so an edit that changed some objects
-//! ([`pdfcraft_cos::ReadState::changed`]) forgets the hashes of those and of whatever reaches them,
+//! ([`pdfcraft_cos::ObjectState::changed`]) forgets the hashes of those and of whatever reaches them,
 //! and nothing else ([`KeyMemo::forget`]): a new Title hashes no page again, an edit to one page
 //! hashes that page.
 
@@ -210,7 +210,7 @@ impl<H: KeyHasher> KeyMemo<H> {
         Some(h.finish())
     }
 
-    /// The document changed: `changed` (by number, [`pdfcraft_cos::ReadState::changed`]) are the
+    /// The document changed: `changed` (by number, [`pdfcraft_cos::ObjectState::changed`]) are the
     /// objects it reads differently now. The hashes of those, and of every object, page and
     /// catalog that refers to one of them however deep, are forgotten; the rest stand. A page
     /// that had no key is worked out again.

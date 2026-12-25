@@ -198,7 +198,8 @@ pub fn add_operators(doc: &mut Document, page: usize, ops: &[u8]) -> Result<(), 
     content.extend_from_slice(b"q\n");
     content.extend_from_slice(ops);
     content.extend_from_slice(b"\nQ\n");
-    crate::stamp(doc, page, TAG, content)
+    crate::stamp(doc, page, TAG, content)?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -9,12 +9,26 @@
 
 /// Helpers that are only called with a resolved path. `doc_batch` (batch.rs) resolves its inputs
 /// and out_dir, walks only inside them (skipping links) and resolves every discovered file again
-/// before `process` reads it or `publish` writes it. `read_reference_text` (chess.rs) reads the
-/// book's PGN that `read_reference` and `chess_reference_set` resolve first. `write_images`
+/// before `process` reads it or `publish` writes it. `doc_bates_multi` resolves its paths before
+/// checking output collisions and using the probe helpers. `read_reference_text` (chess.rs) reads
+/// the book's PGN that `read_reference` and `chess_reference_set` resolve first. `write_images`
 /// (chess.rs) writes Markdown's diagram images into the folder `Automation::image_folder`
 /// resolved, for the exports of a document and of games.
-pub const RESOLVED_BY_CALLER: &[&str] =
-    &["write_atomic", "write_atomic_with", "read_review_sidecar", "process", "linked", "walk", "publish", "read_reference_text", "write_images"];
+pub const RESOLVED_BY_CALLER: &[&str] = &[
+    "write_atomic",
+    "read_input",
+    "read_input_bytes",
+    "read_model",
+    "read_review_sidecar",
+    "process",
+    "linked",
+    "walk",
+    "publish",
+    "check_unique_outputs",
+    "probe_files_for_resolved_outputs",
+    "read_reference_text",
+    "write_images",
+];
 
 /// Whether the file is one the scan reads: a `.rs` file of `src/` that is not this guard's own
 /// (`file_access.rs`, `file_access_scan.rs`) nor a test file.
@@ -30,19 +44,30 @@ fn code(line: &str) -> &str {
 
 /// Each line of `text` (a source file called `name`) that touches the file system in a function
 /// that neither resolves a path first nor is a [`RESOLVED_BY_CALLER`] helper, as
-/// `name:line: in `function`: text`. The test module (from the first `#[cfg(test)]` on) is left
+/// `name:line: in `function`: text`. The test module (an inline `#[cfg(test)] mod`, last in each file) is left
 /// out: tests build their own fixtures.
 pub fn offenders(name: &str, text: &str) -> Vec<String> {
-    let code_part = text.split("\n#[cfg(test)]").next().unwrap_or("");
+    // A `#[cfg(test)]` on a `use` line or a `mod tests;` declaration doesn't start a test module.
+    const TESTS: &str = "\n#[cfg(test)]\nmod ";
+    let code_part = text
+        .match_indices(TESTS)
+        .find(|(at, m)| text.get(at.saturating_add(m.len())..).and_then(|t| t.lines().next()).is_some_and(|l| l.trim_end().ends_with('{')))
+        .and_then(|(at, _)| text.get(..at))
+        .unwrap_or(text);
     let lines: Vec<&str> = code_part.lines().collect();
     let mut out = Vec::new();
     for (n, line) in lines.iter().enumerate() {
         let trimmed = line.trim_start();
         let code_of_line = code(trimmed);
+        // A `use` line only names a helper; the call is checked where it is made.
+        if code_of_line.starts_with("use ") || (code_of_line.starts_with("pub") && code_of_line.contains(" use ")) {
+            continue;
+        }
         if !(code_of_line.contains("std::fs")
             || code_of_line.contains("File::open")
             || code_of_line.contains("File::create")
-            || code_of_line.contains("OpenOptions"))
+            || code_of_line.contains("OpenOptions")
+            || code_of_line.contains("read_input"))
         {
             continue;
         }

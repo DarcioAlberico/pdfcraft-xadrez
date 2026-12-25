@@ -524,7 +524,7 @@ fn draw(
     sizes: Option<Sizes>,
 ) -> Asked {
     let mut asked = Asked::default();
-    ui.data_mut(|d| d.insert_temp(egui::Id::new(REGIONS_ID), [r.header, r.board, r.nav, r.engine, r.trail, r.moves, r.bar]));
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique(REGIONS_ID), [r.header, r.board, r.nav, r.engine, r.trail, r.moves, r.bar]));
     asked.board = in_row(ui, r.header, "chess-tab-header", |ui| header(ui, t, chess, source_label, sizes));
     // The fields are filled from the game whatever shows (the PGN only when the game changed),
     // and before any field is drawn, which one has the keyboard, for the glyph palette and the
@@ -616,7 +616,7 @@ fn header(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, source_label: O
             egui::Button::image(crate::icons::image("ellipsis", 16.0, t.icon)).min_size(vec2(HEADER, HEADER - 4.0)),
         );
         let (r, picked) = menu.ui(ui, |ui| board_menu(ui, t, chess, source_label, sizes));
-        r.on_hover_text(name).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+        r.on_hover_text(name).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         if let Some(a) = picked.and_then(|p| p.inner) {
             action = Some(a);
         }
@@ -631,7 +631,7 @@ fn header(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, source_label: O
         .config(config);
         let (r, picked) = menu.ui(ui, crate::chess_theme::menu_items);
         let r = r.on_hover_text(theme_name);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, theme_name));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, theme_name));
         match picked.and_then(|p| p.inner) {
             Some(crate::chess_theme::MenuPick::Theme(theme)) => action = Some(BoardAction::BoardTheme(theme)),
             Some(crate::chess_theme::MenuPick::Look(look)) => action = Some(BoardAction::BoardLook(look)),
@@ -642,7 +642,7 @@ fn header(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, source_label: O
         let r = ui
             .add(egui::Button::image(crate::icons::image("list-ordered", 14.0, t.icon)).selected(beside).min_size(vec2(HEADER, HEADER - 4.0)))
             .on_hover_text(name);
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, beside, name));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, beside, name));
         if r.clicked() {
             action = Some(BoardAction::ToggleMoveList);
         }
@@ -651,7 +651,7 @@ fn header(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, source_label: O
         let r = ui
             .add(egui::Button::image(crate::icons::image("gauge", 14.0, t.icon)).selected(analysing).min_size(vec2(HEADER, HEADER - 4.0)))
             .on_hover_text(name);
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, analysing, name));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, analysing, name));
         if r.clicked() {
             action = Some(BoardAction::Analyze);
         }
@@ -790,10 +790,10 @@ fn grip(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, board: Rect, nav:
     if !(rect.is_finite() && rect.width() > 0.0 && rect.height() > 0.0) {
         return;
     }
-    let id = ui.id().with("chess-board-grip");
+    let id = ui.scope_id().with("chess-board-grip");
     let name = tl!("Drag to change the board's size");
     let r = ui.interact(rect, id, egui::Sense::CLICK | egui::Sense::DRAG);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, name));
     ui.ctx().accesskit_node_builder(r.id, |node| {
         node.set_role(egui::accesskit::Role::Splitter);
         node.set_orientation(egui::accesskit::Orientation::Horizontal);
@@ -851,7 +851,7 @@ fn trail_row(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, source_label
         let font = egui::TextStyle::Small.resolve(ui.style());
         let shown = crate::widgets::fit_line(label, room, |s| crate::widgets::text_width(ui, s, &font));
         let r = ui.link(egui::RichText::new(&shown).small()).on_hover_text(tl!("Show this diagram on the page"));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, label));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, label));
         if shown != label {
             r.ctx.accesskit_node_builder(r.id, |node| node.set_description(label));
         }
@@ -905,7 +905,7 @@ fn moves_region(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, rect: Rec
         let r = ui
             .add(egui::Button::image_and_text(crate::icons::image("chevron-left", 14.0, t.icon), tl!("Moves")).min_size(vec2(24.0, 24.0)))
             .on_hover_text(tl!("Back to the moves (Esc)"));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, back));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, back));
         if r.clicked() {
             chess.board_view = MovesView::Moves;
             return (None, None);
@@ -953,7 +953,7 @@ fn heading(ui: &mut egui::Ui, t: &Tokens, text: &str) {
 /// comment fields under it while Comment is on. What goes under the notation is measured each
 /// frame and set aside the next.
 fn moves(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, rect: Rect) -> Option<BoardAction> {
-    let below_id = ui.id().with("chess-tab-below");
+    let below_id = ui.scope_id().with("chess-tab-below");
     let below = ui.ctx().data(|d| d.get_temp::<f32>(below_id)).unwrap_or(0.0);
     let brush = chess.tools.brush();
     let focus = chess.comment_focus;
@@ -1019,7 +1019,7 @@ fn comment_large(ui: &mut egui::Ui, t: &Tokens, state: &chess_board_ui::BoardSta
         let elided = galley.elided;
         let r = ui.add(egui::Label::new(galley));
         let r = if elided { r.on_hover_text(comment) } else { r };
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, comment));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, comment));
     });
 }
 
@@ -1073,7 +1073,7 @@ fn bar(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState) -> Option<BoardAct
     let icon = crate::icons::image("message-square", 14.0, t.icon);
     let button = if compact { egui::Button::image(icon) } else { egui::Button::image_and_text(icon, tl!("Comment")) };
     let r = ui.add(button.selected(open).min_size(vec2(24.0, BAR - 2.0))).on_hover_text(tl!("The comments of the move shown, under the moves"));
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, !chess.board().is_illegal(), open, tl!("Comment")));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, !chess.board().is_illegal(), open, tl!("Comment")));
     if r.clicked() && !chess.board().is_illegal() {
         chess.board_view = MovesView::Moves;
         chess.board_mut().toggle_comment_editor();

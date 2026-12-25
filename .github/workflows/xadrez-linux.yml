@@ -57,8 +57,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: storytold/craft-fonts
-          ref: 3d9ab3a132ed0eff457e424226a435a901da30d3
+          ref: b076417b5880bd4154bd22f00695b1d28c6bea83
           path: craft-fonts
+
+      - name: Check out craft-i18n (the interface's translations the build embeds)
+        run: |
+          rev="$(cat src/craft-i18n.rev 2>/dev/null || true)"
+          # Releases before 1.3.0 have their translations in the source itself.
+          if [ -n "$rev" ]; then
+            git init -q craft-i18n
+            git -C craft-i18n fetch -q --depth 1 https://github.com/storytold/craft-i18n "$rev"
+            git -C craft-i18n checkout -q FETCH_HEAD
+            echo "CRAFT_I18N_DIR=$GITHUB_WORKSPACE/craft-i18n" >> "$GITHUB_ENV"
+            echo "CRAFT_I18N_REQUIRED=1" >> "$GITHUB_ENV"
+          fi
 
       - name: System libraries (egui/winit/rfd)
         run: |

@@ -820,7 +820,7 @@ pub(crate) fn bar_item(ui: &mut egui::Ui, chess: &mut ChessState, label: &str, r
     let tip = tl!("Where the position shown is in the book, and what the book plays from it");
     let hover = if shown == label { tip.to_owned() } else { format!("{label}\n{tip}") };
     let r = ui.add(egui::Button::new(shown.as_str()).selected(open).min_size(vec2(24.0, height))).on_hover_text(hover);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, label));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
     r.clicked()
 }
 
@@ -924,7 +924,7 @@ fn diagram_rows(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState, doc: Opti
                     hover = format!("{hover}\n{}", tl!("Only the pieces were compared: the side to move isn't printed."));
                 }
                 let r = r.on_hover_text(hover);
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &title));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
                 (r.clicked(), r.id)
             })
             .inner;
@@ -1068,7 +1068,7 @@ fn pattern_list(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState) {
                     crate::i18n::fmt(tl!("Open game {n} on the board at {move}"), &[("n", &count_text(s.game.saturating_add(1))), ("move", &first)]);
                 let r = r.on_hover_text(format!("{title}\n{open}"));
                 let spoken = format!("{words}, {}", details.join(", "));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &spoken));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken));
                 ui.add(egui::Label::new(egui::RichText::new(details.join(" · ")).small().color(t.text_muted)).truncate());
                 (r.clicked(), r.id)
             })
@@ -1158,7 +1158,7 @@ fn position_list(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState) {
                         Ok(_) => r.on_hover_text(&name),
                         Err(why) => r.on_disabled_hover_text(refused_text(why)),
                     };
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, n.play.is_ok(), &name));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, n.play.is_ok(), &name));
                     ui.add(egui::Label::new(egui::RichText::new(aside).small().color(t.text_muted)).truncate());
                     (r.clicked(), r.id)
                 })
@@ -1210,7 +1210,7 @@ fn position_list(ui: &mut egui::Ui, t: &Tokens, chess: &mut ChessState) {
                         crate::i18n::fmt(tl!("Open game {n} on the board at {move}"), &[("n", &count_text(h.game.saturating_add(1))), ("move", &at)]);
                     let r = r.on_hover_text(format!("{title}\n{name}"));
                     let spoken = format!("{title_words}, {}", details.join(", "));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &spoken));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken));
                     ui.add(egui::Label::new(egui::RichText::new(details.join(" · ")).small().color(t.text_muted)).truncate());
                     (r.clicked(), r.id)
                 })

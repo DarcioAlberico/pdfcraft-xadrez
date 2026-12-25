@@ -69,7 +69,8 @@ impl PdfCraftApp {
         replacement.style = pdfcraft_engine::chess::pdfcraft_chess::draw::BoardStyle { flipped, ..Default::default() };
         replacement.pieces = pieces;
         replacement.scan = self.chess_scan_settings();
-        if !self.apply_edit(pdfcraft_engine::Edit::ReplaceDiagram(Box::new(replacement))) {
+        let ctx = self.ctx.clone().unwrap_or_default();
+        if !self.apply_edit(&ctx, pdfcraft_engine::Edit::ReplaceDiagram(Box::new(replacement))) {
             return false;
         }
         // The correction follows the page as it is now (by its uid: a copy of the page as it was,

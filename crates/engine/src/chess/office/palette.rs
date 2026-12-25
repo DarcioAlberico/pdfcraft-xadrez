@@ -13,7 +13,7 @@ use std::collections::HashMap;
 pub const MAX_COLORS: usize = 256;
 
 /// The most distinct colours this quantises. A picture with more (a photograph, not a board) is
-/// written as RGBA instead: the time to choose a palette grows with distinct colours × palette.
+/// written as RGB(A) instead: the time to choose a palette grows with distinct colours × palette.
 const MAX_DISTINCT: usize = 1 << 15;
 
 /// The passes over the colours, by squared distance in RGBA: a colour farther than this from
@@ -91,7 +91,7 @@ fn quantise(counts: &HashMap<Rgba, u32>, max: usize) -> (Vec<Rgba>, HashMap<Rgba
 
 /// Premultiplied RGBA → PNG with a palette of at most `max_colors` (1..=[`MAX_COLORS`]) colours,
 /// as few bits a pixel as they need, transparency in `tRNS` when any colour has it. A picture of
-/// more than [`MAX_DISTINCT`] colours is written as RGBA ([`crate::export::encode_png`]).
+/// more than [`MAX_DISTINCT`] colours is written as RGB, or RGBA when some is see-through ([`crate::export::encode_png`]).
 pub fn encode(width: u32, height: u32, premultiplied: &[u8], max_colors: usize) -> Result<Vec<u8>, String> {
     let pixels = straight(width, height, premultiplied).ok_or_else(|| format!("the picture is not {width} × {height} RGBA pixels"))?;
     let mut counts: HashMap<Rgba, u32> = HashMap::new();
@@ -266,14 +266,14 @@ mod tests {
     }
 
     /// A picture of more colours than a palette is worth choosing for (a photograph) is written
-    /// as RGBA, the same picture; one that is not its size in pixels is refused, whatever the
+    /// as RGB (it is opaque), the same picture; one that is not its size in pixels is refused, whatever the
     /// size says.
     #[test]
-    fn many_colours_are_rgba_and_a_wrong_buffer_is_refused() {
+    fn many_colours_are_not_indexed_and_a_wrong_buffer_is_refused() {
         let (w, h) = (256, 160);
         let rgba = picture(w, h, |x, y| [x as u8, y as u8, (x ^ y) as u8 ^ 0x5A]);
         let (color, _, back) = decode(&encode(w, h, &rgba, MAX_COLORS).unwrap());
-        assert_eq!((color, back), (png::ColorType::Rgba, rgba));
+        assert_eq!((color, back), (png::ColorType::Rgb, rgba));
         assert!(encode(10, 10, &[0; 12], MAX_COLORS).is_err());
         assert!(encode(u32::MAX, u32::MAX, &[], MAX_COLORS).is_err());
         assert!(encode(0, 0, &[], MAX_COLORS).is_err(), "no picture: the encoder refuses it");

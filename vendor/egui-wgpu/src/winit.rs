@@ -4,20 +4,24 @@
 #![expect(unsafe_code)]
 
 use crate::{RenderState, SurfaceConfig, SurfaceErrorAction, WgpuConfiguration, renderer};
-use crate::{
-    RendererOptions,
-    capture::{CaptureReceiver, CaptureSender, CaptureState, capture_channel},
-};
+use crate::{RendererOptions, capture::CaptureState};
 use core::num::NonZeroU32;
-use egui::{Context, Event, UserData, ViewportId, ViewportIdMap, ViewportIdSet};
+use egui::{Context, ViewportId, ViewportIdMap, ViewportIdSet};
 use std::sync::Arc;
 
 struct SurfaceState {
     surface: wgpu::Surface<'static>,
+    // The window `surface` holds on to, if it holds one (not with `set_window_unsafe`).
+    window: Option<Arc<winit::window::Window>>,
     alpha_mode: wgpu::CompositeAlphaMode,
+
+    /// The surface's default configuration, asked for once when the surface is installed:
+    /// the capability query behind it costs milliseconds on some drivers and its answer
+    /// does not change with the window's size, so a resize only puts its own size in.
+    default_config: wgpu::SurfaceConfiguration,
     width: u32,
     height: u32,
-    // PdfCraft patch (#577): `width` and `height` are the size the surface is configured at,
+    // `width` and `height` are the size the surface is configured at,
     // which `surface_fit` keeps within the device's `max_texture_dimension_2d`; these are the
     // window's own size, and `render_scale` is how much smaller the surface is drawn.
     window_width: u32,
@@ -28,7 +32,7 @@ struct SurfaceState {
     needs_recreate: bool,
 }
 
-/// PdfCraft patch (#577): the size to configure a window's surface at, and the factor egui
+/// The size to configure a window's surface at, and the factor egui
 /// draws it at, so that neither side exceeds `max_side` (the device's
 /// `max_texture_dimension_2d`).
 ///
@@ -63,14 +67,50 @@ pub fn surface_fit(width: u32, height: u32, max_side: u32) -> (u32, u32, f32) {
     (fit(width), fit(height), scale as f32)
 }
 
-/// PdfCraft patch (#519): runs `f` and returns an error it raises on `device`, instead of
+/// Removes the entries of `surfaces` that `remove` selects and drops them, or, while
+/// `device_lost`, calls `before_leak` on each and leaks it.
+///
+/// When a frame is presented after its device was lost, wgpu keeps the frame in the surface,
+/// and wgpu's Vulkan backend panics when that surface is dropped (`Trying to destroy a
+/// SwapchainAcquireSemaphore that is still in use by a SurfaceTexture`,
+/// <https://github.com/gfx-rs/wgpu/issues/9277>).
+///
+/// Remove the leak once the oldest `wgpu` release this crate supports includes the fix for
+/// wgpu#9277 (wgpu 30.0.2 does not).
+fn remove_surfaces<T>(
+    surfaces: &mut ViewportIdMap<T>,
+    mut remove: impl FnMut(ViewportId) -> bool,
+    device_lost: bool,
+    mut before_leak: impl FnMut(&T),
+) {
+    let ids: Vec<ViewportId> = surfaces.keys().copied().filter(|id| remove(*id)).collect();
+    for id in ids {
+        let Some(surface) = surfaces.remove(&id) else {
+            continue;
+        };
+        if device_lost {
+            before_leak(&surface);
+            #[expect(clippy::mem_forget, reason = "dropping it panics on a lost device")]
+            core::mem::forget(surface);
+        }
+    }
+}
+
+/// Whether [`remove_surfaces`] leaks the surfaces it removes: only after the device was lost,
+/// and only on Vulkan, the backend that panics when such a surface is dropped. On other
+/// backends the surfaces are dropped and their windows released.
+fn leaks_removed_surfaces(device_lost: bool, backend: wgpu::Backend) -> bool {
+    device_lost && backend == wgpu::Backend::Vulkan
+}
+
+/// Runs `f` and returns an error it raises on `device`, instead of
 /// handing it to wgpu's uncaptured-error handler, which panics by default.
 ///
 /// eframe configures a window's surface before the app is created, so no app code can install
 /// a handler in time, and a surface the device can't configure closed the app before its window
 /// appeared: wgpu's GL backend on a 2015 Intel driver timed out waiting for the GPU to go idle
 /// (`ConfigureSurfaceError::GpuWaitTimeout`). Returned as an error instead, eframe returns
-/// `Error::Wgpu` and the app can fall back (PdfCraft retries with OpenGL).
+/// `Error::Wgpu` and the app can fall back (for example to OpenGL).
 ///
 /// Validation, out-of-memory and internal errors are caught, one scope each; each scope keeps
 /// the first error of its kind, and a validation error is returned before an out-of-memory one,
@@ -98,9 +138,8 @@ pub async fn catch_errors<T>(
     }
 }
 
-/// PdfCraft patch (T13a): the windows whose new surface couldn't be configured, oldest first.
-///
-/// eframe only logs [`Painter::set_window`]'s error for a window it opens while drawing another
+/// PdfCraft patch (T13a): the windows whose surface couldn't be configured (see
+/// [`take_surface_failures`]). eframe only logs that error for a window opened while another is drawn
 /// (an immediate viewport): the window's egui pass still runs, nothing is painted in it, and the
 /// texture changes of that pass (glyphs new to the font atlas among them) are never uploaded.
 /// Recording it lets the app close the window and upload the textures again. At most
@@ -137,6 +176,10 @@ pub struct Painter {
     config: WgpuConfiguration,
     options: RendererOptions,
     support_transparent_backbuffer: bool,
+
+    /// Set once the transparency warning has been logged, so a window that opens often
+    /// (a tooltip) does not log it each time.
+    warned_no_transparency: bool,
     screen_capture_state: Option<CaptureState>,
 
     instance: wgpu::Instance,
@@ -146,8 +189,10 @@ pub struct Painter {
     depth_texture_view: ViewportIdMap<wgpu::TextureView>,
     msaa_texture_view: ViewportIdMap<wgpu::TextureView>,
     surfaces: ViewportIdMap<SurfaceState>,
-    capture_tx: CaptureSender,
-    capture_rx: CaptureReceiver,
+
+    /// Viewports whose transparency differs from `support_transparent_backbuffer`
+    /// ([`Self::set_viewport_transparent`]).
+    transparent: ViewportIdMap<bool>,
 }
 
 impl Painter {
@@ -169,7 +214,6 @@ impl Painter {
         support_transparent_backbuffer: bool,
         options: RendererOptions,
     ) -> Self {
-        let (capture_tx, capture_rx) = capture_channel();
         let instance = config.wgpu_setup.new_instance().await;
 
         Self {
@@ -177,6 +221,7 @@ impl Painter {
             config,
             options,
             support_transparent_backbuffer,
+            warned_no_transparency: false,
             screen_capture_state: None,
 
             instance,
@@ -185,10 +230,74 @@ impl Painter {
             depth_texture_view: Default::default(),
             surfaces: Default::default(),
             msaa_texture_view: Default::default(),
-
-            capture_tx,
-            capture_rx,
+            transparent: Default::default(),
         }
+    }
+
+    /// Sets whether the surface of `viewport_id` has a transparent backbuffer; `None` takes the
+    /// painter's own setting (the `support_transparent_backbuffer` given to [`Self::new`]).
+    ///
+    /// Call it before [`set_window`](Self::set_window) to create the surface with it. A surface
+    /// that exists already is reconfigured before its next paint when its alpha mode changes.
+    pub fn set_viewport_transparent(&mut self, viewport_id: ViewportId, transparent: Option<bool>) {
+        let was = self.viewport_transparent(viewport_id);
+        match transparent {
+            Some(transparent) if transparent != self.support_transparent_backbuffer => {
+                self.transparent.insert(viewport_id, transparent);
+            }
+            _ => {
+                self.transparent.remove(&viewport_id);
+            }
+        }
+        let now = self.viewport_transparent(viewport_id);
+        if was == now {
+            return;
+        }
+        let Some(render_state) = self.render_state.as_ref() else {
+            return;
+        };
+        let Some(surface_state) = self.surfaces.get(&viewport_id) else {
+            return;
+        };
+        let supported = surface_state
+            .surface
+            .get_capabilities(&render_state.adapter)
+            .alpha_modes;
+        let alpha_mode = self.alpha_mode(now, &supported);
+        if let Some(surface_state) = self.surfaces.get_mut(&viewport_id)
+            && surface_state.alpha_mode != alpha_mode
+        {
+            surface_state.alpha_mode = alpha_mode;
+            surface_state.needs_reconfigure = true;
+        }
+    }
+
+    /// Whether the surface of `viewport_id` has a transparent backbuffer.
+    pub fn viewport_transparent(&self, viewport_id: ViewportId) -> bool {
+        self.transparent
+            .get(&viewport_id)
+            .copied()
+            .unwrap_or(self.support_transparent_backbuffer)
+    }
+
+    /// The alpha mode of a surface that supports `supported`, logging the first time a
+    /// transparent one has none with transparency.
+    fn alpha_mode(
+        &mut self,
+        transparent: bool,
+        supported: &[wgpu::CompositeAlphaMode],
+    ) -> wgpu::CompositeAlphaMode {
+        let alpha_mode = composite_alpha_mode(transparent, supported);
+        if transparent
+            && alpha_mode == wgpu::CompositeAlphaMode::Auto
+            && !self.warned_no_transparency
+        {
+            self.warned_no_transparency = true;
+            log::warn!(
+                "Transparent window was requested, but the active wgpu surface does not support a `CompositeAlphaMode` with transparency."
+            );
+        }
+        alpha_mode
     }
 
     /// Get the [`RenderState`].
@@ -196,6 +305,29 @@ impl Painter {
     /// Will return [`None`] if the render state has not been initialized yet.
     pub fn render_state(&self) -> Option<RenderState> {
         self.render_state.clone()
+    }
+
+    /// The surface configuration (present mode, frame latency) the surfaces are configured with.
+    pub fn surface_config(&self) -> SurfaceConfig {
+        self.config.surface
+    }
+
+    /// Change the surface configuration (present mode, frame latency) at runtime.
+    ///
+    /// All surfaces are reconfigured before the next paint.
+    ///
+    /// This is cheap to call every frame.
+    pub fn set_surface_config(&mut self, surface_config: SurfaceConfig) {
+        if self.config.surface == surface_config {
+            return;
+        }
+
+        self.config.surface = surface_config;
+
+        #[expect(clippy::iter_over_hash_type)]
+        for surface in self.surfaces.values_mut() {
+            surface.needs_reconfigure = true;
+        }
     }
 
     fn configure_surface(
@@ -228,10 +360,9 @@ impl Painter {
             present_mode,
             alpha_mode: surface_state.alpha_mode,
             view_formats: vec![render_state.target_format],
-            ..surface_state
-                .surface
-                .get_default_config(&render_state.adapter, width, height)
-                .expect("The surface isn't supported by this adapter")
+            width,
+            height,
+            ..surface_state.default_config.clone()
         };
 
         if let Some(desired_maximum_frame_latency) = desired_maximum_frame_latency {
@@ -255,14 +386,19 @@ impl Painter {
     ) -> Result<(), crate::WgpuError> {
         profiling::function_scope!();
 
+        // A lost device can't configure a new surface, and its old one can't be dropped.
+        if self.device_lost() {
+            return Ok(());
+        }
         let Some(old_state) = self.surfaces.remove(&viewport_id) else {
             return Ok(());
         };
 
         let surface = self.instance.create_surface(Arc::clone(window))?;
-        // PdfCraft patch (#577): the window's size; `width` and `height` may have been fitted.
+        // The window's size; `width` and `height` may have been fitted.
         self.install_surface(
             surface,
+            Some(Arc::clone(window)),
             viewport_id,
             old_state.window_width,
             old_state.window_height,
@@ -302,12 +438,13 @@ impl Painter {
         if let Some(window) = window {
             let size = window.inner_size();
             if !self.surfaces.contains_key(&viewport_id) {
-                let surface = self.instance.create_surface(window)?;
-                self.add_surface(surface, viewport_id, size).await?;
+                let surface = self.instance.create_surface(Arc::clone(&window))?;
+                self.add_surface(surface, Some(window), viewport_id, size)
+                    .await?;
             }
         } else {
             log::warn!("No window - clearing all surfaces");
-            self.surfaces.clear();
+            self.remove_surfaces(|_| true);
         }
         Ok(())
     }
@@ -332,22 +469,84 @@ impl Painter {
                     self.instance
                         .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::from_window(&window)?)?
                 };
-                self.add_surface(surface, viewport_id, size).await?;
+                self.add_surface(surface, None, viewport_id, size).await?;
             }
         } else {
             log::warn!("No window - clearing all surfaces");
-            self.surfaces.clear();
+            self.remove_surfaces(|_| true);
         }
         Ok(())
+    }
+
+    /// Creates the render state with no window, if it does not exist yet.
+    ///
+    /// No surface is created or installed. See [`RenderState::create_without_surface`].
+    ///
+    /// # Errors
+    /// Wgpu initialization may fail due to incompatible hardware or driver for a given config.
+    pub async fn init_render_state_without_surface(
+        &mut self,
+        target_format: fn(&wgpu::AdapterInfo) -> wgpu::TextureFormat,
+    ) -> Result<(), crate::WgpuError> {
+        if self.render_state.is_none() {
+            self.render_state = Some(
+                RenderState::create_without_surface(
+                    &self.config,
+                    &self.instance,
+                    target_format,
+                    self.options,
+                )
+                .await?,
+            );
+        }
+        Ok(())
+    }
+
+    /// Like [`Self::set_window`], but checks a new surface against the existing render state first.
+    ///
+    /// For render state created by [`Self::init_render_state_without_surface`], whose adapter and
+    /// target format were chosen before any window existed. If the adapter cannot present to the
+    /// window at all, or not in the render state's target format, this returns an error and
+    /// keeps nothing for `viewport_id`, where [`Self::set_window`] could panic while configuring
+    /// the surface. Without render state it behaves exactly like [`Self::set_window`] with
+    /// `Some(window)`, which picks an adapter compatible with this window.
+    ///
+    /// # Errors
+    /// [`crate::WgpuError::NoSurfaceFormatsAvailable`] if the adapter cannot present the window
+    /// in the target format; otherwise the errors of [`Self::set_window`].
+    pub async fn set_window_checked(
+        &mut self,
+        viewport_id: ViewportId,
+        window: Arc<winit::window::Window>,
+    ) -> Result<(), crate::WgpuError> {
+        profiling::scope!("Painter::set_window_checked");
+        if self.surfaces.contains_key(&viewport_id) {
+            return Ok(());
+        }
+        let size = window.inner_size();
+        let surface = self.instance.create_surface(Arc::clone(&window))?;
+        if let Some(render_state) = &self.render_state {
+            let formats = surface.get_capabilities(&render_state.adapter).formats;
+            if !formats.contains(&render_state.target_format) {
+                log::warn!(
+                    "The adapter cannot present this window in {:?}; supported formats: {formats:?}",
+                    render_state.target_format
+                );
+                return Err(crate::WgpuError::NoSurfaceFormatsAvailable);
+            }
+        }
+        self.add_surface(surface, Some(window), viewport_id, size)
+            .await
     }
 
     async fn add_surface(
         &mut self,
         surface: wgpu::Surface<'static>,
+        window: Option<Arc<winit::window::Window>>,
         viewport_id: ViewportId,
         size: winit::dpi::PhysicalSize<u32>,
     ) -> Result<(), crate::WgpuError> {
-        // PdfCraft patch (#519): the device is kept for `catch_errors` below.
+        // The device is kept for `catch_errors` below.
         let render_state = match self.render_state.take() {
             Some(render_state) => render_state,
             None => {
@@ -357,17 +556,17 @@ impl Painter {
         };
         let device = render_state.device.clone();
         self.render_state = Some(render_state);
-        // PdfCraft patch (#519): a surface the device can't configure is returned as an error
+        // A surface the device can't configure is returned as an error
         // instead of wgpu's default handler panicking; for the root window at start-up, eframe
         // returns it as `Error::Wgpu` before the app is created, and the app can fall back.
         // Nothing is kept for the window. A window whose size is zero here is first configured
         // later, on resize, outside this.
         let installed = catch_errors(&device, || {
-            self.install_surface(surface, viewport_id, size.width, size.height, false);
+            self.install_surface(surface, window, viewport_id, size.width, size.height, false);
         })
         .await;
         if let Err(error) = installed {
-            self.surfaces.remove(&viewport_id);
+            self.remove_surfaces(|id| id == viewport_id);
             self.depth_texture_view.remove(&viewport_id);
             self.msaa_texture_view.remove(&viewport_id);
             // PdfCraft patch (T13a): eframe only logs this error for a window opened while
@@ -385,49 +584,51 @@ impl Painter {
     fn install_surface(
         &mut self,
         surface: wgpu::Surface<'static>,
+        window: Option<Arc<winit::window::Window>>,
         viewport_id: ViewportId,
         width: u32,
         height: u32,
         resizing: bool,
     ) {
         let alpha_mode = {
-            // Panic: We use the same failure mode as `resize_and_generate_depth_texture_view_and_msaa_view`
+            let transparent = self.viewport_transparent(viewport_id);
+            let supported_alpha_modes = if transparent {
+                // Panic: We use the same failure mode as `resize_and_generate_depth_texture_view_and_msaa_view`
+                let render_state = self
+                    .render_state
+                    .as_ref()
+                    .expect("install_surface called before render_state initialization");
+                surface.get_capabilities(&render_state.adapter).alpha_modes
+            } else {
+                Vec::new()
+            };
+            self.alpha_mode(transparent, &supported_alpha_modes)
+        };
+        let default_config = {
+            // Panic: as before, at the first configure; the same failure mode as `alpha_mode` above.
             let render_state = self
                 .render_state
                 .as_ref()
                 .expect("install_surface called before render_state initialization");
-            if self.support_transparent_backbuffer {
-                let supported_alpha_modes =
-                    surface.get_capabilities(&render_state.adapter).alpha_modes;
-                // Prefer pre multiplied over post multiplied!
-                if supported_alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
-                    wgpu::CompositeAlphaMode::PreMultiplied
-                } else if supported_alpha_modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied)
-                {
-                    wgpu::CompositeAlphaMode::PostMultiplied
-                } else {
-                    log::warn!(
-                        "Transparent window was requested, but the active wgpu surface does not support a `CompositeAlphaMode` with transparency."
-                    );
-                    wgpu::CompositeAlphaMode::Auto
-                }
-            } else {
-                wgpu::CompositeAlphaMode::Auto
-            }
+            surface
+                .get_default_config(&render_state.adapter, width.max(1), height.max(1))
+                .expect("The surface isn't supported by this adapter")
         };
-        // PdfCraft patch (#577): store the fitted size, so nothing configures the window's own.
+        // Store the fitted size, so nothing configures the window's own.
         // `render_scale` starts at 1 so that the resize below, which sets it, logs the fit once.
         let (fit_width, fit_height, _) = surface_fit(width, height, self.max_surface_side());
         self.surfaces.insert(
             viewport_id,
             SurfaceState {
                 surface,
+                window,
                 width: fit_width,
                 height: fit_height,
                 window_width: width,
                 window_height: height,
                 render_scale: 1.0,
                 alpha_mode,
+                default_config,
                 resizing,
                 needs_reconfigure: false,
                 needs_recreate: false,
@@ -455,7 +656,7 @@ impl Painter {
             .map(|rs| rs.device.limits().max_texture_dimension_2d as usize)
     }
 
-    /// PdfCraft patch (#577): the largest side a surface may be configured at, or no limit
+    /// The largest side a surface may be configured at, or no limit
     /// before the device exists (nothing is configured then).
     fn max_surface_side(&self) -> u32 {
         self.render_state
@@ -471,7 +672,7 @@ impl Painter {
     ) {
         profiling::function_scope!();
 
-        // PdfCraft patch (#577): configure the surface, and size the depth and MSAA textures,
+        // Configure the surface, and size the depth and MSAA textures,
         // within the device's limit; `surface_fit` keeps a non-zero side non-zero.
         let max_side = self.max_surface_side();
         let (window_width, window_height) = (width_in_pixels.get(), height_in_pixels.get());
@@ -633,7 +834,7 @@ impl Painter {
         clear_color: [f32; 4],
         clipped_primitives: &[epaint::ClippedPrimitive],
         textures_delta: &mut epaint::textures::TexturesDelta,
-        capture_data: Vec<UserData>,
+        capture_data: Vec<egui::ScreenshotCallback>,
         window: &Arc<winit::window::Window>,
     ) -> f32 {
         profiling::function_scope!();
@@ -676,20 +877,6 @@ impl Painter {
             return vsync_sec;
         }
 
-        // Apply any runtime changes requested via `RenderState::surface_config`.
-        // We diff against the already-applied values in `self.config.surface`
-        // and, if anything differs, mark every surface as needing reconfiguration so
-        // the existing `needs_reconfigure` pathway below picks them up.
-        if let Some(render_state) = self.render_state.as_ref()
-            && render_state.surface_config != self.config.surface
-        {
-            self.config.surface = render_state.surface_config;
-            #[expect(clippy::iter_over_hash_type)]
-            for surface in self.surfaces.values_mut() {
-                surface.needs_reconfigure = true;
-            }
-        }
-
         let Some(render_state) = self.render_state.as_mut() else {
             return vsync_sec;
         };
@@ -711,7 +898,7 @@ impl Painter {
                 });
 
         // Upload all resources for the GPU.
-        // PdfCraft patch (#577): a surface fitted within the GPU's limit is drawn smaller.
+        // A surface fitted within the GPU's limit is drawn smaller.
         let screen_descriptor = renderer::ScreenDescriptor {
             size_in_pixels: [surface_state.width, surface_state.height],
             pixels_per_point: pixels_per_point * surface_state.render_scale,
@@ -754,11 +941,14 @@ impl Painter {
             output_frame
         };
 
+        // `None` when there is no frame to present to. A capture is rendered to its own
+        // texture and copied back to the cpu, so it is served even then — that is how a hidden
+        // window, which the compositor gives no surface texture, is screenshotted at all.
         let output_frame = match output_frame {
-            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Success(frame) => Some(frame),
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
                 surface_state.needs_reconfigure = true;
-                frame
+                Some(frame)
             }
             other => {
                 match (*self.config.on_surface_status)(&other) {
@@ -777,7 +967,10 @@ impl Painter {
                     }
                     SurfaceErrorAction::SkipFrame => {}
                 }
-                return vsync_sec;
+                if !capture {
+                    return vsync_sec;
+                }
+                None
             }
         };
 
@@ -786,14 +979,39 @@ impl Painter {
             let renderer = render_state.renderer.read();
 
             let target_texture = if capture {
-                let capture_state = self.screen_capture_state.get_or_insert_with(|| {
-                    CaptureState::new(&render_state.device, &output_frame.texture)
-                });
-                capture_state.update(&render_state.device, &output_frame.texture);
+                // The frame we would have presented decides the capture, when there is one.
+                // Without it we have only the surface we configured, which is the same thing
+                // as long as no resize is in flight.
+                let (size, format) = match &output_frame {
+                    Some(output_frame) => {
+                        (output_frame.texture.size(), output_frame.texture.format())
+                    }
+                    None => (
+                        wgpu::Extent3d {
+                            width: surface_state.width,
+                            height: surface_state.height,
+                            depth_or_array_layers: 1,
+                        },
+                        render_state.target_format,
+                    ),
+                };
+                if size.width == 0 || size.height == 0 {
+                    log::warn!("Cannot capture a screenshot of a zero-sized surface");
+                    return vsync_sec;
+                }
+
+                let capture_state = self
+                    .screen_capture_state
+                    .get_or_insert_with(|| CaptureState::new(&render_state.device, size, format));
+                capture_state.update(&render_state.device, size);
 
                 &capture_state.texture
-            } else {
+            } else if let Some(output_frame) = &output_frame {
                 &output_frame.texture
+            } else {
+                // Unreachable: without a frame to present to, and with nothing to capture,
+                // we returned above.
+                return vsync_sec;
             };
             let target_view = target_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -864,7 +1082,7 @@ impl Painter {
             if capture && let Some(capture_state) = &mut self.screen_capture_state {
                 capture_buffer = Some(capture_state.copy_textures(
                     &render_state.device,
-                    &output_frame,
+                    output_frame.as_ref(),
                     &mut encoder,
                 ));
             }
@@ -903,18 +1121,12 @@ impl Painter {
         if let Some(capture_buffer) = capture_buffer
             && let Some(screen_capture_state) = &mut self.screen_capture_state
         {
-            screen_capture_state.read_screen_rgba(
-                self.context.clone(),
-                capture_buffer,
-                capture_data,
-                self.capture_tx.clone(),
-                viewport_id,
-            );
+            screen_capture_state.read_screen_rgba(capture_buffer, capture_data);
         }
 
-        window.pre_present_notify();
+        if let Some(output_frame) = output_frame {
+            window.pre_present_notify();
 
-        {
             profiling::scope!("present");
             // wgpu doesn't document where vsync can happen. Maybe here?
             let start = web_time::Instant::now();
@@ -925,30 +1137,219 @@ impl Painter {
         vsync_sec
     }
 
-    /// Call this at the beginning of each frame to receive the requested screenshots.
-    pub fn handle_screenshots(&self, events: &mut Vec<Event>) {
-        for (viewport_id, user_data, screenshot) in self.capture_rx.try_iter() {
-            let screenshot = Arc::new(screenshot);
-            for data in user_data {
-                events.push(Event::Screenshot {
-                    viewport_id,
-                    user_data: data,
-                    image: Arc::clone(&screenshot),
-                });
-            }
-        }
-    }
-
     pub fn gc_viewports(&mut self, active_viewports: &ViewportIdSet) {
-        self.surfaces.retain(|id, _| active_viewports.contains(id));
+        self.remove_surfaces(|id| !active_viewports.contains(&id));
         self.depth_texture_view
             .retain(|id, _| active_viewports.contains(id));
         self.msaa_texture_view
             .retain(|id, _| active_viewports.contains(id));
+        self.transparent
+            .retain(|id, _| active_viewports.contains(id));
+    }
+
+    /// Whether the device has been lost; see [`RenderState::is_device_lost`].
+    fn device_lost(&self) -> bool {
+        self.render_state
+            .as_ref()
+            .is_some_and(RenderState::is_device_lost)
+    }
+
+    /// Removes the surfaces `remove` selects. On a lost Vulkan device they are leaked (see
+    /// [`leaks_removed_surfaces`]), and their windows are hidden, since a leaked surface keeps
+    /// its window open. Where winit can't hide a window (Wayland), it is minimized instead.
+    fn remove_surfaces(&mut self, remove: impl FnMut(ViewportId) -> bool) {
+        // `get_info` clones the adapter's strings, so it is only called on a lost device.
+        let leak = self.render_state.as_ref().is_some_and(|render_state| {
+            render_state.is_device_lost()
+                && leaks_removed_surfaces(true, render_state.adapter.get_info().backend)
+        });
+        remove_surfaces(&mut self.surfaces, remove, leak, |state| {
+            log::warn!("The graphics device was lost: leaking the surface of a closed window");
+            if let Some(window) = &state.window {
+                window.set_visible(false);
+                // `is_visible` returns `None` where `set_visible` is unsupported.
+                if window.is_visible().is_none() {
+                    window.set_minimized(true);
+                }
+            }
+        });
     }
 
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     pub fn destroy(&mut self) {
         // TODO(emilk): something here?
+    }
+}
+
+impl Drop for Painter {
+    fn drop(&mut self) {
+        self.remove_surfaces(|_| true);
+    }
+}
+
+/// The alpha mode of a surface that supports `supported`: one with transparency when
+/// `transparent` and the surface has one (pre-multiplied before post-multiplied), otherwise
+/// [`wgpu::CompositeAlphaMode::Auto`].
+fn composite_alpha_mode(
+    transparent: bool,
+    supported: &[wgpu::CompositeAlphaMode],
+) -> wgpu::CompositeAlphaMode {
+    if !transparent {
+        return wgpu::CompositeAlphaMode::Auto;
+    }
+    // Prefer pre multiplied over post multiplied!
+    if supported.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
+        wgpu::CompositeAlphaMode::PreMultiplied
+    } else if supported.contains(&wgpu::CompositeAlphaMode::PostMultiplied) {
+        wgpu::CompositeAlphaMode::PostMultiplied
+    } else {
+        wgpu::CompositeAlphaMode::Auto
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::cell::Cell;
+
+    use egui::{ViewportId, ViewportIdMap};
+    use wgpu::CompositeAlphaMode::{Auto, Inherit, Opaque, PostMultiplied, PreMultiplied};
+
+    use super::{composite_alpha_mode, leaks_removed_surfaces, remove_surfaces, surface_fit};
+
+    #[test]
+    fn only_a_lost_vulkan_device_leaks_removed_surfaces() {
+        assert!(leaks_removed_surfaces(true, wgpu::Backend::Vulkan));
+        assert!(!leaks_removed_surfaces(false, wgpu::Backend::Vulkan));
+        for backend in [
+            wgpu::Backend::Metal,
+            wgpu::Backend::Dx12,
+            wgpu::Backend::Gl,
+            wgpu::Backend::Noop,
+        ] {
+            assert!(
+                !leaks_removed_surfaces(true, backend),
+                "a lost {backend:?} device leaked its surfaces"
+            );
+        }
+    }
+
+    /// Counts its drops.
+    struct Counted<'a>(&'a Cell<usize>);
+
+    impl Drop for Counted<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    fn two_viewports(drops: &Cell<usize>) -> (ViewportIdMap<Counted<'_>>, ViewportId) {
+        let closed = ViewportId::from_hash_of("closed");
+        let mut surfaces = ViewportIdMap::default();
+        surfaces.insert(ViewportId::ROOT, Counted(drops));
+        surfaces.insert(closed, Counted(drops));
+        (surfaces, closed)
+    }
+
+    #[test]
+    fn removed_surfaces_are_dropped_while_the_device_works() {
+        let (drops, leaks) = (Cell::new(0), Cell::new(0));
+        let (mut surfaces, closed) = two_viewports(&drops);
+        let leak = |_: &Counted<'_>| leaks.set(leaks.get() + 1);
+        remove_surfaces(&mut surfaces, |id| id == closed, false, leak);
+        assert_eq!(drops.get(), 1, "the closed surface was not dropped");
+        assert_eq!(leaks.get(), 0, "a surface was leaked");
+        let ids: Vec<ViewportId> = surfaces.keys().copied().collect();
+        assert_eq!(ids, [ViewportId::ROOT], "the wrong surface was removed");
+    }
+
+    #[test]
+    fn removed_surfaces_of_a_lost_device_are_leaked() {
+        let (drops, leaks) = (Cell::new(0), Cell::new(0));
+        let (mut surfaces, closed) = two_viewports(&drops);
+        let leak = |_: &Counted<'_>| leaks.set(leaks.get() + 1);
+        remove_surfaces(&mut surfaces, |id| id == closed, true, leak);
+        assert_eq!(drops.get(), 0, "a surface of a lost device was dropped");
+        assert_eq!(leaks.get(), 1, "the closed surface was not leaked");
+        let ids: Vec<ViewportId> = surfaces.keys().copied().collect();
+        assert_eq!(ids, [ViewportId::ROOT], "the wrong surface was removed");
+
+        remove_surfaces(&mut surfaces, |_| true, true, leak);
+        assert_eq!(drops.get(), 0, "a surface of a lost device was dropped");
+        assert_eq!(leaks.get(), 2, "the remaining surface was not leaked");
+        assert!(surfaces.is_empty(), "a surface was left behind");
+    }
+
+    #[test]
+    fn a_transparent_surface_takes_an_alpha_mode_with_transparency() {
+        assert_eq!(
+            composite_alpha_mode(true, &[Opaque, PostMultiplied, PreMultiplied]),
+            PreMultiplied
+        );
+        assert_eq!(
+            composite_alpha_mode(true, &[Opaque, PostMultiplied]),
+            PostMultiplied
+        );
+        // Nothing with transparency: the surface stays as an opaque one would be.
+        assert_eq!(composite_alpha_mode(true, &[Opaque, Inherit]), Auto);
+        assert_eq!(composite_alpha_mode(false, &[Opaque, PreMultiplied]), Auto);
+    }
+
+    /// A painter whose instance has no backends, so no driver is loaded.
+    fn new_painter(support_transparent_backbuffer: bool) -> super::Painter {
+        let mut config = crate::WgpuConfiguration::default();
+        if let crate::WgpuSetup::CreateNew(create_new) = &mut config.wgpu_setup {
+            create_new.instance_descriptor.backends = wgpu::Backends::empty();
+        }
+        let mut future = core::pin::pin!(super::Painter::new(
+            egui::Context::default(),
+            config,
+            support_transparent_backbuffer,
+            crate::RendererOptions::default(),
+        ));
+        let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
+        match future.as_mut().poll(&mut cx) {
+            core::task::Poll::Ready(painter) => painter,
+            core::task::Poll::Pending => panic!("Painter::new did not finish at once"),
+        }
+    }
+
+    #[test]
+    fn one_viewport_is_transparent_while_the_others_are_not() {
+        let popup = ViewportId::from_hash_of("popup");
+        let other = ViewportId::from_hash_of("other");
+
+        let mut painter = new_painter(false);
+        painter.set_viewport_transparent(popup, Some(true));
+        assert!(painter.viewport_transparent(popup));
+        assert!(!painter.viewport_transparent(ViewportId::ROOT));
+        assert!(!painter.viewport_transparent(other));
+        painter.set_viewport_transparent(popup, None);
+        assert!(!painter.viewport_transparent(popup));
+
+        // And the other way round: an opaque window in a painter that is transparent.
+        let mut painter = new_painter(true);
+        painter.set_viewport_transparent(popup, Some(false));
+        assert!(!painter.viewport_transparent(popup));
+        assert!(painter.viewport_transparent(ViewportId::ROOT));
+
+        // A viewport that is gone forgets its choice.
+        painter.gc_viewports(&core::iter::once(ViewportId::ROOT).collect());
+        assert!(painter.viewport_transparent(popup));
+    }
+
+    #[test]
+    fn surface_fit_keeps_windows_within_the_limit() {
+        assert_eq!(surface_fit(1920, 1080, 8192), (1920, 1080, 1.0));
+        assert_eq!(surface_fit(8192, 100, 8192), (8192, 100, 1.0));
+
+        let (w, h, scale) = surface_fit(16384, 4000, 8192);
+        assert_eq!((w, h), (8192, 2000));
+        assert!((scale - 0.5).abs() < 1e-6);
+
+        // A thin side never becomes zero, and an empty side stays empty.
+        assert_eq!(surface_fit(100_000, 1, 8192).1, 1);
+        assert_eq!(surface_fit(100_000, 0, 8192).1, 0);
+        // A zero limit is treated as one pixel.
+        assert_eq!(surface_fit(10, 10, 0), (1, 1, 0.1));
     }
 }

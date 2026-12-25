@@ -11,7 +11,7 @@
 #          setup: fonts, printers, drivers), or "flaky" (sometimes passes).
 
 [[failure]]
-test = "pdfcraft-ui-egui --test chess_theme (crashed)"
+test = "pdfcraft-ui-egui --test it (crashed)"
 reason = "an access violation while rendering screenshots, seen once in a full ui-egui run; passes on re-run"
 since = "2026-11-12"
 kind = "flaky"

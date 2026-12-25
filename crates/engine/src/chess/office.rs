@@ -31,9 +31,9 @@ use pdfcraft_chess::svg::board_standalone;
 use pdfcraft_chessvision::doc::html::{Figurines, Span, SpanFont, spans};
 use pdfcraft_chessvision::doc::{Block as DocBlock, ChessDoc, Inline, PageLabel};
 use pdfcraft_chessvision::text_font::TextFont;
-use pdfcraft_export::flow::{Figure, FlowBlock, FlowDoc, Run};
+use pdfcraft_export::reading_flow::{Figure, FlowBlock, FlowDoc, Run};
 /// The writers [`to_flow`] feeds.
-pub use pdfcraft_export::flow::{docx, fonts, rtf};
+pub use pdfcraft_export::reading_flow::{docx, fonts, rtf};
 use pdfcraft_render::{PageRenderer, RenderConfig, RenderRequest};
 
 use super::replace::drawing_ops;

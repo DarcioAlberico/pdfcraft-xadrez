@@ -137,13 +137,14 @@ impl PdfCraftApp {
         if self.ask_chess_drafts(doc, then) {
             return;
         }
+        let ctx = self.ctx.clone().unwrap_or_default();
         match then {
             AfterDrafts::CloseTab(id) => {
                 if let Some(i) = self.views.iter().position(|v| v.id == id) {
-                    self.request_close_tab(i);
+                    self.request_close_tab(&ctx, i);
                 }
             }
-            AfterDrafts::CloseAll => self.close_all(),
+            AfterDrafts::CloseAll => self.close_all(&ctx),
             AfterDrafts::Quit => {
                 if let Some(ctx) = self.ctx.clone() {
                     self.request_quit(&ctx);

@@ -61,11 +61,6 @@ pub struct DocChess {
     /// The user's answer about keeping its chess, when it is encrypted and was asked (plan
     /// A9-I1c, [`crate::chess_keep`]): for the session.
     pub(crate) keep: Option<bool>,
-    /// Whether it looks like a chess book before any detection (a chess font, a PGN beside it),
-    /// found once (plan A9-I16, [`PdfCraftApp::chess_book_hint`]).
-    pub(crate) chess_hint: Option<bool>,
-    /// Its Chess panel was shown: the rail's chess button no longer has its dot (plan A9-I16).
-    pub(crate) chess_seen: bool,
 }
 
 /// Chess diagrams: each open document's view, and the running scan.
@@ -212,13 +207,6 @@ pub struct ChessState {
     pub tab: crate::chess_text_ui::ChessTab,
     /// The columns the window's width allows the chess surfaces (plan A9-I0a).
     pub budget: crate::chess_budget::BudgetState,
-    /// The workspace's strip has the Chess column's tabs beside the Inspector's: from when the
-    /// column first shows there until the Inspector is closed.
-    pub(crate) tabs_open: bool,
-    /// The strip drew the tabs this pass, and the chosen one's id: the column draws none.
-    pub(crate) on_strip: Option<Option<egui::Id>>,
-    /// The Inspector's panel shown last that is not the Chess column: what its own tab shows.
-    pub(crate) inspector_panel: Option<crate::RightPanel>,
     /// The Diagrams tab shows the selected diagram's editor in the list's place (plan A9-I0a,
     /// master-detail): opened from the list, Review now or the Text tab, closed by "‹ Diagrams"
     /// and Esc. The editor itself ([`ChessState::editor`]) stays while it is closed.
@@ -258,6 +246,11 @@ pub struct ChessState {
     /// A widget outside the chess board's surfaces had the keyboard focus at the end of the last
     /// pass: the scope is off however it was settled (plan A9-I18).
     pub(crate) focus_out: bool,
+    /// The keyboard focus at the last pass's end, and what it still has to say of the scope.
+    pub(crate) focus: crate::chess_history::FocusSeen,
+    /// The last action was a change to the document, and nothing was pressed since: a focus coming
+    /// back to a chess surface by itself (a menu closing) does not take Undo from it.
+    pub(crate) document_last: crate::chess_history::DocumentLast,
     /// The chess board's surfaces drawn this pass, with their window and layer
     /// ([`ChessState::mark_surface`]).
     pub(crate) surfaces: Vec<(egui::ViewportId, egui::LayerId, egui::Rect)>,
@@ -281,8 +274,8 @@ pub struct ChessState {
     /// The Move list stands against the page's left edge (else its right one), as of this frame.
     pub(crate) moves_left: bool,
     /// What was asked of the Move list, done at the start of the next frame, when the layout is
-    /// not being drawn (`docking::drain_moves`).
-    pub(crate) moves_request: Option<crate::docking::MovesRequest>,
+    /// not being drawn (`panels::chess_dock::settle_moves`).
+    pub(crate) moves_request: Option<crate::panels::chess_dock::MovesRequest>,
     /// What the Board tab's moves region shows: the moves, or in their place the game's details,
     /// the document's games or the FEN and PGN fields (plan A9-I0b).
     pub(crate) board_view: crate::chess_board_tab::MovesView,
@@ -895,25 +888,18 @@ fn tab_choices() -> [(crate::chess_text_ui::ChessTab, &'static str); 3] {
 /// The room of a button at the end of the tabs' strip (Close, Show the page).
 const STRIP_BUTTON: f32 = 26.0;
 
-/// The width the Chess column's tabs and its Close button want in a strip, in points.
-pub(crate) fn tab_strip_width(ui: &egui::Ui) -> f32 {
-    crate::widgets::dock_tabs_width(ui, tab_choices().map(|(_, label)| label)) + STRIP_BUTTON
-}
-
-/// The Chess column's tabs Diagrams · Text · Board in `strip` (2026-11-25): in the docking
-/// workspace's own strip, beside the Inspector's tab and at its level ([`crate::docking`]), or at
-/// the column's top where it has no such strip (Read mode, in the page's place, an accordion).
-/// `chess`: the Chess column shows, so its tab is the one chosen and Close ends the strip;
-/// `to_page`: the button that switches to the page is there too. The chosen tab's id.
-pub(crate) fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui, strip: egui::Rect, chess: bool, to_page: bool) -> Option<egui::Id> {
+/// The Chess column's tabs Diagrams · Text · Board in `strip`, at the column's top. `to_page`: the
+/// column is in the page's place, where the dock gives it no header of its own, so the button that
+/// switches to the page and Close end the strip. The chosen tab's id.
+fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui, strip: egui::Rect, to_page: bool) -> Option<egui::Id> {
     // The keyboard's control in it has the focus ring, as in the column (plan A9-I11b).
     crate::widgets::ring_zone(ui.ctx(), strip);
-    let buttons = if chess { STRIP_BUTTON * if to_page { 2.0 } else { 1.0 } } else { 0.0 };
+    let buttons = if to_page { STRIP_BUTTON * 2.0 } else { 0.0 };
     let ends = egui::pos2((strip.max.x - buttons).max(strip.min.x), strip.max.y);
     let mut child = ui.new_child(egui::UiBuilder::new().id_salt("chess-tab-strip").max_rect(strip));
     child.set_clip_rect(strip);
     let tabs = egui::Rect::from_min_max(strip.min, ends);
-    let value = chess.then_some(app.chess.tab);
+    let value = Some(app.chess.tab);
     let (picked, chosen) = child
         .scope_builder(egui::UiBuilder::new().id_salt("tabs").max_rect(tabs), |ui| {
             crate::widgets::dock_tabs_in(ui, tabs, tl!("Chess"), value, &tab_choices())
@@ -921,24 +907,18 @@ pub(crate) fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui, strip: egui::R
         .inner;
     let mut close = false;
     let mut page = false;
-    if chess {
+    if to_page {
         let end = egui::Rect::from_min_max(egui::pos2(ends.x, strip.min.y), strip.max);
         let layout = egui::Layout::right_to_left(egui::Align::Center);
         child.scope_builder(egui::UiBuilder::new().id_salt("buttons").max_rect(end).layout(layout), |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             close = crate::icons::button(ui, "x", 24.0, false, tl!("Close")).clicked();
             // Under 1,000 pt: the page in the column's place (F6 too).
-            page = to_page && crate::icons::button(ui, "file-text", 24.0, false, tl!("Show the page (F6)")).clicked();
+            page = crate::icons::button(ui, "file-text", 24.0, false, tl!("Show the page (F6)")).clicked();
         });
     }
     if let Some(tab) = picked {
         app.chess.tab = tab;
-        if app.right == Some(crate::RightPanel::Chess) {
-            // Behind another panel of its group in the workspace, it comes to the front.
-            app.pending_panel_reveals.push(crate::docking::Panel::Inspector);
-        } else {
-            app.choose_right_panel(Some(crate::RightPanel::Chess));
-        }
     }
     if close {
         app.choose_right_panel(None);
@@ -949,9 +929,25 @@ pub(crate) fn tab_strip(app: &mut PdfCraftApp, ui: &mut egui::Ui, strip: egui::R
     chosen
 }
 
-/// The Inspector's Chess column (plan A9-I0a, §2.8.0): the tabs Diagrams · Text · Board (in the
-/// workspace's strip beside the Inspector's tab where there is one, [`tab_strip`]), and what the
-/// tab chosen shows. A diagram opened replaces the list in the same column
+/// How many passes after the Tools panel collapsed the keyboard may still be lost with it: egui
+/// lets go of the focus of a control that is no longer drawn a pass or two later.
+const FOCUS_LOST_PASSES: u64 = 4;
+
+/// Whether the keyboard went with the Tools panel collapsed for the Chess column
+/// ([`crate::chess_budget::BudgetState::focus_if_lost`]): nothing has it now.
+fn take_lost_focus(budget: &mut crate::chess_budget::BudgetState, ctx: &egui::Context) -> bool {
+    let Some(until) = budget.focus_if_lost else { return false };
+    let lost = ctx.memory(|m| m.focused()).is_none();
+    if lost || ctx.cumulative_pass_nr() > until {
+        budget.focus_if_lost = None;
+    } else {
+        ctx.request_repaint();
+    }
+    lost
+}
+
+/// The Chess column (plan A9-I0a, §2.8.0): the tabs Diagrams · Text · Board ([`tab_strip`]), and
+/// what the tab chosen shows. A diagram opened replaces the list in the same column
 /// (master-detail: "‹ Diagrams" and Esc go back, [`ChessState::diagram_open`]); the board is a
 /// tab of the column, no longer a panel of its own. The same column in Read mode. While the
 /// chess window is out (T13b) it holds the tabs, and the column only says so, so one frame never
@@ -963,7 +959,7 @@ pub(crate) fn column(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let pgn = app.book_pgn_view(id);
     let now = app.session.chess_stamp(id);
     let origin = app.session.chess_origin(id);
-    let page_now = app.views.get(index).map_or(0, |v| v.current);
+    let page_now = app.views.get(index).map_or(0, crate::DocView::current);
     let editor_here = app.chess_editor_in_panel();
     let in_window = app.chess_window.in_window();
     let budget = crate::chess_budget::Budget::of(ui.ctx().content_rect().width());
@@ -982,13 +978,11 @@ pub(crate) fn column(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let first = second.map_or(whole, |r| egui::Rect::from_min_max(whole.min, egui::pos2(r.min.x, whole.max.y)));
     // Under 1,000 pt the column is in the page's place: its header switches to the page.
     let narrow = budget == crate::chess_budget::Budget::Narrow;
-    // The tabs, when the workspace's strip has them.
-    let on_strip = app.chess.on_strip.take();
     let mut action = None;
     // Where the columns are, for the layout's tests (plan A9-I0a).
-    ui.data_mut(|d| d.insert_temp(egui::Id::new("pdfcraft-chess-column"), first));
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique("pdfcraft-chess-column"), first));
     if let Some(second) = second {
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("pdfcraft-chess-second"), second));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("pdfcraft-chess-second"), second));
         ui.scope_builder(egui::UiBuilder::new().max_rect(second), |ui| {
             egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.divider)).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
@@ -1002,24 +996,19 @@ pub(crate) fn column(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             });
         });
     } else {
-        ui.data_mut(|d| d.remove::<egui::Rect>(egui::Id::new("pdfcraft-chess-second")));
+        ui.data_mut(|d| d.remove::<egui::Rect>(egui::Id::unique("pdfcraft-chess-second")));
     }
-    let focus_column = app.chess.budget.focus_to.take().is_some();
+    let focus_column = app.chess.budget.focus_to.take().is_some() || take_lost_focus(&mut app.chess.budget, ui.ctx());
     // The keyboard's control in the column has the focus ring (plan A9-I11b).
     crate::widgets::ring_zone(ui.ctx(), whole);
     let mut chosen = None;
     ui.scope_builder(egui::UiBuilder::new().max_rect(first), |ui| {
         egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.divider)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            match on_strip {
-                Some(tab) => chosen = tab,
-                None => {
-                    let (strip, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), crate::widgets::DOCK_TAB_HEIGHT), egui::Sense::hover());
-                    ui.painter().rect_filled(strip, 0.0, t.chrome);
-                    ui.painter().hline(strip.x_range(), strip.max.y - 0.5, Stroke::new(1.0, t.divider));
-                    chosen = tab_strip(app, ui, strip, true, narrow);
-                }
-            }
+            let (strip, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), crate::widgets::DOCK_TAB_HEIGHT), egui::Sense::hover());
+            ui.painter().rect_filled(strip, 0.0, t.chrome);
+            ui.painter().hline(strip.x_range(), strip.max.y - 0.5, Stroke::new(1.0, t.divider));
+            chosen = tab_strip(app, ui, strip, narrow);
             // F6, or the Tools collapsed under the keyboard, brought it here: to the tab shown.
             if focus_column && let Some(tab) = chosen {
                 ui.memory_mut(|m| m.request_focus(tab));
@@ -1106,7 +1095,7 @@ fn pgn_offer(ui: &mut egui::Ui, t: &Tokens, name: &str) -> Option<PanelAction> {
             ui.horizontal_wrapped(|ui| {
                 // Each named in full for screen readers, its visible word first (WCAG 2.5.3): the
                 // tools panel's offer has a Not now too.
-                let named = |r: &egui::Response, text: &str| r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+                let named = |r: &egui::Response, text: &str| r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
                 let use_it = ui.button(tl!("Use"));
                 named(&use_it, &crate::i18n::fmt(tl!("Use {name} as the book's PGN"), &[("name", name)]));
                 if use_it.clicked() {
@@ -1262,7 +1251,7 @@ impl PdfCraftApp {
         }
         let Some(count) = self.session.get(id).map(|d| d.info.pages.len()) else { return };
         let pages: Vec<usize> =
-            if all { (0..count).collect() } else { self.views.get(vi).map(|v| v.current).filter(|p| *p < count).into_iter().collect() };
+            if all { (0..count).collect() } else { self.views.get(vi).map(crate::DocView::current).filter(|p| *p < count).into_iter().collect() };
         self.start_chess_scan_pages(id, pages, false, all);
     }
 
@@ -1700,7 +1689,7 @@ impl PdfCraftApp {
         results.reveal = !go;
         if go && let Some(view) = self.views.get_mut(vi) {
             view.go_to_page(page);
-            view.flash = Some((page, rect, 0.0));
+            view.session.flash = Some((page, rect, 0.0));
         }
         if !go {
             self.reveal_chess_diagrams();
@@ -1730,7 +1719,7 @@ impl PdfCraftApp {
                 self.show_chess_tab(crate::chess_text_ui::ChessTab::Diagrams);
             } else {
                 self.chess.tab = crate::chess_text_ui::ChessTab::Diagrams;
-                if self.right != Some(crate::RightPanel::Chess) {
+                if self.right() != Some(crate::RightPanel::Chess) {
                     self.choose_right_panel(Some(crate::RightPanel::Chess));
                 }
             }
@@ -1743,10 +1732,10 @@ impl PdfCraftApp {
         self.chess.diagram_open && !self.chess.classic_editor && self.chess.editor.as_ref().is_some_and(|e| e.doc == id)
     }
 
-    /// Whether the Chess column is in sight: its panel chosen, in Read mode or with the
-    /// Inspector in front in the workspace.
+    /// Whether the Chess column is in sight: its panel open in the dock, in
+    /// front of its column.
     fn chess_column_shown(&self) -> bool {
-        self.right == Some(crate::RightPanel::Chess) && (self.mode == crate::Mode::Read || self.docking.exposed(crate::docking::Panel::Inspector))
+        self.right() == Some(crate::RightPanel::Chess)
     }
 
     /// Whether the Chess column shows the board, on its Board tab (plan A9-I0a); never while the
@@ -1781,15 +1770,13 @@ impl PdfCraftApp {
         if !state.user_sized {
             state.pending_width = budget.width();
         }
-        if budget.collapses_tools() && self.left_open && !state.tools_collapsed {
-            state.tools_collapsed = true;
-            self.left_open = false;
-            let tools = ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new("pdfcraft-tools-body")));
-            let focused = crate::widgets::focused_response(&ctx).map(|r| r.rect.center());
-            if let (Some(tools), Some(at)) = (tools, focused)
-                && tools.contains(at)
-            {
-                state.focus_to = Some(crate::chess_budget::FocusTo::Column);
+        if budget.collapses_tools() && self.left_open() && !self.chess.budget.tools_collapsed {
+            self.chess.budget.tools_collapsed = true;
+            self.set_left_open(false);
+            // A control of the Tools that had the keyboard goes with them, and the keyboard is then
+            // nowhere: the column takes it when it finds it so.
+            if ctx.memory(|m| m.focused()).is_some() {
+                self.chess.budget.focus_if_lost = Some(ctx.cumulative_pass_nr().saturating_add(FOCUS_LOST_PASSES));
             }
             let undo = (tl!("Undo").to_string(), crate::notice::NoticeAction::ReopenTools);
             self.post_notice(tl!("Tools panel collapsed").to_string(), Some(undo));
@@ -1808,7 +1795,7 @@ impl PdfCraftApp {
     /// column chosen and not switched to the page.
     pub(crate) fn chess_in_page_place(&self, width: f32) -> bool {
         crate::chess_budget::Budget::of(width) == crate::chess_budget::Budget::Narrow
-            && self.right == Some(crate::RightPanel::Chess)
+            && self.right() == Some(crate::RightPanel::Chess)
             && self.active.is_some()
             && !self.chess.budget.show_page
     }
@@ -1911,15 +1898,15 @@ impl PdfCraftApp {
     }
 
     /// Chess board ▸ Analysis ▸ Choose engine: pick the UCI engine program for this session (the
-    /// picker answers on a later frame; `pick_override` stands in for it in tests).
+    /// picker answers on a later frame).
     pub fn choose_chess_engine(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let mut dialog = rfd::AsyncFileDialog::new().set_title(tl!("Choose engine…").to_string());
+            let mut dialog = craft::host::PickRequest::open("chess-engine").title(tl!("Choose engine…").to_string());
             if cfg!(windows) {
-                dialog = dialog.add_filter(tl!("Programs"), &["exe"]);
+                dialog = dialog.filter(tl!("Programs"), &["exe"]);
             }
-            self.ask_one(crate::pickers::Ask::File(dialog), None, |app, path| {
+            self.pick_first(dialog, None, |app, _, path| {
                 app.chess.study.engine_path = Some(path);
                 app.chess.study.analysis = true;
                 app.chess.study.restart();
@@ -2038,7 +2025,8 @@ impl PdfCraftApp {
         match self.session.chess_link_plan(id, &[], &scan, &settings) {
             Ok(plan) => match plan.edit {
                 Some(edit) => {
-                    if self.apply_edit(edit) {
+                    let ctx = self.ctx.clone().unwrap_or_default();
+                    if self.apply_edit(&ctx, edit) {
                         // With Undo, while the link is the document's last edit (plan A9-I17).
                         let generation = self.session.get(id).map(pdfcraft_engine::Document::edit_generation);
                         let undo =
@@ -2186,20 +2174,18 @@ impl PdfCraftApp {
             return;
         }
         self.chess.tab = crate::chess_text_ui::ChessTab::Board;
-        if self.right != Some(crate::RightPanel::Chess) {
+        if self.right() != Some(crate::RightPanel::Chess) {
             self.choose_right_panel(Some(crate::RightPanel::Chess));
         }
-        // The Inspector may be closed in the workspace with the Chess panel chosen.
-        self.pending_panel_reveals.push(crate::docking::Panel::Inspector);
     }
 
     /// `chess.move_list`: the Move list beside the page, or closed when it shows.
     pub fn toggle_move_list(&mut self) {
-        self.ask_move_list(crate::docking::MovesRequest::Show(!self.chess.moves_beside));
+        self.ask_move_list(crate::panels::chess_dock::MovesRequest::Show(!self.chess.moves_beside));
     }
 
     /// Ask the Move list for `request`, done at the start of the next frame.
-    pub(crate) fn ask_move_list(&mut self, request: crate::docking::MovesRequest) {
+    pub(crate) fn ask_move_list(&mut self, request: crate::panels::chess_dock::MovesRequest) {
         self.chess.moves_request = Some(request);
         if let Some(ctx) = &self.ctx {
             ctx.request_repaint();
@@ -2207,14 +2193,20 @@ impl PdfCraftApp {
     }
 
     /// What was asked of the Move list, and where it shows this frame. Called before anything is
-    /// drawn: the docking workspace settles `moves_beside` again from what it draws.
+    /// drawn.
     pub(crate) fn settle_move_list(&mut self) {
-        if let Err(error) = crate::docking::drain_moves(&mut self.docking, self.chess.moves_request.take()) {
+        use crate::panels::chess_dock;
+        if let Some(request) = self.chess.moves_request.take()
+            && let Err(error) = chess_dock::settle_moves(self, request)
+        {
             self.post_error_fmt("Panel move was not applied: {error}", &[("error", &error)]);
         }
-        let drawn = !(self.full_screen && self.active.is_some()) && (self.mode != crate::Mode::Read || self.active.is_some());
-        self.chess.moves_beside = drawn && self.docking.exposed(crate::docking::Panel::Moves);
-        self.chess.moves_left = self.docking.moves_on_left();
+        let hidden = self.full_screen_document()
+            || self.hidden_interface().window_ui
+            || (self.mode == crate::Mode::AllTools && self.all_tools_full)
+            || (self.mode == crate::Mode::Read && self.active.is_none());
+        self.chess.moves_beside = !hidden && chess_dock::moves_shown(self);
+        self.chess.moves_left = chess_dock::moves_on_left(self);
     }
 
     /// What the chess board panel asked for.
@@ -2344,7 +2336,7 @@ pub(crate) fn moves_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         let r = ui
                             .add(egui::Button::image(crate::icons::image(icon, 14.0, t.icon)).selected(app.chess.moves_left == left))
                             .on_hover_text(name);
-                        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, app.chess.moves_left == left, name));
+                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, app.chess.moves_left == left, name));
                         if r.clicked() && app.chess.moves_left != left {
                             side = Some(left);
                         }
@@ -2368,18 +2360,7 @@ pub(crate) fn moves_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         app.chess_board_action(a);
     }
     if let Some(left) = side {
-        app.ask_move_list(crate::docking::MovesRequest::Side { left });
-    }
-}
-
-/// The Move list tab's menu: the page's edge it stands against.
-pub(crate) fn moves_side_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
-    ui.label(egui::RichText::new(tl!("Side of the page")).small());
-    for (left, name) in [(true, tl!("Left")), (false, tl!("Right"))] {
-        if ui.add(egui::Button::new(name).selected(app.chess.moves_left == left)).clicked() {
-            app.ask_move_list(crate::docking::MovesRequest::Side { left });
-            ui.close();
-        }
+        app.ask_move_list(crate::panels::chess_dock::MovesRequest::Side { left });
     }
 }
 
@@ -2550,8 +2531,8 @@ mod pick_tests {
     fn a_diagram_of_the_text_opens_on_the_texts_page_not_the_views() {
         let (none, _) = pdfcraft_engine::chess::pdfcraft_chessvision::models::ChessModels::from_files(Vec::new());
         pdfcraft_engine::chess::install_models(Some(none));
-        let mut app = PdfCraftApp::new();
-        app.open_bytes("book.pdf", None, book()).expect("opens");
+        let mut app = PdfCraftApp::for_unit_tests();
+        app.open_bytes(&egui::Context::default(), "book.pdf", None, book()).expect("opens");
         app.active = Some(0);
         let id = app.views[0].id;
         // The text of page 5 was read; the view is on page 9.

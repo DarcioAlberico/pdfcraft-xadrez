@@ -1,148 +1,84 @@
-//! A minimal zip writer (deflate or store, no zip64) for Office files and EPUBs.
+//! Zip writer for Office files and EPUBs using `craft-zip`.
 //!
-//! Without zip64 an archive holds at most 65,535 files, each and all of them under 4 GB, and a
-//! name under 64 KB: past any of these, [`Zip::add`] and [`Zip::finish`] refuse with a
-//! [`ZipError`] (plan A9-X1a, A4-18: the sizes were cut with `as u32`, the count overflowed, and an
-//! error of the compressor became an empty file).
+//! The archives stay within what a zip file holds without zip64, which not every reader of these
+//! formats takes: at most 65,535 files, each and all of them under 4 GB, and names of at most [`MAX_NAME`] bytes.
+//! Past any of these, [`Zip::add`] and [`Zip::finish`] refuse with a [`ZipError`].
 
-use std::io::Write;
+use craft_zip::{Compression, Writer};
 
-fn crc32(data: &[u8]) -> u32 {
-    static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
-    let table = TABLE.get_or_init(|| {
-        let mut t = [0u32; 256];
-        for (i, e) in t.iter_mut().enumerate() {
-            let mut c = i as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
-            }
-            *e = c;
-        }
-        t
-    });
-    let mut c = 0xFFFF_FFFFu32;
-    for b in data {
-        // Masked to a byte: always within the 256 entries.
-        c = table[((c ^ *b as u32) & 0xFF) as usize] ^ (c >> 8);
-    }
-    c ^ 0xFFFF_FFFF
-}
+/// Longest file name, in bytes: the `zip` crate keeps a name and its header under 64 KB together.
+const MAX_NAME: usize = 65_000;
 
-/// Why an archive could not be made: the zip format without zip64 holds no more.
+/// Why an archive, or the Office package it holds, could not be made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ZipError {
-    /// A file, as stored, is 4 GB or larger.
+    /// A file is 4 GB or larger.
     FileTooLarge(String),
-    /// A file's name is 64 KB or longer.
+    /// A file's name is longer than 65,000 bytes.
     NameTooLong,
     /// The archive holds 65,535 files already.
     TooManyFiles,
     /// The archive is 4 GB or larger.
     ArchiveTooLarge,
-    /// The compressor failed on a file.
-    Deflate { name: String, error: String },
+    /// The writer refused a file (a name the archive already has, a failed compression).
+    Write(String),
+    /// The Word or PowerPoint writer refused the document.
+    Package(String),
 }
 
 impl std::fmt::Display for ZipError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ZipError::FileTooLarge(name) => write!(f, "{name} is 4 GB or larger, more than a zip file holds"),
-            ZipError::NameTooLong => f.write_str("a file name is longer than a zip file holds (65,535 bytes)"),
+            ZipError::NameTooLong => write!(f, "a file name is longer than a zip file holds ({MAX_NAME} bytes)"),
             ZipError::TooManyFiles => write!(f, "more than {} files, the most a zip file holds", u16::MAX),
             ZipError::ArchiveTooLarge => f.write_str("the file would be 4 GB or larger, more than a zip file holds"),
-            ZipError::Deflate { name, error } => write!(f, "{name} could not be compressed: {error}"),
+            ZipError::Write(error) => f.write_str(error),
+            ZipError::Package(error) => write!(f, "the document could not be written: {error}"),
         }
     }
 }
 
 impl std::error::Error for ZipError {}
 
-/// Builds a zip archive in memory.
+/// Zip archive writer wrapping [`Writer`].
 #[derive(Default)]
 pub struct Zip {
-    out: Vec<u8>,
-    central: Vec<u8>,
+    writer: Writer,
     count: u16,
 }
 
 impl Zip {
-    /// Add a file. Already-compressed data (images) is stored; the rest is deflated. Refused, the
-    /// archive left as it was, when the file, its name or the archive would pass what a zip file
-    /// without zip64 holds, or the compressor fails.
+    /// Add a file. Already-compressed data (images) is stored; the rest is deflated. Past a limit
+    /// the file is refused and the archive left as it was; after [`ZipError::Write`] the archive
+    /// is incomplete and must be dropped.
     pub fn add(&mut self, name: &str, data: &[u8], compress: bool) -> Result<(), ZipError> {
-        if self.count == u16::MAX {
-            return Err(ZipError::TooManyFiles);
+        let count = self.count.checked_add(1).ok_or(ZipError::TooManyFiles)?;
+        if name.len() > MAX_NAME {
+            return Err(ZipError::NameTooLong);
         }
-        let name_len = u16::try_from(name.len()).map_err(|_| ZipError::NameTooLong)?;
-        let too_large = || ZipError::FileTooLarge(name.to_owned());
-        let size = u32::try_from(data.len()).map_err(|_| too_large())?;
-        let crc = crc32(data);
-        let (method, body) = if compress {
-            let mut e = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-            let deflated = e.write_all(data).and_then(|()| e.finish());
-            (8u16, deflated.map_err(|error| ZipError::Deflate { name: name.to_owned(), error: error.to_string() })?)
-        } else {
-            (0u16, data.to_vec())
-        };
-        let body_len = u32::try_from(body.len()).map_err(|_| too_large())?;
-        let offset = u32::try_from(self.out.len()).map_err(|_| ZipError::ArchiveTooLarge)?;
-        let header = |sig: u32, central: bool| {
-            let mut h = Vec::new();
-            h.extend(sig.to_le_bytes());
-            if central {
-                h.extend(20u16.to_le_bytes()); // made by
-            }
-            h.extend(20u16.to_le_bytes()); // version needed
-            h.extend(0x0800u16.to_le_bytes()); // UTF-8 names
-            h.extend(method.to_le_bytes());
-            h.extend([0, 0, 0x21, 0]); // 00:00, 1980-01-01 (a zero date is not a valid DOS date)
-            h.extend(crc.to_le_bytes());
-            h.extend(body_len.to_le_bytes());
-            h.extend(size.to_le_bytes());
-            h.extend(name_len.to_le_bytes());
-            h.extend(0u16.to_le_bytes()); // extra
-            if central {
-                h.extend(0u16.to_le_bytes()); // comment
-                h.extend(0u16.to_le_bytes()); // disk
-                h.extend(0u16.to_le_bytes()); // internal attributes
-                h.extend(0u32.to_le_bytes()); // external attributes
-                h.extend(offset.to_le_bytes());
-            }
-            h.extend(name.as_bytes());
-            h
-        };
-        self.out.extend(header(0x0403_4b50, false));
-        self.out.extend(&body);
-        self.central.extend(header(0x0201_4b50, true));
-        // Below u16::MAX: checked above.
-        self.count = self.count.saturating_add(1);
+        if u32::try_from(data.len()).is_err() {
+            return Err(ZipError::FileTooLarge(name.to_owned()));
+        }
+        let compression = if compress { Compression::Deflated } else { Compression::Stored };
+        self.writer.add(name, data, compression).map_err(|e| ZipError::Write(e.to_string()))?;
+        self.count = count;
         Ok(())
     }
 
     /// The archive's bytes; refused when it is 4 GB or larger.
-    pub fn finish(mut self) -> Result<Vec<u8>, ZipError> {
-        let start = u32::try_from(self.out.len()).map_err(|_| ZipError::ArchiveTooLarge)?;
-        let size = u32::try_from(self.central.len()).map_err(|_| ZipError::ArchiveTooLarge)?;
-        self.out.append(&mut self.central);
-        self.out.extend(0x0605_4b50u32.to_le_bytes());
-        self.out.extend([0u8; 4]);
-        self.out.extend(self.count.to_le_bytes());
-        self.out.extend(self.count.to_le_bytes());
-        self.out.extend(size.to_le_bytes());
-        self.out.extend(start.to_le_bytes());
-        self.out.extend(0u16.to_le_bytes());
-        Ok(self.out)
+    pub fn finish(self) -> Result<Vec<u8>, ZipError> {
+        let bytes = self.writer.finish().map_err(|e| ZipError::Write(e.to_string()))?;
+        if u32::try_from(bytes.len()).is_err() {
+            return Err(ZipError::ArchiveTooLarge);
+        }
+        Ok(bytes)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn crc_matches_the_reference() {
-        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    }
 
     #[test]
     fn archive_has_both_directories() {
@@ -156,20 +92,30 @@ mod tests {
     }
 
     /// Plan A9-X1a (A4-18): past what a zip file without zip64 holds, the archive refuses the
-    /// file, unchanged, instead of cutting its sizes or its count (a count past 65,535 overflowed).
+    /// file, unchanged, instead of cutting its sizes or its count.
     #[test]
     fn what_a_zip_file_cannot_hold_is_refused() {
+        let filled = |refused: bool| {
+            let mut z = Zip::default();
+            z.add("a.txt", b"a", true).unwrap();
+            if refused {
+                assert_eq!(z.add(&"n".repeat(MAX_NAME + 1), b"x", true), Err(ZipError::NameTooLong));
+            }
+            z.add(&"n".repeat(MAX_NAME), b"x", false).expect("the longest name a zip file holds");
+            z.count = u16::MAX;
+            if refused {
+                assert_eq!(z.add("one-too-many.txt", b"x", true), Err(ZipError::TooManyFiles));
+            }
+            z.finish().unwrap()
+        };
+        assert!(filled(true) == filled(false), "a refused file leaves the archive as it was");
+    }
+
+    /// A name the archive already has is an error, not a file silently left out.
+    #[test]
+    fn a_writer_error_is_reported() {
         let mut z = Zip::default();
         z.add("a.txt", b"a", true).unwrap();
-        let before = (z.out.clone(), z.central.clone());
-        assert_eq!(z.add(&"n".repeat(usize::from(u16::MAX) + 1), b"x", true), Err(ZipError::NameTooLong));
-        assert!(z.add(&"n".repeat(usize::from(u16::MAX)), b"x", false).is_ok(), "the longest name a zip file holds");
-        z.count = u16::MAX;
-        let held = (z.out.clone(), z.central.clone());
-        assert_eq!(z.add("one-too-many.txt", b"x", true), Err(ZipError::TooManyFiles));
-        assert_eq!((z.out.clone(), z.central.clone()), held, "left as it was");
-        assert_ne!(held, before);
-        let bytes = z.finish().unwrap();
-        assert_eq!(bytes.get(bytes.len() - 12..bytes.len() - 10), Some(&u16::MAX.to_le_bytes()[..]));
+        assert!(matches!(z.add("a.txt", b"b", true), Err(ZipError::Write(_))));
     }
 }

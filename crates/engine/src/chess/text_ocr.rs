@@ -370,8 +370,11 @@ pub fn general_ocr_digest() -> Option<[u8; 32]> {
 /// The general OCR's words on `gray`, as the fusion takes them; `None` when its models are not
 /// installed (the glyph reader then reads everything).
 pub fn general_ocr_words(gray: &GrayImage) -> Option<Result<Vec<OcrWord>, String>> {
-    let engine = crate::ocr::engine().ok()?;
-    Some(engine.recognize(gray.data(), gray.width(), gray.height()).map_err(|e| e.to_string()).map(|lines| {
+    let settings = crate::ocr::OcrSettings { engine: crate::ocr::EngineChoice::Ocrs, ..Default::default() };
+    let engine = crate::ocr::recognizers(&settings).ok()?.primary;
+    let rgba = gray.data().iter().flat_map(|&v| [v, v, v, u8::MAX]).collect();
+    let read = pdfcraft_ocr::OcrImage::new(gray.width(), gray.height(), rgba).and_then(|image| engine.recognize(&image, &Default::default()));
+    Some(read.map_err(|e| e.to_string()).map(|lines| {
         lines
             .into_iter()
             .flat_map(|l| l.words)

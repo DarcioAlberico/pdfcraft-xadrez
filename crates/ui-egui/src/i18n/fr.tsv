@@ -1,341 +1,64 @@
-# French (fr) catalog. Format: see the header of ja.tsv
-# (context <TAB> source <TAB> translation; @id, @plural and other contexts; escapes \n \t \\).
-# Plural forms (see `plural_fr` in i18n/mod.rs): one (0 and 1) | other.
+# PdfCraft Xadrez: the fr texts of this fork, over the craft-i18n catalog.
+# Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
+# (the format of craft-i18n's `pdfcraft.tsv`: `@id`, `@plural` and other contexts; escapes \n \t \\).
+# `build.rs` adds these rows to that catalog; a row the catalog has too is read from here.
+# Every chess text is here (`chess_scan.rs`), and what else this fork adds to the interface.
 #
-# Clean-room: every entry was written from the plain meaning of the English label using ordinary
-# French computing vocabulary (formal "vous", infinitive for commands). No proprietary localisation
-# resource, string table or product UI (Acrobat's included) was consulted or copied; add entries
-# the same way.
-# Product and technology names (PdfCraft, PDF, Acrobat JavaScript ...) are not translated;
-# the trailing "…" of dialog commands is kept.
+# Clean room: every entry was written from the plain meaning of the English text in ordinary
+# computing and chess vocabulary. No other product's localisation was consulted or copied.
 
-	Menu	Menu
 	File	Fichier
 	Edit	Édition
 	Pages	Pages
 	View	Affichage
 	Help	Aide
-	Preferences	Préférences
 	Preferences…	Préférences…
 	Interface language	Langue de l'interface
-	Interface size	Taille de l'interface
 	Auto ({percent}%)	Automatique ({percent} %)
-	Auto follows the system's text size. Pages always render at the display's full resolution.	Automatique suit la taille du texte du système. Les pages sont toujours rendues à la pleine résolution de l'écran.
-	Identity	Identité
-	Name on new comments	Nom sur les nouveaux commentaires
-	Hide hover previews for highlights without comment text	Masquer les aperçus au survol des surlignages sans texte de commentaire
 	Open…	Ouvrir…
-	New blank PDF	Nouveau PDF vierge
-	Create PDF from file…	Créer un PDF à partir d'un fichier…
-	Create PDF from images…	Créer un PDF à partir d'images…
-	Create PDF from multiple files…	Créer un PDF à partir de plusieurs fichiers…
-	Create separate PDFs…	Créer des PDF séparés…
-	Create PDF from clipboard	Créer un PDF à partir du presse-papiers
-	Combine files…	Combiner des fichiers…
 	Save	Enregistrer
-	Save as…	Enregistrer sous…
-	Close file	Fermer le fichier
-	Close all	Tout fermer
 	Revert	Revenir à la version enregistrée
 	Print…	Imprimer…
-	Document properties…	Propriétés du document…
 	Undo	Annuler
 	Redo	Rétablir
 	Find…	Rechercher…
-	Advanced search…	Recherche avancée…
-	Copy pages	Copier des pages
-	Cut pages	Couper des pages
-	Paste pages	Coller des pages
-	Fit visible	Ajuster au contenu visible
-	Marquee zoom	Zoom par sélection
-	Take a snapshot	Prendre un instantané
-	Column select	Sélection de colonne
-	Full screen mode	Mode plein écran
-	Read mode	Mode lecture
-	Next tab	Onglet suivant
-	Previous tab	Onglet précédent
-	Switch light / dark theme	Basculer entre les thèmes clair et sombre
-	Comments panel	Panneau des commentaires
-	Form fields panel	Panneau des champs de formulaire
-	Clear form	Effacer le formulaire
-	Find tools and commands…	Rechercher des outils et des commandes…
 	Zoom	Zoom
-	Actual size	Taille réelle
-	Zoom to page level	Ajuster à la page
-	Fit to width	Ajuster à la largeur
-	Display theme	Thème d'affichage
-	Side panels	Panneaux latéraux
-	Enable Acrobat JavaScript	Activer Acrobat JavaScript
-	Flatten Fill & Sign when saving	Aplatir Remplir et signer à l'enregistrement
-	Text, marks and signatures become part of the page. Other comments stay editable.	Le texte, les marques et les signatures deviennent partie de la page. Les autres commentaires restent modifiables.
 	OK	OK
-	Join our Discord	Rejoindre notre Discord
 	Close	Fermer
-	Next / previous match	Correspondance suivante / précédente
-	Copy selected text	Copier le texte sélectionné
 	Double-click	Double-clic
-	Select a word	Sélectionner un mot
-	Clear selection / close find	Effacer la sélection / fermer la recherche
-	Zoom in / out (also pinch or {key}-scroll)	Zoom avant / arrière (aussi pincer ou {key}-défilement)
-	Rotate view	Pivoter l'affichage
-	First / last page	Première / dernière page
-	Previous / next page	Page précédente / suivante
-	Delete selected pages (Organize)	Supprimer les pages sélectionnées (Organiser)
-	Select all pages (Organize)	Sélectionner toutes les pages (Organiser)
 	Home	Accueil
 	Open	Ouvrir
-	Open a PDF ({key})	Ouvrir un PDF ({key})
-	Dark gray theme	Thème gris foncé
-	Light theme	Thème clair
-	Appearance mode	Mode d'apparence
 	Light	Clair
 	Dark	Sombre
 	Active	Actif
-	Dark theme	Thème sombre
-	Appearance settings…	Réglages d'apparence…
-	All tools	Tous les outils
-	Read	Lire
 	Convert	Convertir
-	E-Sign	Signature électronique
-	Print ({key})	Imprimer ({key})
-	Save ({key})	Enregistrer ({key})
-	Document properties ({key})	Propriétés du document ({key})
-	Find tools and commands	Rechercher des outils et des commandes
-	Fit to height	Ajuster à la hauteur
 	Zoom in	Zoom avant
 	Zoom out	Zoom arrière
-	Rotate view clockwise	Pivoter l'affichage vers la droite
-	Rotate view counterclockwise	Pivoter l'affichage vers la gauche
-	Page navigation	Navigation dans les pages
-	Previous view	Affichage précédent
-	Next view	Affichage suivant
-	Page display	Affichage des pages
-	Continuous scrolling	Défilement continu
-	Two-page view	Affichage sur deux pages
-	Single page	Une seule page
-	Show cover page in two-page view	Afficher la couverture en affichage sur deux pages
-	Use system setting	Utiliser le réglage du système
 	Light gray	Gris clair
 	Dark gray	Gris foncé
 	Comments	Commentaires
-	Bookmarks	Signets
 	Fields	Champs
 	Layers	Calques
-	Attachments	Pièces jointes
-	Signatures	Signatures
-	Accessibility Checker	Vérificateur d'accessibilité
 	Search	Rechercher
 	Compare	Comparer
-	Page thumbnails	Vignettes de page
-	Form fields	Champs de formulaire
-	Zoom out ({key})	Zoom arrière ({key})
-	Zoom in ({key})	Zoom avant ({key})
-	Rotate view clockwise ({key})	Pivoter l'affichage vers la droite ({key})
-	Toggle fit page / fit width	Basculer entre ajuster à la page et à la largeur
 	Next page	Page suivante
 	Previous page	Page précédente
-	Zoom — type a percentage and press Enter	Zoom — saisissez un pourcentage et appuyez sur Entrée
-	Welcome to PdfCraft	Bienvenue dans PdfCraft
-	An open-source PDF workbench — local, private, and scriptable.	Un atelier PDF open source — local, privé et automatisable.
-	Join the ArtCraft community	Rejoindre la communauté ArtCraft
-	Get help, share feedback and follow development on Discord.	Obtenez de l'aide, partagez vos retours et suivez le développement sur Discord.
-	Recommended tools	Outils recommandés
-	Use now	Utiliser
-	Open file	Ouvrir un fichier
 	Recent	Récents
-	Files you open in PdfCraft appear here. Drop a PDF anywhere to open it.	Les fichiers que vous ouvrez dans PdfCraft apparaissent ici. Déposez un PDF n'importe où pour l'ouvrir.
-	Privacy	Confidentialité
-	PdfCraft works offline. No telemetry, no account, and no cloud processing unless you add a provider.	PdfCraft fonctionne hors ligne. Pas de télémétrie, pas de compte, et aucun traitement dans le cloud sauf si vous ajoutez un fournisseur.
-	Scripts run in a sandbox without file or network access. With JavaScript off, Acrobat's standard format, validate and calculate functions still work.	Les scripts s'exécutent dans un bac à sable, sans accès aux fichiers ni au réseau. Si JavaScript est désactivé, les fonctions standard de format, de validation et de calcul d'Acrobat continuent de fonctionner.
-	Back to all tools	Retour à tous les outils
-	Close panel	Fermer le panneau
-	View less	Voir moins
-	View more	Voir plus
 	Available	Disponible
-	Ready	Prêt
-	Search tools and commands…	Rechercher des outils et des commandes…
-	No matching tools	Aucun outil correspondant
 	Tool	Outil
-	Command	Commande
-	Add a sticky note	Ajouter une note
-	Add a text box	Ajouter une zone de texte
-	Highlight text	Surligner le texte
-	Underline text	Souligner le texte
-	Strikethrough text	Barrer le texte
-	Squiggly underline text	Souligner le texte en ondulant
-	Draw freehand	Dessiner à main levée
-	Draw a line	Dessiner une ligne
-	Draw an arrow	Dessiner une flèche
-	Draw a rectangle	Dessiner un rectangle
-	Draw an oval	Dessiner une ellipse
-	Draw a polygon	Dessiner un polygone
-	Draw connected lines	Dessiner des lignes reliées
-	Draw a cloud	Dessiner un nuage
-	Add a callout	Ajouter une légende
-	Insert text	Insérer du texte
-	Replace text	Remplacer le texte
-	Attach a file	Joindre un fichier
-	Erase drawings	Effacer les dessins
-	Flatten comments	Aplatir les commentaires
-	Import comments…	Importer des commentaires…
-	Add a stamp	Ajouter un tampon
-	Export all comments to data file…	Exporter tous les commentaires vers un fichier de données…
-	Hide all comments	Masquer tous les commentaires
-	Summarize comments	Résumer les commentaires
-	Import form data…	Importer des données de formulaire…
-	Export form data…	Exporter des données de formulaire…
-	PDF/A…	PDF/A…
-	Action Wizard…	Assistant d'actions…
-	Prepare for distribution…	Préparer pour la distribution…
-	Optimize scanned documents…	Optimiser les documents numérisés…
-	Compare files…	Comparer des fichiers…
-	Detect form fields	Détecter les champs de formulaire
-	Merge data files into spreadsheet…	Fusionner des fichiers de données dans une feuille de calcul…
-	Flatten form fields	Aplatir les champs de formulaire
-	Prepare a form	Préparer un formulaire
-	Tab order: by rows	Ordre de tabulation : par lignes
-	Tab order: by columns	Ordre de tabulation : par colonnes
-	Tab order: by document structure	Ordre de tabulation : selon la structure du document
-	Add text	Ajouter du texte
-	Edit text & images	Modifier le texte et les images
-	Add or edit links	Ajouter ou modifier des liens
-	Create links from URLs	Créer des liens à partir des URL
-	Remove all links	Retirer tous les liens
-	No links to remove	Aucun lien à retirer
-	Removed 1 link	1 lien retiré
-	Removed {n} links	Liens retirés : {n}
-	Add Bates numbering…	Ajouter une numérotation Bates…
-	Add image…	Ajouter une image…
-	Redact text and images	Biffer du texte et des images
-	Redact pages…	Biffer des pages…
-	Find text and redact…	Rechercher du texte et biffer…
-	Redaction properties…	Propriétés de biffure…
-	Apply redactions…	Appliquer les biffures…
-	Clear redaction marks	Effacer les marques de biffure
-	Remove hidden information…	Retirer les informations masquées…
-	Sanitize document…	Assainir le document…
-	Field properties…	Propriétés du champ…
-	Add a text field	Ajouter un champ de texte
-	Add a checkbox	Ajouter une case à cocher
-	Add a radio button	Ajouter un bouton radio
-	Add a drop-down list	Ajouter une liste déroulante
-	Add a list box	Ajouter une zone de liste
-	Add a button	Ajouter un bouton
-	Add an image field	Ajouter un champ d'image
-	Add a date field	Ajouter un champ de date
-	Add a digital signature field	Ajouter un champ de signature numérique
-	Digitally sign	Signer numériquement
-	Certify (visible signature)	Certifier (signature visible)
-	Certify (invisible signature)	Certifier (signature invisible)
-	Validate all signatures	Valider toutes les signatures
-	Signatures panel	Panneau des signatures
-	Fill & Sign: add text	Remplir et signer : ajouter du texte
-	Fill & Sign: checkmark	Remplir et signer : coche
-	Fill & Sign: cross	Remplir et signer : croix
-	Fill & Sign: dot	Remplir et signer : point
-	Fill & Sign: line	Remplir et signer : ligne
-	Fill & Sign: date	Remplir et signer : date
-	Fill & Sign: sign	Remplir et signer : signer
-	Fill & Sign: initials	Remplir et signer : initiales
-	Export to image…	Exporter vers une image…
-	Reduce file size…	Réduire la taille du fichier…
-	Optimize PDF…	Optimiser le PDF…
-	Export to text…	Exporter vers le texte…
-	Export to Word…	Exporter vers Word…
-	Export to PowerPoint…	Exporter vers PowerPoint…
-	Export to HTML…	Exporter vers HTML…
-	Export to RTF…	Exporter vers RTF…
-	JavaScript console…	Console JavaScript…
-	Document JavaScripts…	JavaScripts du document…
-	Recognize text…	Reconnaître le texte…
-	Recognize text in multiple files…	Reconnaître le texte dans plusieurs fichiers…
-	Check for accessibility…	Vérifier l'accessibilité…
-	Open accessibility report	Ouvrir le rapport d'accessibilité
-	Change reading options…	Modifier les options de lecture…
-	Add alternate text…	Ajouter un texte de remplacement…
-	Export all images…	Exporter toutes les images…
-	Add header & footer…	Ajouter un en-tête et un pied de page…
-	Update header & footer…	Mettre à jour l'en-tête et le pied de page…
-	Remove header & footer	Retirer l'en-tête et le pied de page
-	Add watermark…	Ajouter un filigrane…
-	Update watermark…	Mettre à jour le filigrane…
-	Remove watermark	Retirer le filigrane
-	Add background…	Ajouter un arrière-plan…
-	Update background…	Mettre à jour l'arrière-plan…
-	Remove background	Retirer l'arrière-plan
-	Protect using password…	Protéger par mot de passe…
-	Remove security	Retirer la protection
-	Security properties…	Propriétés de protection…
-	Organize pages	Organiser les pages
-	New bookmark	Nouveau signet
-	New bookmarks from structure	Nouveaux signets à partir de la structure
-	Rotate pages clockwise	Pivoter les pages vers la droite
-	Rotate pages counterclockwise	Pivoter les pages vers la gauche
-	Delete pages	Supprimer des pages
-	Insert blank page	Insérer une page vierge
-	Rotate pages…	Pivoter les pages…
-	Duplicate pages	Dupliquer des pages
-	Crop pages	Rogner les pages
-	Set page boxes…	Définir les zones de page…
-	Insert pages from file…	Insérer des pages depuis un fichier…
-	Replace pages…	Remplacer des pages…
-	Extract pages…	Extraire des pages…
-	Split document…	Fractionner le document…
-	Number pages…	Numéroter les pages…
-	Keyboard shortcuts	Raccourcis clavier
-	Join the ArtCraft Discord	Rejoindre le Discord ArtCraft
-	PdfCraft web page	Page web de PdfCraft
-	PdfCraft on GitHub	PdfCraft sur GitHub
-	ArtCraft website	Site web d'ArtCraft
-	Check for updates…	Rechercher des mises à jour…
-	About PdfCraft	À propos de PdfCraft
-	Export a PDF	Exporter un PDF
 	Export to	Exporter vers
-	Microsoft Word (.docx)	Microsoft Word (.docx)
-	Spreadsheet (.xlsx)	Feuille de calcul (.xlsx)
-	Presentation (.pptx)	Présentation (.pptx)
-	Image (PNG)	Image (PNG)
-	Export all images	Exporter toutes les images
-	HTML web page	Page web HTML
-	Rich Text Format (.rtf)	Format RTF (.rtf)
-	Text (plain)	Texte (brut)
-	PostScript / EPS	PostScript / EPS
-	Fill & Sign	Remplir et signer
-	Fill	Remplir
-	Checkmark	Coche
 	Cross	Croix
 	Dot	Point
 	Line	Ligne
 	Date	Date
-	Signature	Signature
-	Initials	Initiales
-	Edit a PDF	Modifier un PDF
-	Modify page	Modifier la page
-	Rotate pages	Pivoter les pages
-	Insert pages	Insérer des pages
-	Extract pages	Extraire des pages
-	Add content	Ajouter du contenu
 	Text	Texte
 	Image	Image
-	Header and footer	En-tête et pied de page
 	Watermark	Filigrane
 	Link	Lien
-	Bates numbering	Numérotation Bates
 	Background	Arrière-plan
-	Attach file	Joindre un fichier
-	Create a PDF	Créer un PDF
-	Create from	Créer à partir de
-	Single file	Un seul fichier
-	Multiple files	Plusieurs fichiers
-	Separate PDFs	PDF séparés
 	Images	Images
 	Clipboard	Presse-papiers
-	Blank page	Page vierge
-	Combine files	Combiner des fichiers
 	Combine	Combiner
-	Add files to combine	Ajouter des fichiers à combiner
-	Page options	Options de page
-	Page grid	Grille de pages
 	Rotate	Pivoter
 	Delete	Supprimer
 	Extract	Extraire
@@ -343,2107 +66,253 @@
 	Replace	Remplacer
 	Split	Fractionner
 	More	Plus
-	Set page boxes	Définir les zones de page
-	Set page transitions	Définir les transitions de page
-	Page labels	Étiquettes de page
-	Page transitions	Transitions de page
-	Add comments	Ajouter des commentaires
-	Markup	Marquage
-	Sticky note	Note
 	Underline	Soulignement
 	Strikethrough	Barré
-	Squiggly underline	Soulignement ondulé
-	Text box	Zone de texte
-	Drawing	Dessin
 	Rectangle	Rectangle
 	Oval	Ellipse
 	Arrow	Flèche
-	Cloud	Nuage
 	Stamp	Tampon
 	Review	Révision
-	Comment list	Liste des commentaires
-	Scan & OCR	Numérisation et OCR
-	Recognize text	Reconnaître le texte
-	In this file	Dans ce fichier
-	In multiple files	Dans plusieurs fichiers
-	Enhance scanned file	Améliorer le fichier numérisé
-	Correct recognized text	Corriger le texte reconnu
-	Protect a PDF	Protéger un PDF
 	Protect	Protéger
-	Protect with password	Protéger par mot de passe
-	Remove hidden information	Retirer les informations masquées
-	Advanced options	Options avancées
-	Encrypt with certificate	Chiffrer avec un certificat
-	Security properties	Propriétés de protection
-	Redact a PDF	Biffer un PDF
-	Redact	Biffer
-	Redact pages	Biffer des pages
-	Find text and redact	Rechercher du texte et biffer
-	Set properties	Définir les propriétés
-	Sanitize document	Assainir le document
-	Compress a PDF	Compresser un PDF
-	Optimize	Optimiser
-	Reduce file size	Réduire la taille du fichier
-	Advanced optimization	Optimisation avancée
-	Audit space usage	Auditer l'espace utilisé
-	Field list	Liste des champs
 	Field properties	Propriétés du champ
-	Tab order by rows	Ordre de tabulation par lignes
-	Tab order by columns	Ordre de tabulation par colonnes
-	Import data	Importer des données
-	Export data	Exporter des données
-	Add form components	Ajouter des composants de formulaire
-	Text field	Champ de texte
-	Checkbox	Case à cocher
-	Radio button	Bouton radio
-	Drop-down list	Liste déroulante
-	List box	Zone de liste
-	Button	Bouton
-	Image field	Champ d'image
-	Date field	Champ de date
-	Digital signature	Signature numérique
-	Stamps	Tampons
-	Stamp palette	Palette de tampons
-	Use a certificate	Utiliser un certificat
-	Certificates	Certificats
-	Timestamp	Horodatage
-	Use print production	Utiliser la prépresse
-	Print production	Prépresse
-	Output preview	Aperçu de la sortie
-	Preflight	Contrôle en amont
-	Convert colors	Convertir les couleurs
-	Add printer marks	Ajouter des repères d'impression
-	Fix hairlines	Corriger les filets
-	Measure objects	Mesurer des objets
 	Measure	Mesurer
-	Measuring tool	Outil de mesure
-	Geospatial location	Position géospatiale
-	Compare files	Comparer des fichiers
-	Select files to compare	Sélectionner les fichiers à comparer
-	Use guided actions	Utiliser des actions guidées
-	Actions list	Liste des actions
-	Action Wizard	Assistant d'actions
-	Make accessible	Rendre accessible
-	Prepare for distribution	Préparer pour la distribution
-	Optimize scanned documents	Optimiser les documents numérisés
-	Archive documents	Archiver des documents
-	Prepare for accessibility	Préparer pour l'accessibilité
 	Accessibility	Accessibilité
-	Automatically tag PDF	Baliser le PDF automatiquement
-	Change reading options	Modifier les options de lecture
-	Check for accessibility	Vérifier l'accessibilité
-	Add alternate text	Ajouter un texte de remplacement
-	Fix reading order	Corriger l'ordre de lecture
-	Apply PDF standards	Appliquer les normes PDF
-	Standards	Normes
-	Save as PDF/A	Enregistrer comme PDF/A
-	Save as PDF/X	Enregistrer comme PDF/X
-	Save as PDF/UA	Enregistrer comme PDF/UA
-	Add search index	Ajouter un index de recherche
 	Index	Index
-	Manage embedded index	Gérer l'index incorporé
-	Use JavaScript	Utiliser JavaScript
-	JavaScript	JavaScript
-	Console	Console
-	Document JavaScripts	JavaScripts du document
-	Document actions	Actions du document
-	AI assistant	Assistant IA
-	Bring your own model (off by default)	Apportez votre propre modèle (désactivé par défaut)
-	Summarize	Résumer
-	Ask about this document	Interroger ce document
 	Translate	Traduire
-	pages	pages
-	Planned	Prévu
-	Planned for milestone	Prévu pour le jalon
-	open to see what it will include	ouvrez pour voir ce qu'il comprendra
-	Optional: needs an AI provider you configure	Facultatif : nécessite un fournisseur d'IA que vous configurez
-	Coming in milestone	Arrivera dans le jalon
-	Items marked Ready work today.	Les éléments marqués Prêt fonctionnent déjà.
 	Preview	Aperçu
-	Edit fields	Modifier les champs
-	Try the form as people filling it in will see it	Essayez le formulaire tel que le verront les personnes qui le remplissent
-	Redact all	Tout biffer
-	Clear all	Tout effacer
-	Rotate page	Pivoter la page
-	Delete page	Supprimer la page
-	Move page	Déplacer la page
-	Move pages	Déplacer les pages
-	Duplicate page	Dupliquer la page
-	Replace page	Remplacer la page
-	Replace pages	Remplacer les pages
-	Crop page	Rogner la page
 	Cancel	Annuler
-	Don't save	Ne pas enregistrer
 	Apply	Appliquer
-	Run	Exécuter
 	Clear	Effacer
-	Sanitize	Assainir
-	Mark all	Tout marquer
-	Save changes to “{name}” before closing?	Enregistrer les modifications de «{name}» avant de fermer ?
 	Your changes will be lost if you don't save them.	Vos modifications seront perdues si vous ne les enregistrez pas.
-	Password required	Mot de passe requis
-	“{name}” is protected. Enter a password to open it.	«{name}» est protégé. Saisissez un mot de passe pour l'ouvrir.
 	Password	Mot de passe
-	Incorrect password. Try again.	Mot de passe incorrect. Réessayez.
-	Recognize Text	Reconnaître le texte
-	Password protection will be applied when you save	La protection par mot de passe sera appliquée à l'enregistrement
-	Saved the print-ready PDF to {path}	PDF prêt pour l'impression enregistré dans {path}
-	Could not save: {e}	Impossible d'enregistrer : {e}
-	Earlier in tab order	Plus tôt dans l'ordre de tabulation
-	Later in tab order	Plus tard dans l'ordre de tabulation
-	From:	De :
-	To:	À :
 	High Resolution	Haute résolution
 	Print	Imprimer
-	Verify to see what the document needs.	Vérifiez pour voir ce dont le document a besoin.
-	Set Page Boxes	Définir les zones de page
-	Signature panel	Panneau des signatures
-	{month} {day}, {y}	{day} {month} {y}
-	The document's security settings don't allow filling in form fields	Les paramètres de protection du document n'autorisent pas le remplissage des champs de formulaire
-	{name} is read-only	{name} est en lecture seule
-	{name} has no action	{name} n'a pas d'action
-	Previous month	Mois précédent
-	Next month	Mois suivant
-	January	janvier
-	February	février
-	March	mars
-	April	avril
-	May	mai
-	June	juin
-	July	juillet
-	August	août
-	September	septembre
-	October	octobre
-	November	novembre
-	December	décembre
 	Done	Terminé
-	This certificate is in your list of trusted certificates.	Ce certificat figure dans votre liste de certificats approuvés.
-	This certificate is trusted through a certificate above it in the chain.	Ce certificat est approuvé par un certificat qui le précède dans la chaîne.
-	This certificate is not trusted. Signatures made with it show an unknown identity.	Ce certificat n'est pas approuvé. Les signatures faites avec lui indiquent une identité inconnue.
-	Add to Trusted Certificates	Ajouter aux certificats approuvés
 	Export…	Exporter…
-	PDF Optimizer	Optimiseur de PDF
-	Discard Objects	Ignorer les objets
-	Discard User Data	Ignorer les données utilisateur
-	Clean Up	Nettoyer
-	Color Images	Images couleur
-	Grayscale Images	Images en niveaux de gris
-	Bicubic downsampling to	Sous-échantillonnage bicubique à
-	for images above	pour les images au-dessus de
 	Compression	Compression
-	ZIP	ZIP
-	Retain existing	Conserver l'existant
-	Minimum	Minimum
-	Low	Faible
-	High	Élevé
-	Maximum	Maximum
-	Each image is measured where pages draw it; an image is replaced only if the result is smaller.	Chaque image est mesurée là où les pages la dessinent ; elle n'est remplacée que si le résultat est plus petit.
-	Discard all links, actions and JavaScript	Ignorer tous les liens, actions et JavaScript
-	Discard alternate images	Ignorer les images de remplacement
-	Discard embedded page thumbnails	Ignorer les vignettes de page incorporées
-	Discard document tags	Ignorer les balises du document
-	Discard embedded print settings	Ignorer les réglages d'impression incorporés
-	Discard bookmarks	Ignorer les signets
-	Discard hidden layer content	Ignorer le contenu des calques masqués
-	Discard all comments, forms and multimedia	Ignorer tous les commentaires, formulaires et contenus multimédias
-	Discard document information and metadata	Ignorer les informations et les métadonnées du document
-	Discard all object data (file attachments)	Ignorer toutes les données d'objet (pièces jointes)
-	Discard private data of other applications	Ignorer les données privées d'autres applications
-	Discard hidden text	Ignorer le texte masqué
-	Use Flate to encode streams that are not encoded	Utiliser Flate pour coder les flux qui ne sont pas codés
-	Remove invalid links and bookmarks	Retirer les liens et signets non valides
-	Remove unreferenced named destinations	Retirer les destinations nommées non référencées
-	Compress document structure (object streams)	Compresser la structure du document (flux d'objets)
-	Remove unused objects and merge identical ones	Retirer les objets inutilisés et fusionner les identiques
-	Audit space usage…	Auditer l'espace utilisé…
-	Space Audit	Audit de l'espace
-	What takes up the space in this file, by kind of content.	Ce qui occupe l'espace dans ce fichier, par type de contenu.
-	Bytes	Octets
-	Content Streams	Flux de contenu
-	X Object Forms	Formulaires XObject
-	Structure Info	Informations de structure
-	Thumbnails	Vignettes
-	Named Destinations	Destinations nommées
-	Color Spaces	Espaces colorimétriques
-	Shadings	Dégradés
-	Patterns (graphics objects)	Motifs (objets graphiques)
-	Extended Graphics States	États graphiques étendus
-	Embedded Files	Fichiers incorporés
-	Document Overhead	Surcoût du document
 	Total	Total
-	Text Field Properties	Propriétés du champ de texte
-	Check Box Properties	Propriétés de la case à cocher
-	Radio Button Properties	Propriétés du bouton radio
-	Dropdown Properties	Propriétés de la liste déroulante
-	List Box Properties	Propriétés de la zone de liste
-	Button Properties	Propriétés du bouton
-	Digital Signature Properties	Propriétés de la signature numérique
 	Position	Position
 	Options	Options
-	Validate	Valider
 	Calculate	Calculer
 	Actions	Actions
-	This field is locked. Unlock it to change its properties.	Ce champ est verrouillé. Déverrouillez-le pour modifier ses propriétés.
-	Tooltip:	Info-bulle :
-	Common Properties	Propriétés communes
-	Read Only	Lecture seule
-	Required	Obligatoire
-	Font Size:	Corps :
 	Auto	Automatique
-	Text Color:	Couleur du texte :
-	Borders and Colors	Bordures et couleurs
-	Border Color:	Couleur de bordure :
-	Fill Color:	Couleur de fond :
-	No color	Aucune couleur
-	Beveled	Biseauté
 	Left:	Gauche :
 	Bottom:	Bas :
 	Width:	Largeur :
 	Height:	Hauteur :
 	Rotation:	Rotation :
-	Points from the page's bottom-left corner.	Points depuis le coin inférieur gauche de la page.
 	Alignment:	Alignement :
-	Default Value:	Valeur par défaut :
-	Multi-line	Plusieurs lignes
-	Scroll long text	Faire défiler le texte long
-	Allow Rich Text Formatting	Autoriser le formatage de texte enrichi
-	Limit of	Limite de
-	characters	caractères
-	Field is used for file selection	Le champ sert à choisir un fichier
-	Check spelling	Vérifier l'orthographe
-	Comb of	Peigne de
-	Export Value: {on}	Valeur d'exportation : {on}
-	Check box is checked by default	La case est cochée par défaut
-	Button is checked by default	Le bouton est coché par défaut
-	Buttons with the same name and value are selected in unison	Les boutons de même nom et de même valeur sont sélectionnés ensemble
-	Item:	Élément :
-	Item List	Liste d'éléments
 	Up	Monter
-	Delete {o}	Supprimer {o}
-	Add the choices people pick from.	Ajoutez les choix proposés.
-	Default:	Par défaut :
 	(none)	(aucun)
-	Sort items	Trier les éléments
-	Allow user to enter custom text	Autoriser la saisie d'un texte personnalisé
-	Multiple selection	Sélection multiple
-	Commit selected value immediately	Valider la valeur sélectionnée immédiatement
 	Number	Nombre
 	Percentage	Pourcentage
 	Time	Heure
 	Special	Spécial
-	Select format category:	Choisir la catégorie de format :
-	The value is shown as typed.	La valeur s'affiche telle qu'elle est saisie.
-	Decimal places:	Décimales :
-	Separator style:	Style de séparateur :
-	Currency symbol:	Symbole monétaire :
-	Before the number	Avant le nombre
-	Negative number style:	Style des nombres négatifs :
 	Format:	Format :
-	Custom:	Personnalisé :
-	Zip Code	Code postal
-	Zip Code + 4	Code postal + 4
-	Phone Number	Numéro de téléphone
-	Social Security Number	Numéro de sécurité sociale
-	Arbitrary Mask	Masque arbitraire
-	Mask:	Masque :
-	9 digit, A letter, O letter or digit, X any character	9 chiffre, A lettre, O lettre ou chiffre, X n'importe quel caractère
 	Example: {sample}	Exemple : {sample}
-	Field value is not validated	La valeur du champ n'est pas validée
-	Field value is in range:	La valeur du champ est dans l'intervalle :
-	Add an Action	Ajouter une action
-	Select Trigger:	Choisir le déclencheur :
-	Mouse Up	Bouton de souris relâché
-	Mouse Down	Bouton de souris enfoncé
-	Mouse Enter	Entrée de la souris
-	Mouse Exit	Sortie de la souris
-	On Focus	Prise de focus
-	On Blur	Perte de focus
-	Select Action:	Choisir l'action :
-	Open a web link	Ouvrir un lien web
-	Reset a form	Réinitialiser un formulaire
-	Execute a menu item	Exécuter un élément de menu
-	Show a field	Afficher un champ
-	Hide a field	Masquer un champ
-	Submit a form	Envoyer un formulaire
-	Fields to reset (comma-separated; empty: all)	Champs à réinitialiser (séparés par des virgules ; vide : tous)
-	Print, NextPage, PrevPage, FirstPage or LastPage	Print, NextPage, PrevPage, FirstPage ou LastPage
-	Field names (comma-separated)	Noms de champs (séparés par des virgules)
-	URL to submit to	URL d'envoi
-	Script:	Script :
 	Value:	Valeur :
-	No actions	Aucune action
-	Value is not calculated	La valeur n'est pas calculée
-	Value is the	La valeur est
-	sum (+)	la somme (+)
-	product (x)	le produit (×)
-	average	la moyenne
-	minimum	le minimum
-	maximum	le maximum
-	of the following fields:	des champs suivants :
-	Simplified field notation:	Notation de champs simplifiée :
-	Field names with + - * / and parentheses; put \\ before spaces in names.	Noms de champs avec + - * / et parenthèses ; placez \\ devant les espaces dans les noms.
-
-# Document font selection
-	Finding document fonts…	Recherche de polices pour le document…
-	Installed fonts…	Polices installées…
-	Keep source fonts	Conserver les polices originales
-	Load font…	Charger une police…
-	No openly licensed document fonts found. Load a font file.	Aucune police sous licence libre trouvée. Chargez un fichier de police.
-
-	Format text	Mettre le texte en forme
 	Bold	Gras
 	Italic	Italique
-	Align left	Aligner à gauche
-	Centre	Centrer
-	Align right	Aligner à droite
-	Justify	Justifier
-	Thai and Arabic use regular fallback fonts when available.	Le thaï et l’arabe utilisent des polices de remplacement de style normal lorsqu’elles sont disponibles.
-	Edit image	Modifier l'image
-	Rotate counterclockwise	Pivoter vers la gauche
-	Rotate clockwise	Pivoter vers la droite
-	Flip horizontal	Retourner horizontalement
-	Flip vertical	Retourner verticalement
-	Replace image	Remplacer l'image
-	Crop (% trimmed from each side)	Rogner (% retiré de chaque côté)
-	Click on the page to add text; each click starts a new box, and ✓ finishes. Drag items to move them, drag a corner to resize, double-click text to edit it.	Cliquez sur la page pour ajouter du texte ; chaque clic commence une nouvelle zone, et ✓ termine. Faites glisser les éléments pour les déplacer, faites glisser un coin pour les redimensionner, double-cliquez sur le texte pour le modifier.
-	Choose an image	Choisir une image
-	Export to Image	Exporter vers une image
-	Export to Text	Exporter vers le texte
-	Export All Images	Exporter toutes les images
 	Resolution	Résolution
 	Format	Format
 	Quality	Qualité
-	One {f} file per page, named after the document.	Un fichier {f} par page, nommé d'après le document.
-	Exclude images smaller than	Exclure les images plus petites que
 	No limit	Aucune limite
-	Each image once, named after the document and page. JPEG images are saved unchanged; others as PNG.	Chaque image une seule fois, nommée d'après le document et la page. Les images JPEG sont enregistrées sans changement ; les autres en PNG.
-	Plain text in reading order; pages are separated by form feeds.	Texte brut dans l'ordre de lecture ; les pages sont séparées par des sauts de page.
-	Create {what}	Créer {what}
-	initials	initiales
-	signature	signature
-	Create Custom Stamp	Créer un tampon personnalisé
-	From {file}	Depuis {file}
 	Category:	Catégorie :
-	e.g. My stamps	p. ex. Mes tampons
 	Name:	Nom :
 	Custom	Personnalisé
-	Delete stamp	Supprimer le tampon
-	Create custom stamp…	Créer un tampon personnalisé…
-	From a PDF page or an image	À partir d'une page PDF ou d'une image
-	Line spacing	Interligne
-	Character spacing	Approche
-	Horizontal scale	Échelle horizontale
-	Rotate Clockwise	Pivoter vers la droite
-	Rotate Counterclockwise	Pivoter vers la gauche
-	Flip Horizontal	Retourner horizontalement
-	Flip Vertical	Retourner verticalement
-	Replace Image…	Remplacer l'image…
-	Save Image As…	Enregistrer l'image sous…
-	Copy Image	Copier l'image
-	The image has been copied ({w} × {h} pixels)	L'image a été copiée ({w} × {h} pixels)
-	Couldn't copy the image: {e}	Impossible de copier l'image : {e}
-	Copy Image in Original Format	Copier l'image au format d'origine
-	The image has been copied as a {ext} file	L'image a été copiée en tant que fichier {ext}
-	The page has changed; select the image again	La page a changé ; sélectionnez de nouveau l'image
-	Check for updates	Rechercher des mises à jour
-	No check has run yet.	Aucune vérification n'a encore été faite.
-	Checking for a newer version…	Recherche d'une version plus récente…
-	PdfCraft {v} is available.	PdfCraft {v} est disponible.
-	You have version {c}. Download the new version from its release page.	Vous avez la version {c}. Téléchargez la nouvelle version depuis sa page de publication.
-	PdfCraft {c} is up to date.	PdfCraft {c} est à jour.
-	Couldn't check for updates: {e}	Impossible de rechercher les mises à jour : {e}
-	You have version {c}. All releases are listed at {page}.	Vous avez la version {c}. Toutes les versions sont listées sur {page}.
-	Asks GitHub for the latest release. Nothing is downloaded or installed automatically.	Demande à GitHub la dernière version. Rien n'est téléchargé ni installé automatiquement.
 	PdfCraft Xadrez {b}: new versions come from the dist/app folder.	PdfCraft Xadrez {b} : les nouvelles versions viennent du dossier dist/app.
-	Nothing is asked over the network: the original PdfCraft's releases lack the chess tools.	Rien n'est demandé sur le réseau : les versions du PdfCraft d'origine n'ont pas les outils d'échecs.
-	Download	Télécharger
-	Later	Plus tard
-	none	aucun
-	Declared conformance: {shown}	Conformité déclarée : {shown}
-	Output intent: {list}	Intention de sortie : {list}
-	Conformance level:	Niveau de conformité :
-	No problems found: the document conforms to {level}.	Aucun problème trouvé : le document est conforme à {level}.
-	 (page {p})	 (page {p})
-	  · not fixable here	  · non corrigeable ici
-	Verify	Vérifier
-	Box	Zone
 	Units	Unités
-	Set to zero	Mettre à zéro
-	Current page ({n})	Page actuelle ({n})
-	Subset	Sous-ensemble
 	Update	Mettre à jour
 	Add	Ajouter
-	{verb} Header and Footer	{verb} l'en-tête et le pied de page
-	{verb} Watermark	{verb} le filigrane
-	{verb} Background	{verb} l'arrière-plan
-	Margins	Marges
-	Left Header Text	Texte de l'en-tête gauche
-	Center Header Text	Texte de l'en-tête central
-	Right Header Text	Texte de l'en-tête droit
-	Left Footer Text	Texte du pied de page gauche
-	Center Footer Text	Texte du pied de page central
-	Right Footer Text	Texte du pied de page droit
-	Insert Page Number	Insérer le numéro de page
-	Insert Date	Insérer la date
-	Start page number	Numéro de page de départ
 	Source	Source
-	Fit to page	Ajuster à la page
 	Rotation	Rotation
-	Appear behind page	Afficher derrière la page
-	Appear on top of page	Afficher au-dessus de la page
-	Offset from centre	Décalage par rapport au centre
-	From colour	À partir d'une couleur
-	Page Range Options	Options d'intervalle de pages
-	Preview: page {p} of {n}	Aperçu : page {p} sur {n}
-	Applies to 1 page	S'applique à 1 page
-	Applies to {n} pages	S'applique à {n} pages
-	Replaces the existing one on those pages.	Remplace celui qui existe déjà sur ces pages.
-	PDF or image	PDF ou image
-	No file chosen	Aucun fichier choisi
-	Page number	Numéro de page
-	Scale relative to target page	Échelle relative à la page cible
-	Link Properties	Propriétés du lien
-	Create Link	Créer un lien
-	Link Appearance	Apparence du lien
-	Link Type:	Type de lien :
-	Visible Rectangle	Rectangle visible
-	Invisible Rectangle	Rectangle invisible
-	Highlight Style:	Style de surbrillance :
-	Invert	Inverser
-	Outline	Contour
-	Inset	Enfoncé
-	Line Thickness:	Épaisseur de ligne :
 	Thin	Fin
-	Thick	Épais
-	Line Style:	Style de ligne :
-	Solid	Continu
 	Dashed	Tirets
-	Color:	Couleur :
-	Link Action	Action du lien
-	Open a web page	Ouvrir une page web
-	Go to a page view	Aller à une vue de page
-	Type the web address.	Saisissez l'adresse web.
-	This document has no signatures.	Ce document ne contient aucune signature.
-	The Keychain's digital IDs couldn't be listed: {e}	Impossible de lister les ID numériques du Trousseau : {e}
-	Signed and saved to {path}	Signé et enregistré dans {path}
-	Couldn't open revision {n}: {e}	Impossible d'ouvrir la révision {n} : {e}
-	Couldn't open the signed version: {e}	Impossible d'ouvrir la version signée : {e}
-	Sign with a Digital ID	Signer avec un ID numérique
-	Choose the digital ID that you want to use for signing:	Choisissez l'ID numérique à utiliser pour signer :
-	Keychain  ·  	Trousseau  ·  
-	Windows store  ·  	Magasin Windows  ·  
-	Issued by: 	Émis par : 
-	, Expires: 	, expire : 
-	Digitally signed by	Signé numériquement par
-	DN: 	DN : 
-	Reason: 	Motif : 
-	Location: 	Lieu : 
-	Date: 	Date : 
-	The labels are in English: the signature's font can't draw them in this language.	Les libellés sont en anglais : la police de la signature ne peut pas les afficher dans cette langue.
-	No digital IDs yet.	Aucun ID numérique pour l'instant.
-	Configure New Digital ID	Configurer un nouvel ID numérique
-	Remove "{name}" from this list? The file itself is not deleted.	Retirer « {name} » de cette liste ? Le fichier lui-même n’est pas supprimé.
 	Continue	Continuer
-	Configure a Digital ID for Signing	Configurer un ID numérique pour signer
-	Use a Digital ID from a file	Utiliser un ID numérique provenant d'un fichier
-	Create a new Digital ID (self-signed, saved to a password-protected file)	Créer un nouvel ID numérique (auto-signé, enregistré dans un fichier protégé par mot de passe)
 	Name	Nom
-	Organizational Unit	Unité organisationnelle
-	Organization Name	Nom de l'organisation
-	Email Address	Adresse e-mail
-	Country/Region	Pays/région
-	Key Algorithm	Algorithme de clé
-	Confirm Password	Confirmer le mot de passe
-	Valid for 5 years, for digital signatures. Self-signed IDs are usually not trusted by others.	Valide 5 ans, pour les signatures numériques. Les ID auto-signés ne sont en général pas approuvés par les autres.
-	File (.p12, .pfx)	Fichier (.p12, .pfx)
-	Digital ID	ID numérique
 	Browse…	Parcourir…
-	{verb} as "{name}"	{verb} en tant que «{name}»
-	Certify	Certifier
-	The signature will be invisible.	La signature sera invisible.
-	The existing action will be preserved.	L’action existante sera conservée.
-	Distinguished name	Nom distinctif
 	Labels	Étiquettes
 	Graphic	Graphique
-	Signer's name	Nom du signataire
-	Fill & Sign signature	Signature de Remplir et signer
-	Choose image…	Choisir une image…
-	Permitted actions after certifying	Actions autorisées après certification
-	No changes allowed	Aucune modification autorisée
-	Annotations, form fill-in, and digital signatures	Annotations, remplissage de formulaire et signatures numériques
-	Form fill-in and digital signatures	Remplissage de formulaire et signatures numériques
-	The key is in the macOS Keychain, which may ask to allow PdfCraft to use it.	La clé est dans le Trousseau de macOS, qui peut demander l'autorisation d'utilisation par PdfCraft.
-	The key is in the Windows certificate store, which may ask to allow PdfCraft to use it.	La clé est dans le magasin de certificats Windows, qui peut demander l'autorisation d'utilisation par PdfCraft.
-	Digital ID password	Mot de passe de l'ID numérique
-	Back	Retour
-	Validate all	Tout valider
-	Sign this field…	Signer ce champ…
-	Signature is valid:	La signature est valide :
-	Signature validity is UNKNOWN:	La validité de la signature est INCONNUE :
-	Signature is INVALID:	La signature n'est PAS VALIDE :
-	Signature Details	Détails de la signature
-	Reason	Motif
-	Signing time	Heure de signature
-	Algorithm	Algorithme
-	Signer	Signataire
-	Issued by	Émis par
-	Valid	Validité
 	Field	Champ
-	Field: {field} on page {p}	Champ : {field} à la page {p}
-	Add to trusted certificates	Ajouter aux certificats approuvés
-	View signed version	Voir la version signée
-	Show certificate…	Afficher le certificat…
-	Export certificate…	Exporter le certificat…
-	Certificate Viewer	Visionneuse de certificats
-	This dialog shows the details of a certificate and its chain.	Cette boîte de dialogue montre le détail d'un certificat et de sa chaîne.
-	Trust	Confiance
-	Issued to	Émis pour
-	Valid from	Valide à partir du
-	Valid to	Valide jusqu'au
-	Intended usage	Usage prévu
-	Any	Tous
 	Version	Version
-	Serial number	Numéro de série
-	Issuer	Émetteur
-	Validity starts	Début de validité
-	Validity ends	Fin de validité
-	Public key	Clé publique
-	Key usage	Usage de la clé
-	Not present	Absent
-	Self-signed	Auto-signé
-	Edit Action	Modifier l'action
-	New Action	Nouvelle action
-	Action name:	Nom de l'action :
 	Description:	Description :
-	Steps	Étapes
-	Add the steps this action runs, in order.	Ajoutez les étapes que cette action exécute, dans l'ordre.
-	Add Step	Ajouter une étape
-	An action with this name already exists.	Une action portant ce nom existe déjà.
-	New Action…	Nouvelle action…
-	Edit…	Modifier…
-	Add watermark	Ajouter un filigrane
-	Add header	Ajouter un en-tête
-	Add footer	Ajouter un pied de page
-	Set document title	Définir le titre du document
-	Run a JavaScript	Exécuter un JavaScript
-	Prepare for Distribution	Préparer pour la distribution
-	Remove hidden information and flatten comments and form fields, so recipients see only the pages.	Retire les informations masquées et aplatit les commentaires et les champs de formulaire, afin que les destinataires ne voient que les pages.
-	Optimize Scanned Documents	Optimiser les documents numérisés
-	Make scans searchable, then make them smaller.	Rend les numérisations recherchables, puis les allège.
-	Add Page Numbers	Ajouter des numéros de page
-	Number every page in the footer.	Numérote chaque page dans le pied de page.
-	Mark as Confidential	Marquer comme confidentiel
-	A diagonal CONFIDENTIAL watermark on every page.	Un filigrane diagonal CONFIDENTIAL sur chaque page.
-	Sanitize Documents	Assainir les documents
-	Remove hidden information, metadata, scripts and embedded content, and rewrite the files.	Retire les informations masquées, les métadonnées, les scripts et le contenu incorporé, puis réécrit les fichiers.
-	Type text	Saisir du texte
-	Text to insert	Texte à insérer
-	Replacement text	Texte de remplacement
-	Edit text…	Modifier le texte…
-	Add a sticky note here	Ajouter une note ici
-	{kind} Properties	Propriétés de {kind}
 	Appearance	Apparence
 	General	Général
-	Review History	Historique de révision
-	This comment's appearance can't be changed yet.	L'apparence de ce commentaire ne peut pas encore être modifiée.
 	Icon	Icône
 	Thickness	Épaisseur
-	Line ending	Extrémité de ligne
-	Open arrow	Flèche ouverte
-	Closed arrow	Flèche fermée
-	Butt	Extrémité plate
-	Reverse open arrow	Flèche ouverte inversée
-	Reverse closed arrow	Flèche fermée inversée
-	Slash	Barre oblique
 	Modified	Modifié
-	No status has been set.	Aucun état n'a été défini.
-	Compare Files	Comparer des fichiers
-	Old file:	Ancien fichier :
-	Open the older version first	Ouvrez d'abord la version la plus ancienne
-	New file:	Nouveau fichier :
-	Text is compared word by word; the differences are shown on the new file.	Le texte est comparé mot à mot ; les différences s'affichent sur le nouveau fichier.
-	Compare this file with an older version: Compare files… in All tools.	Comparez ce fichier avec une version antérieure : Comparer des fichiers… dans Tous les outils.
-	No differences in the text.	Aucune différence dans le texte.
-	{n} {kind}	{n} {kind}
-	Inserted	Inséré
 	Deleted	Supprimé
-	Replaced	Remplacé
-	Visual	Visuel
-	Mark as comments	Marquer comme commentaires
-	Report…	Rapport…
-	{kind} · page {p}	{kind} · page {p}
-	Set Alternate Text	Définir le texte de remplacement
-	This document has no tagged figures.	Ce document ne contient aucune figure balisée.
-	 on page {p}	 à la page {p}
-	Figure {i} of {n}{page}	Figure {i} sur {n}{page}
-	No preview	Aucun aperçu
-	Alternate text	Texte de remplacement
-	Describe the figure	Décrivez la figure
-	Decorative figure	Figure décorative
-	Previous figure	Figure précédente
-	Next figure	Figure suivante
-	Save & Close	Enregistrer et fermer
-	Accessibility Checker Options	Options du vérificateur d'accessibilité
-	Report Options	Options du rapport
-	Create accessibility report	Créer un rapport d'accessibilité
-	Page Range	Intervalle de pages
-	All pages in document	Toutes les pages du document
-	Checking Options ({on} of 32 in all categories)	Options de vérification ({on} sur 32 dans toutes les catégories)
-	Show this dialog when the Checker starts	Afficher cette boîte de dialogue au démarrage du vérificateur
 	Select All	Tout sélectionner
 	Clear All	Tout effacer
-	Start Checking	Lancer la vérification
-	This document hasn't been checked yet.	Ce document n'a pas encore été vérifié.
-	No issues found	Aucun problème trouvé
-	1 issue	1 problème
-	{n} issues	{n} problèmes
-	{label} (1 issue)	{label} (1 problème)
-	{label} ({n} issues)	{label} ({n} problèmes)
 	Check again	Vérifier à nouveau
 	Report	Rapport
-	Show the accessibility report	Afficher le rapport d'accessibilité
 	Collapse	Réduire
 	Expand	Développer
-	{rule} - {status}	{rule} - {status}
-	Passed	Réussie
-	Failed	Échouée
-	Needs manual check	Vérification manuelle requise
 	Skipped	Ignorée
-	Fix	Corriger
-	Skip Rule	Ignorer la règle
-	Explain	Expliquer
-	Check Again	Vérifier à nouveau
-	Show Report	Afficher le rapport
 	Options…	Options…
-	Go to the page	Aller à la page
-	Page Content	Contenu de la page
-	Forms	Formulaires
-	Alternate Text	Texte de remplacement
-	Tables	Tableaux
-	Lists	Listes
-	Headings	Titres
-	Accessibility permission flag	Indicateur d'autorisation d'accessibilité
-	Accessibility permission flag is set	L'indicateur d'autorisation d'accessibilité est activé
-	Security settings must allow assistive technology to read the content ("Enable text access for screen reader devices"). Change the document's security to allow it.	Les paramètres de protection doivent permettre aux technologies d'assistance de lire le contenu (« Activer l'accès au texte pour les lecteurs d'écran »). Modifiez la protection du document pour l'autoriser.
-	Image-only PDF	PDF image seule
-	Document is not image-only PDF	Le document n'est pas un PDF image seule
-	Pages that are only pictures of text can't be read aloud or searched. Recognize text (OCR) to add a text layer.	Les pages qui ne sont que des images de texte ne peuvent pas être lues à voix haute ni recherchées. Reconnaissez le texte (OCR) pour ajouter une couche de texte.
-	Document is tagged PDF	Le document est un PDF balisé
-	Tags give the document a logical structure that assistive technology follows. Tag the document (Automatically tag PDF).	Les balises donnent au document une structure logique que suivent les technologies d'assistance. Balisez le document (Baliser le PDF automatiquement).
-	Logical Reading Order	Ordre de lecture logique
-	Document structure provides a logical reading order	La structure du document fournit un ordre de lecture logique
-	Check that the tags read in the order a sighted reader would. Use the Reading Order tool or the Tags panel to correct it.	Vérifiez que les balises se lisent dans l'ordre qu'adopterait un lecteur voyant. Utilisez l'outil Ordre de lecture ou le panneau Balises pour le corriger.
-	Primary language	Langue principale
-	Text language is specified	La langue du texte est indiquée
-	Screen readers choose their voice from the document's language. Set it in Document Properties > Advanced > Language.	Les lecteurs d'écran choisissent leur voix d'après la langue du document. Définissez-la dans Propriétés du document > Avancé > Langue.
-	Document title is showing in title bar	Le titre du document s'affiche dans la barre de titre
-	The window should show a meaningful title rather than the file name. Set a title and Initial View > Show: Document Title.	La fenêtre doit afficher un titre explicite plutôt que le nom du fichier. Définissez un titre et Affichage initial > Afficher : Titre du document.
-	Bookmarks are present in large documents	Les documents longs contiennent des signets
-	Documents of more than 20 pages need bookmarks for navigation. Add bookmarks for the main sections.	Les documents de plus de 20 pages ont besoin de signets pour la navigation. Ajoutez des signets pour les sections principales.
-	Color contrast	Contraste des couleurs
-	Document has appropriate color contrast	Le document a un contraste de couleurs suffisant
-	Text must contrast enough with its background for people with low vision. Check the colours by eye or with a contrast tool.	Le texte doit suffisamment contraster avec son arrière-plan pour les personnes malvoyantes. Vérifiez les couleurs à l'œil ou avec un outil de contraste.
-	Tagged content	Contenu balisé
-	All page content is tagged	Tout le contenu de la page est balisé
-	Everything on a page must be tagged or marked as an artifact (decoration, headers, footers). Tag the untagged content.	Tout ce qui figure sur une page doit être balisé ou marqué comme artéfact (décoration, en-têtes, pieds de page). Balisez le contenu non balisé.
-	Tagged annotations	Annotations balisées
-	All annotations are tagged	Toutes les annotations sont balisées
-	Comments, links and fields must be in the tag tree to be announced. Tag the annotations.	Les commentaires, liens et champs doivent figurer dans l'arbre des balises pour être annoncés. Balisez les annotations.
-	Tab order	Ordre de tabulation
-	Tab order is consistent with structure order	L'ordre de tabulation correspond à l'ordre de la structure
-	Pages with links, comments or fields should tab in structure order. The fix sets each page's tab order to Use Document Structure.	Les pages contenant des liens, des commentaires ou des champs doivent se parcourir dans l'ordre de la structure. La correction règle l'ordre de tabulation de chaque page sur Utiliser la structure du document.
-	Character encoding	Codage des caractères
-	Reliable character encoding is provided	Un codage de caractères fiable est fourni
-	Fonts must map their characters to Unicode so text can be read and copied. Fix the fonts or recreate the PDF.	Les polices doivent associer leurs caractères à Unicode pour que le texte puisse être lu et copié. Corrigez les polices ou recréez le PDF.
-	Tagged multimedia	Contenu multimédia balisé
-	All multimedia objects are tagged	Tous les objets multimédias sont balisés
-	Video, sound and rich media must be tagged to be announced. Tag the multimedia annotations.	La vidéo, le son et le média enrichi doivent être balisés pour être annoncés. Balisez les annotations multimédias.
-	Screen flicker	Scintillement de l'écran
-	Page will not cause screen flicker	La page ne provoquera pas de scintillement
-	Animation that flashes can cause seizures. Check scripts and media for flicker.	Une animation qui clignote peut provoquer des crises. Vérifiez les scripts et les médias pour le scintillement.
-	Scripts	Scripts
-	No inaccessible scripts	Aucun script inaccessible
-	Timed responses	Réponses minutées
-	Page does not require timed responses	La page n'exige pas de réponse dans un délai limité
-	People may need more time to respond. Check that nothing has a time limit.	Certaines personnes ont besoin de plus de temps pour répondre. Vérifiez que rien n'a de limite de temps.
-	Navigation links	Liens de navigation
-	Navigation links are not repetitive	Les liens de navigation ne sont pas répétitifs
-	Repeated navigation links should be skippable. Check links that appear on every page.	Les liens de navigation répétés doivent pouvoir être ignorés. Vérifiez les liens présents sur chaque page.
-	Tagged form fields	Champs de formulaire balisés
-	All form fields are tagged	Tous les champs de formulaire sont balisés
-	Form fields must be in the tag tree (Form tags) to be announced. Tag the form fields.	Les champs de formulaire doivent figurer dans l'arbre des balises (balises Form) pour être annoncés. Balisez les champs de formulaire.
-	Field descriptions	Descriptions de champ
-	All form fields have description	Tous les champs de formulaire ont une description
-	Each field needs a tooltip that says what to enter. Add one in Field Properties > General > Tooltip.	Chaque champ a besoin d'une info-bulle indiquant quoi saisir. Ajoutez-en une dans Propriétés du champ > Général > Info-bulle.
-	Figures alternate text	Texte de remplacement des figures
-	Figures require alternate text	Les figures exigent un texte de remplacement
-	Pictures need alternate text that describes them, or must be marked decorative. Add alternate text to each figure.	Les images ont besoin d'un texte de remplacement qui les décrit, ou doivent être marquées comme décoratives. Ajoutez un texte de remplacement à chaque figure.
-	Nested alternate text	Texte de remplacement imbriqué
-	Alternate text that will never be read	Texte de remplacement qui ne sera jamais lu
-	Alternate text inside an element that already has alternate text is never read. Remove the inner alternate text.	Un texte de remplacement à l'intérieur d'un élément qui en a déjà un n'est jamais lu. Retirez le texte de remplacement intérieur.
-	Associated with content	Associé à du contenu
-	Alternate text must be associated with some content	Le texte de remplacement doit être associé à du contenu
-	Alternate text on an element without page content is never reached. Remove it or attach the element to content.	Le texte de remplacement d'un élément sans contenu de page n'est jamais atteint. Retirez-le ou rattachez l'élément à du contenu.
-	Hides annotation	Masque une annotation
-	Alternate text should not hide annotation	Le texte de remplacement ne doit pas masquer l'annotation
-	Alternate text on an element that contains a link or field hides that annotation from assistive technology. Move the alternate text.	Le texte de remplacement d'un élément qui contient un lien ou un champ masque cette annotation aux technologies d'assistance. Déplacez le texte de remplacement.
-	Other elements alternate text	Texte de remplacement d'autres éléments
-	Other elements that require alternate text	Autres éléments qui exigent un texte de remplacement
-	Formulas and similar non-text elements need alternate text. Add alternate text to them.	Les formules et les éléments similaires qui ne sont pas du texte ont besoin d'un texte de remplacement. Ajoutez-leur un texte de remplacement.
 	Rows	Lignes
-	TR must be a child of Table, THead, TBody, or TFoot	TR doit être un enfant de Table, THead, TBody ou TFoot
-	Table cells belong in a row. Fix the table's tags.	Les cellules d'un tableau appartiennent à une ligne. Corrigez les balises du tableau.
-	Headers	En-têtes
-	Tables should have headers	Les tableaux doivent avoir des en-têtes
-	Header cells (TH) tell listeners what each column or row holds. Mark the header cells.	Les cellules d'en-tête (TH) indiquent ce que contient chaque colonne ou ligne. Marquez les cellules d'en-tête.
-	Regularity	Régularité
-	Tables must contain the same number of columns in each row and rows in each column	Les tableaux doivent contenir le même nombre de colonnes dans chaque ligne et de lignes dans chaque colonne
-	Irregular tables confuse cell navigation. Give every row the same number of cells (counting spans).	Les tableaux irréguliers compliquent la navigation entre les cellules. Donnez à chaque ligne le même nombre de cellules (en comptant les fusions).
 	Summary	Résumé
-	Tables must have a summary	Les tableaux doivent avoir un résumé
-	A summary describes the table's purpose and layout. Add a Summary attribute to each table.	Un résumé décrit l'objet et la disposition du tableau. Ajoutez un attribut Summary à chaque tableau.
-	List items	Éléments de liste
-	LI must be a child of L	LI doit être un enfant de L
-	List items belong in a list. Fix the list's tags.	Les éléments de liste appartiennent à une liste. Corrigez les balises de la liste.
-	Lbl and LBody	Lbl et LBody
-	Lbl and LBody must be children of LI	Lbl et LBody doivent être des enfants de LI
-	List labels and bodies belong in a list item. Fix the list's tags.	Les étiquettes et les corps de liste appartiennent à un élément de liste. Corrigez les balises de la liste.
-	Appropriate nesting	Imbrication appropriée
-	Heading levels shouldn't skip (an H1 followed by an H3). Retag the headings.	Les niveaux de titre ne doivent pas être sautés (un H1 suivi d'un H3). Rebalisez les titres.
-	TH and TD	TH et TD
-	TH and TD must be children of TR	TH et TD doivent être des enfants de TR
-	Mark Page Range	Marquer un intervalle de pages
 	Pages from	Pages à partir de
-	Single word or phrase	Un seul mot ou une expression
-	Text to find	Texte à rechercher
-	Patterns	Motifs
-	Phone Numbers	Numéros de téléphone
-	Email Addresses	Adresses e-mail
-	Credit Cards	Cartes bancaires
-	Social Security Numbers	Numéros de sécurité sociale
-	Dates	Dates
-	Text in images isn't found; recognise text (OCR) first.	Le texte dans les images n'est pas trouvé ; reconnaissez d'abord le texte (OCR).
-	No matches.	Aucune correspondance.
-	Some bookmarks are not shown here: the panel lists a limited number, nested a limited depth.	Certains signets ne sont pas affichés ici : le panneau en liste un nombre limité, sur une profondeur limitée.
-	{n} match(es) marked for redaction.	{n} correspondance(s) marquée(s) pour biffure.
-	Multiple words or phrases	Plusieurs mots ou expressions
-	One word or phrase per line	Un mot ou une expression par ligne
-	Import list…	Importer une liste…
-	{n} word(s) or phrase(s)	{n} mot(s) ou expression(s)
-	{name} is too large for a word list (at most 1 MB).	{name} est trop volumineux pour une liste de mots (1 Mo au maximum).
-	Redaction Tool Properties	Propriétés de l'outil de biffure
-	Redacted area fill colour:	Couleur de remplissage de la zone biffée :
-	Use overlay text	Utiliser un texte en superposition
-	Custom text:	Texte personnalisé :
-	Redaction code:	Code de biffure :
 	Font:	Police :
-	Font size:	Corps :
-	Font size	Corps
-	Auto-size text to fit redaction region	Ajuster automatiquement le corps du texte à la zone de biffure
-	Font colour:	Couleur de police :
-	Repeat overlay text	Répéter le texte en superposition
-	Text alignment:	Alignement du texte :
 	Center	Centre
-	Apply redactions	Appliquer les biffures
-	You are about to apply 1 redaction mark. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.	Vous allez appliquer 1 marque de biffure. Le texte, les images et les dessins sous les marques, ainsi que les commentaires et champs de formulaire qui les chevauchent, sont supprimés définitivement.
-	You are about to apply {n} redaction marks. Text, images and drawings under the marks, and comments and form fields that overlap them, are removed permanently.	Vous allez appliquer {n} marques de biffure. Le texte, les images et les dessins sous les marques, ainsi que les commentaires et champs de formulaire qui les chevauchent, sont supprimés définitivement.
-	Save the document afterwards: saving rewrites the whole file so no trace of the removed content stays in it.	Enregistrez ensuite le document : l'enregistrement réécrit tout le fichier afin qu'il ne reste aucune trace du contenu retiré.
-	Select the items to remove from this document.	Sélectionnez les éléments à retirer de ce document.
-	Metadata	Métadonnées
-	File attachments	Pièces jointes
-	Comments and markups	Commentaires et marquages
-	Hidden text	Texte masqué
-	Hidden layers	Calques masqués
-	Links, actions and JavaScripts	Liens, actions et JavaScripts
-	Private data of other applications	Données privées d'autres applications
-	None found	Aucun élément trouvé
-	Form fields are flattened: their values stay visible. Saving rewrites the whole file.	Les champs de formulaire sont aplatis : leurs valeurs restent visibles. L'enregistrement réécrit tout le fichier.
 	Remove	Retirer
-	Sanitizing removes hidden information from the document: metadata, file attachments, comments, form fields (flattened), hidden text and layers, bookmarks, links, actions and scripts, and private application data.	Assainir retire les informations masquées du document : métadonnées, pièces jointes, commentaires, champs de formulaire (aplatis), texte et calques masqués, signets, liens, actions et scripts, et données privées d'applications.
-	Save the document afterwards; saving rewrites the whole file so nothing removed stays in it.	Enregistrez ensuite le document ; l'enregistrement réécrit tout le fichier afin que rien de retiré n'y reste.
-	Printer:	Imprimante :
-	Save as PDF	Enregistrer comme PDF
-	{name} (default)	{name} (par défaut)
-	Copies:	Copies :
 	Collate	Assembler
-	Print in grayscale	Imprimer en niveaux de gris
-	Two-sided:	Recto verso :
 	Off	Désactivé
-	Flip on long edge	Retourner sur le bord long
-	Flip on short edge	Retourner sur le bord court
-	Paper:	Papier :
-	Pages to Print	Pages à imprimer
-	More options:	Plus d'options :
-	All pages in range	Toutes les pages de l'intervalle
 	Odd pages only	Pages impaires seulement
 	Even pages only	Pages paires seulement
-	Reverse pages	Inverser les pages
-	Page Sizing & Handling	Taille et gestion des pages
 	Size	Taille
 	Poster	Affiche
-	Multiple	Plusieurs
-	Booklet	Livret
-	Fit	Ajuster
-	Shrink oversized pages	Réduire les pages trop grandes
-	Custom scale:	Échelle personnalisée :
-	Tile scale:	Échelle des mosaïques :
-	Overlap:	Chevauchement :
-	Cut marks	Traits de coupe
-	Pages per sheet:	Pages par feuille :
-	Page order:	Ordre des pages :
 	Horizontal	Horizontal
-	Horizontal reversed	Horizontal inversé
 	Vertical	Vertical
-	Vertical reversed	Vertical inversé
-	Print page border	Imprimer le bord de page
-	Auto-rotate pages	Pivoter les pages automatiquement
-	Booklet subset:	Sous-ensemble du livret :
-	Both sides	Les deux faces
-	Front side only	Recto seulement
-	Back side only	Verso seulement
-	Binding:	Reliure :
 	Left	Gauche
 	Right	Droite
 	Orientation:	Orientation :
-	Auto portrait/landscape	Portrait/paysage automatique
 	Portrait	Portrait
 	Landscape	Paysage
-	Comments & Forms	Commentaires et formulaires
 	Document	Document
-	Document and markups	Document et marquages
-	Document and stamps	Document et tampons
-	Form fields only	Champs de formulaire seulement
-	Previous sheet	Feuille précédente
-	Next sheet	Feuille suivante
-	No sheets	Aucune feuille
-	Sheet {s} of {n}	Feuille {s} sur {n}
-	Removed 1 hidden item. Save to remove them from the file.	1 élément masqué retiré. Enregistrez pour le supprimer du fichier.
-	Removed {n} hidden items. Save to remove them from the file.	{n} éléments masqués retirés. Enregistrez pour les supprimer du fichier.
-	Document sanitized. Save to finish: saving rewrites the whole file.	Document assaini. Enregistrez pour terminer : l'enregistrement réécrit tout le fichier.
-	Applied 1 redaction mark. Save to remove the content from the file.	1 marque de biffure appliquée. Enregistrez pour supprimer le contenu du fichier.
-	Applied {n} redaction marks. Save to remove the content from the file.	{n} marques de biffure appliquées. Enregistrez pour supprimer le contenu du fichier.
-	JavaScript Console	Console JavaScript
-	JavaScript is turned off (Preferences ▸ JavaScript).	JavaScript est désactivé (Préférences > JavaScript).
-	Output appears here.	La sortie apparaît ici.
-	Script Name:	Nom du script :
-	This document has no document-level scripts.	Ce document ne contient aucun script au niveau du document.
-	No form fields were detected	Aucun champ de formulaire n'a été détecté
-	Detected 1 form field	1 champ de formulaire détecté
-	Detected {n} form fields	{n} champs de formulaire détectés
-	{field}: {e}	{field} : {e}
 	Current page	Page actuelle
 	Selected pages	Pages sélectionnées
-	Document language	Langue du document
 	Output	Sortie
-	Searchable Image (Exact)	Image recherchable (exacte)
-	Adds invisible text over each word; the page image is not changed	Ajoute du texte invisible sur chaque mot ; l'image de la page n'est pas modifiée
-	Downsample to	Sous-échantillonner à
-	Also recognize pages that already have text	Reconnaître aussi les pages qui contiennent déjà du texte
-	Pictures on those pages are recognized too; words already in the page's text are not added again	Les images de ces pages sont aussi reconnues ; les mots déjà présents dans le texte de la page ne sont pas ajoutés une seconde fois
-	Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them.	La reconnaissance de texte n'est pas installée : ses fichiers de modèles sont absents. Réinstallez PdfCraft, ou définissez PDFCRAFT_MODELS sur le dossier qui les contient.
 	Settings	Réglages
-	Optional	Facultatif
-	Planned · {m}	Prévu · {m}
-	Planned for milestone {m} — open to see what it will include	Prévu pour le jalon {m} — ouvrez pour voir ce qu'il comprendra
-	Coming in milestone {m}. Items marked Ready work today.	Arrivera dans le jalon {m}. Les éléments marqués Prêt fonctionnent déjà.
-	1 mark	1 marque
-	{n} marks	{n} marques
 	Dynamic	Dynamiques
-	Sign Here	Signez ici
-	Standard Business	Affaires standard
-	Choose a stamp, then click on the page to place it.	Choisissez un tampon, puis cliquez sur la page pour le placer.
-	Note	Note
 	Polyline	Polyligne
-	Attachment	Pièce jointe
-	Callout	Légende
 	Typewriter	Machine à écrire
-	Checked	Coché
-	Unchecked	Non coché
-	Marked	Marqué
-	Locked	Verrouillé
-	Search comments	Rechercher dans les commentaires
 	Add a comment	Ajouter un commentaire
-	No comments yet.	Aucun commentaire pour l'instant.
-	Pick a tool in the quick bar, or type above.	Choisissez un outil dans la barre rapide, ou saisissez du texte ci-dessus.
-	No comments match.	Aucun commentaire correspondant.
-	Unknown author	Auteur inconnu
-	No colour	Aucune couleur
-	Remove checkmark	Retirer la coche
-	Mark with checkmark	Marquer d'une coche
 	Reply	Répondre
-	Add a reply	Ajouter une réponse
-	Post	Publier
 	Page {label}	Page {label}
-	{kind} — click to show it on the page	{kind} — cliquez pour l'afficher sur la page
-	Set status	Définir l'état
-	Copy text	Copier le texte
-	Properties…	Propriétés…
-	Make Current Properties Default	Utiliser les propriétés actuelles par défaut
-	Make Properties Default	Utiliser ces propriétés par défaut
-	More options	Plus d'options
-	Sort by	Trier par
 	Author	Auteur
 	Type	Type
 	Colour	Couleur
-	Show all comments	Afficher tous les commentaires
-	Create PDF comment summary…	Créer un résumé des commentaires en PDF…
-	Export all to data file…	Tout exporter vers un fichier de données…
-	Filter comments	Filtrer les commentaires
 	Status	État
-	Accepted	Accepté
-	Rejected	Rejeté
-	Cancelled	Annulé
-	Completed	Terminé
-	Show all	Tout afficher
 	Yellow	Jaune
 	Orange	Orange
 	Red	Rouge
 	Pink	Rose
 	Purple	Violet
 	Blue	Bleu
-	Light blue	Bleu clair
 	Green	Vert
 	Gray	Gris
 	Black	Noir
-	Bookmark options	Options des signets
-	Expand all bookmarks	Développer tous les signets
-	Expand top-level bookmarks	Développer les signets de premier niveau
-	Collapse all bookmarks	Réduire tous les signets
-	New bookmark ({key})	Nouveau signet ({key})
 	This document has no bookmarks.	Ce document ne contient aucun signet.
-	This document has no layers.	Ce document ne contient aucun calque.
-	This document has no attachments.	Ce document ne contient aucune pièce jointe.
-	Hide layer	Masquer le calque
-	Show layer	Afficher le calque
-	on page {label}	à la page {label}
-	Save attachment…	Enregistrer la pièce jointe…
-	Open in a new tab	Ouvrir dans un nouvel onglet
-	This document has no pages.	Ce document ne contient aucune page.
-	Find text	Rechercher du texte
-	No matches	Aucune correspondance
-	Searching… {s}/{p}	Recherche… {s}/{p}
-	{c} of {n}{more}	{c} sur {n}{more}
-	Previous ({key})	Précédent ({key})
-	Next ({key})	Suivant ({key})
-	Find options	Options de recherche
-	Whole words only	Mots entiers seulement
-	Case-sensitive	Respecter la casse
-	Close (Esc)	Fermer (Échap)
 	Align	Aligner
 	Top	Haut
 	Bottom	Bas
-	Center horizontally	Centrer horizontalement
-	Center vertically	Centrer verticalement
 	Distribute	Répartir
 	Horizontally	Horizontalement
 	Vertically	Verticalement
-	Set Fields to Same Size	Donner la même taille aux champs
 	Height	Hauteur
 	Width	Largeur
 	Both	Les deux
 	Duplicate…	Dupliquer…
 	All pages	Toutes les pages
-	Odd pages	Pages impaires
-	Even pages	Pages paires
-	Landscape pages	Pages en paysage
-	Portrait pages	Pages en portrait
-	Move earlier	Déplacer plus tôt
-	Move later	Déplacer plus tard
-	Back to the document	Retour au document
-	Protect Using Password	Protéger par mot de passe
-	Requires user to enter a password for:	L'utilisateur doit saisir un mot de passe pour :
-	Viewing	Affichage
 	Editing	Modification
-	Type Password	Saisir le mot de passe
-	Re-type Password	Saisir à nouveau le mot de passe
-	Strength: {s}	Robustesse : {s}
-	Strong	Fort
 	Medium	Moyen
-	Weak	Faible
-	Advanced Options {chevron}	Options avancées {chevron}
 	Compatibility	Compatibilité
-	Acrobat X and later (256-bit AES)	Acrobat X et versions ultérieures (AES 256 bits)
-	Acrobat 7.0 and later (128-bit AES)	Acrobat 7.0 et versions ultérieures (AES 128 bits)
-	Acrobat 5.0 and later (128-bit RC4)	Acrobat 5.0 et versions ultérieures (RC4 128 bits)
-	Acrobat 3.0 and later (40-bit RC4)	Acrobat 3.0 et versions ultérieures (RC4 40 bits)
-	Encrypt	Chiffrer
-	All document contents	Tout le contenu du document
-	All document contents except metadata	Tout le contenu du document sauf les métadonnées
-	Printing allowed	Impression autorisée
-	Low Resolution (150 dpi)	Basse résolution (150 ppp)
-	Changes allowed	Modifications autorisées
-	Inserting, deleting, and rotating pages	Insérer, supprimer et pivoter des pages
-	Filling in form fields and signing existing signature fields	Remplir des champs de formulaire et signer des champs de signature existants
-	Commenting, filling in form fields, and signing existing signature fields	Commenter, remplir des champs de formulaire et signer des champs de signature existants
-	Any except extracting pages	Tout sauf extraire des pages
-	Enable copying of text, images, and other content	Autoriser la copie du texte, des images et d'autres contenus
-	Enable text access for screen reader devices for the visually impaired	Autoriser l'accès au texte pour les lecteurs d'écran destinés aux personnes malvoyantes
-	Type a password.	Saisissez un mot de passe.
 	The passwords don't match.	Les mots de passe ne correspondent pas.
-	This compatibility level supports only plain ASCII passwords.	Ce niveau de compatibilité n'accepte que les mots de passe ASCII simples.
-	Anyone opening the document will need this password. It's applied when you save.	Toute personne qui ouvre le document aura besoin de ce mot de passe. Il est appliqué à l'enregistrement.
-	The document opens without a password; this password is needed to change the restrictions. It's applied when you save.	Le document s'ouvre sans mot de passe ; ce mot de passe est nécessaire pour modifier les restrictions. Il est appliqué à l'enregistrement.
-	Recover unsaved documents?	Récupérer les documents non enregistrés ?
-	PdfCraft didn't shut down normally. These documents had changes that were autosaved:	PdfCraft ne s'est pas arrêté normalement. Ces documents avaient des modifications enregistrées automatiquement :
-	just now	à l'instant
-	{n} min ago	il y a {n} min
-	{n} h ago	il y a {n} h
-	 · password-protected	 · protégé par mot de passe
 	Recover	Récupérer
 	Discard	Abandonner
-	Version {v}	Version {v}
-	A clean-room, open-source PDF application written in Rust. MIT OR Apache-2.0.	Une application PDF open source, en salle blanche, écrite en Rust. MIT OR Apache-2.0.
-	Part of	Partie de
-	Summarize Options	Options du résumé
-	Choose a layout:	Choisissez une disposition :
-	Comments only	Commentaires seulement
-	Sort comments by:	Trier les commentaires par :
-	Create PDF Comment Summary	Créer un résumé des commentaires en PDF
-	Revert to the previously saved version of “{name}”? Changes since then can't be undone afterwards.	Revenir à la version précédemment enregistrée de «{name}» ? Les modifications faites depuis ne pourront plus être annulées.
-	Save over the changed file?	Enregistrer par-dessus le fichier modifié ?
-	“{name}” changed on disk after it was opened or last saved. Saving now replaces that newer version with this one.	« {name} » a été modifié sur le disque après son ouverture ou son dernier enregistrement. Enregistrer maintenant remplace cette version plus récente par celle-ci.
-	Save anyway	Enregistrer quand même
-	Number pages	Numéroter les pages
 	Style	Style
-	None (prefix only)	Aucun (préfixe seulement)
 	Prefix	Préfixe
-	Start	Début
-	Labels: {preview}. Later pages keep their labels.	Étiquettes : {preview}. Les pages suivantes conservent leurs étiquettes.
-	Even and Odd Pages	Pages paires et impaires
-	Even Pages Only	Pages paires seulement
-	Odd Pages Only	Pages impaires seulement
-	Landscape and Portrait Pages	Pages en paysage et en portrait
-	Landscape Pages	Pages en paysage
-	Portrait Pages	Pages en portrait
-	Duplicate Field	Dupliquer le champ
-	Duplicate "{name}" onto:	Dupliquer «{name}» sur :
-	1 page selected.	1 page sélectionnée.
-	{n} pages selected.	{n} pages sélectionnées.
-	Delete pages after extracting	Supprimer les pages après extraction
-	Extract pages as separate files	Extraire les pages en fichiers séparés
-	Rotate Pages	Pivoter les pages
 	Direction:	Direction :
-	Clockwise 90 degrees	90 degrés vers la droite
-	Counterclockwise 90 degrees	90 degrés vers la gauche
-	180 degrees	180 degrés
-	Pages:	Pages :
 	All	Toutes
 	Selection	Sélection
 	From	De
-	Rotate:	Pivoter :
-	Repairs	Réparations
-	Repair log	Journal des réparations
-	Split document	Fractionner le document
-	Number of pages	Nombre de pages
-	Pages per file	Pages par fichier
-	File size	Taille de fichier
-	At most	Au plus
-	Top-level bookmarks ({n})	Signets de premier niveau ({n})
-	Before each selected page (select pages in Organize)	Avant chaque page sélectionnée (sélectionnez des pages dans Organiser)
-	Creates 1 file from {n} pages.	Crée 1 fichier à partir de {n} pages.
-	Creates {f} files from {n} pages.	Crée {f} fichiers à partir de {n} pages.
-	Each file holds as many of the {n} pages as fit.	Chaque fichier contient autant des {n} pages que possible.
-	Replace Pages	Remplacer des pages
-	Original: replace pages	Original : remplacer les pages
 	to	à
-	to {n}	à {n}
-	Replacement: pages of {name}	Remplacement : pages de {name}
-	of {name}	de {name}
-	Only the page content changes: links, comments, form fields and bookmarks on the original pages stay.	Seul le contenu de la page change : les liens, commentaires, champs de formulaire et signets des pages d'origine sont conservés.
-	The replacement file doesn't have that many pages.	Le fichier de remplacement n'a pas autant de pages.
-	Tagged PDF	PDF balisé
-	Document Properties	Propriétés du document
 	Description	Description
-	Initial View	Affichage initial
-	Security	Protection
 	Fonts	Polices
 	Advanced	Avancé
 	Title	Titre
 	Subject	Sujet
 	Keywords	Mots-clés
 	Application	Application
-	PDF producer	Producteur du PDF
-	Layout and Magnification	Présentation et agrandissement
-	Navigation tab	Onglet de navigation
-	Page Only	Page seule
-	Bookmarks Panel and Page	Panneau des signets et page
-	Pages Panel and Page	Panneau des pages et page
-	Attachments Panel and Page	Panneau des pièces jointes et page
-	Layers Panel and Page	Panneau des calques et page
-	Page layout	Présentation de page
 	Default	Par défaut
-	Single Page	Une seule page
-	Single Page Continuous	Une seule page continue
-	Two-Up (Facing)	Deux pages (en regard)
-	Two-Up Continuous (Facing)	Deux pages continues (en regard)
-	Two-Up (Cover Page)	Deux pages (couverture)
-	Two-Up Continuous (Cover Page)	Deux pages continues (couverture)
 	Magnification	Agrandissement
 	Actual Size	Taille réelle
-	Fit Page	Ajuster à la page
-	Fit Width	Ajuster à la largeur
-	Fit Height	Ajuster à la hauteur
-	Fit Visible	Ajuster au contenu visible
-	Open to page	Ouvrir à la page
-	of {pages}	sur {pages}
-	Window Options	Options de fenêtre
-	Resize window to initial page	Ajuster la fenêtre à la page initiale
-	Center window on screen	Centrer la fenêtre à l'écran
-	Open in Full Screen mode	Ouvrir en mode plein écran
-	Show:	Afficher :
 	File Name	Nom du fichier
 	Document Title	Titre du document
-	User Interface Options	Options de l'interface utilisateur
-	Hide menu bar	Masquer la barre de menus
-	Hide toolbars	Masquer les barres d'outils
-	Hide window controls	Masquer les commandes de fenêtre
-	Security method	Méthode de protection
-	No security	Aucune protection
-	Restrictions	Restrictions
-	None — everything is allowed	Aucune — tout est autorisé
-	Password security	Protection par mot de passe
-	Encryption	Chiffrement
-	Opened with	Ouvert avec
-	— (protection is applied when you save)	— (la protection est appliquée à l'enregistrement)
-	Owner password (no restrictions apply)	Mot de passe propriétaire (aucune restriction)
-	User password	Mot de passe utilisateur
-	Change settings…	Modifier les réglages…
 	Printing	Impression
-	Not allowed	Non autorisée
-	Allowed	Autorisée
 	High resolution	Haute résolution
-	Low resolution	Basse résolution
-	Changing the document	Modification du document
-	Document assembly	Assemblage du document
-	Content copying	Copie de contenu
-	Content copying for accessibility	Copie de contenu pour l'accessibilité
-	Commenting	Commentaires
-	Filling of form fields	Remplissage des champs de formulaire
-	No fonts are referenced by the pages.	Les pages ne font référence à aucune police.
-	PDF version	Version PDF
 	Location	Emplacement
-	Page size	Taille de page
 	Yes	Oui
 	No	Non
-	Revisions	Révisions
-	View revision {n}	Voir la révision {n}
-	Open the file as it was saved then	Ouvre le fichier tel qu'il a été enregistré alors
-	Binding	Reliure
-	Left Edge	Bord gauche
-	Right Edge	Bord droit
 	Language	Langue
-	Saved {place}: {before} → {after} ({pct}% smaller){detail}	Enregistré {place} : {before} → {after} ({pct} % plus petit){detail}
-	This file is already as small as it can be made ({size}). No copy was saved.	Ce fichier est déjà aussi petit que possible ({size}). Aucune copie n'a été enregistrée.
-	Saved {place}: {before} → {after} (not smaller){detail}	Enregistré {place} : {before} → {after} (pas plus petit){detail}
-	Couldn't save the image: {e}	Impossible d'enregistrer l'image : {e}
-	Adding images arrives on the web with file pickers for images	L'ajout d'images arrivera sur le web avec les sélecteurs de fichiers d'images
-	Replacing images on page {p} arrives on the web with image pickers ({i})	Le remplacement d'images à la page {p} arrivera sur le web avec les sélecteurs d'images ({i})
-	{name}: choosing images arrives on the web with file pickers for images	{name} : le choix d'images arrivera sur le web avec les sélecteurs de fichiers d'images
-	Replacing images arrives on the web with image file pickers	Le remplacement d'images arrivera sur le web avec les sélecteurs de fichiers d'images
-	Couldn't create a PDF: {e}	Impossible de créer un PDF : {e}
-	The clipboard has no image or text	Le presse-papiers ne contient ni image ni texte
-	On the web, open or drop an image to convert it	Sur le web, ouvrez ou déposez une image pour la convertir
-	Couldn't optimize the file: {e}	Impossible d'optimiser le fichier : {e}
-	Couldn't write {path}: {e}	Impossible d'écrire {path} : {e}
-	The form asks to be submitted to {u}; PdfCraft doesn't send form data. Save the document to keep your entries.	Le formulaire demande un envoi vers {u} ; PdfCraft n'envoie pas les données de formulaire. Enregistrez le document pour conserver vos saisies.
-	This PDF uses the unsupported {s} action.	Ce PDF utilise une action {s} non prise en charge.
-	{name}: the {other} action isn't supported yet	{name} : l'action {other} n'est pas encore prise en charge
-	{name} submits the form to {url}; PdfCraft doesn't send form data. Save the document to keep your entries.	{name} envoie le formulaire vers {url} ; PdfCraft n'envoie pas les données de formulaire. Enregistrez le document pour conserver vos saisies.
-	Export stopped: {e}	Exportation interrompue : {e}
-	Exported 1 image	1 image exportée
-	Exported {n} images	{n} images exportées
-	 ({s} not exported: {first})	 ({s} non exportées : {first})
-	Exported the text of 1 page	Texte de 1 page exporté
-	Exported the text of {n} pages	Texte de {n} pages exporté
-	{msg} to {dir}	{msg} vers {dir}
-	Exporting… {d} of {t}	Exportation… {d} sur {t}
-	Choose a folder for the exported files	Choisissez un dossier pour les fichiers exportés
-	New {tool} comments will look like this one	Les nouveaux commentaires {tool} auront cette apparence
-	This document can't be checked: it couldn't be read for editing	Ce document ne peut pas être vérifié : il n'a pas pu être lu pour modification
-	The checker found no problems in this document.	Le vérificateur n'a trouvé aucun problème dans ce document.
-	The checker found 1 problem which may prevent the document from being fully accessible.	Le vérificateur a trouvé 1 problème qui peut empêcher le document d'être entièrement accessible.
-	The checker found {n} problems which may prevent the document from being fully accessible.	Le vérificateur a trouvé {n} problèmes qui peuvent empêcher le document d'être entièrement accessible.
-	The text is the same	Le texte est identique
-	1 difference found	1 différence trouvée
-	{n} differences found	{n} différences trouvées
-	Added 1 comment	1 commentaire ajouté
-	Added {n} comments	{n} commentaires ajoutés
-	Choose a folder for the results	Choisissez un dossier pour les résultats
-	Files for {name}	Fichiers pour {name}
-	An action is already running	Une action est déjà en cours
-	Running action… file {d} of {t}	Exécution de l'action… fichier {d} sur {t}
-	No unlinked web addresses were found in the text	Aucune adresse web non liée n'a été trouvée dans le texte
-	Created 1 link	1 lien créé
-	Created {n} links	{n} liens créés
-	Text recognition is already running	La reconnaissance de texte est déjà en cours
-	Optimizing… removing user data	Optimisation… suppression des données utilisateur
-	Optimizing… image {d} of {t}	Optimisation… image {d} sur {t}
-	Optimizing… cleaning up	Optimisation… nettoyage
-	Optimizing… merging identical objects	Optimisation… fusion des objets identiques
-	Optimizing… writing the copy	Optimisation… écriture de la copie
-	Cancelling…	Annulation…
-	Optimization is already running	L'optimisation est déjà en cours
-	Optimization cancelled	Optimisation annulée
-	Couldn't optimize the file	Impossible d'optimiser le fichier
-	Recognizing text… file {d} of {t}	Reconnaissance du texte… fichier {d} sur {t}
-	Recognizing text… page {d} of {t}	Reconnaissance du texte… page {d} sur {t}
-	Recognized 1 word	1 mot reconnu
-	Recognized {n} words	{n} mots reconnus
-	{words} on {pages}	{words} sur {pages}
-	; 1 page already had text	; 1 page contenait déjà du texte
-	; {n} pages already had text	; {n} pages contenaient déjà du texte
-	Recognized {w} words in 1 file	{w} mots reconnus dans 1 fichier
-	Recognized {w} words in {n} files	{w} mots reconnus dans {n} fichiers
-	; failed: {list}	; échecs : {list}
-	1 file done	1 fichier terminé
-	{n} files done	{n} fichiers terminés
-	The selected area has been copied ({w} × {h} pixels)	La zone sélectionnée a été copiée ({w} × {h} pixels)
-	Couldn't take the snapshot: {e}	Impossible de prendre l'instantané : {e}
-	Couldn't recover {name}: {e}	Impossible de récupérer {name} : {e}
-	The document now conforms to {level}; save it to keep the changes	Le document est maintenant conforme à {level} ; enregistrez-le pour conserver les modifications
-	Fixed what could be fixed; 1 problem remains	Ce qui pouvait l'être a été corrigé ; il reste 1 problème
-	Fixed what could be fixed; {n} problems remain	Ce qui pouvait l'être a été corrigé ; il reste {n} problèmes
-	Custom stamps arrive on the web with file pickers for images	Les tampons personnalisés arriveront sur le web avec les sélecteurs de fichiers d'images
-	{file} is too large for a stamp (at most {n} MB)	{file} est trop volumineux pour un tampon ({n} Mo au plus)
 	Sent to {printer}	Envoyé à {printer}
-	Sent to {printer}: {msg}	Envoyé à {printer} : {msg}
-	Looking for printers…	Recherche des imprimantes…
-	Sending sheet {s} of {n} to {printer}…	Envoi de la feuille {s} sur {n} à {printer}…
-	No printers were found. Check that the printer is installed and the print spooler is running, then open Print again.	Aucune imprimante trouvée. Vérifiez que l’imprimante est installée et que le spouleur d’impression fonctionne, puis rouvrez Imprimer.
-	Sending to {printer}…	Envoi à {printer}…
-	Choose a folder for the searchable files	Choisissez un dossier pour les fichiers recherchables
-	Files are combined in this order. Leave Pages empty to take every page.	Les fichiers sont combinés dans cet ordre. Laissez Pages vide pour prendre toutes les pages.
-	Pages of {name} to combine, e.g. 1-3, 6	Pages de {name} à combiner, p. ex. 1-3, 6
-	Remove {name}	Retirer {name}
-	Add files…	Ajouter des fichiers…
-	Add at least two files	Ajoutez au moins deux fichiers
-	Couldn't add {name}: {e}	Impossible d'ajouter {name} : {e}
-	Couldn't combine files: {e}	Impossible de combiner les fichiers : {e}
-	Export comments	Exporter les commentaires
-	Export form data	Exporter les données de formulaire
-	Comment and form data	Données de commentaires et de formulaires
 	Export	Exporter
-	Select data files to merge	Sélectionnez les fichiers de données à fusionner
-	Form data and PDF forms	Données de formulaire et formulaires PDF
-	Save the spreadsheet	Enregistrer la feuille de calcul
-	Save the accessibility report	Enregistrer le rapport d'accessibilité
-	Save image	Enregistrer l'image
-	Export certificate	Exporter le certificat
-	Choose a folder for the extracted pages	Choisissez un dossier pour les pages extraites
-	Choose a folder for the split files	Choisissez un dossier pour les fichiers fractionnés
-	Couldn't use {name}: {e}	Impossible d'utiliser {name} : {e}
-	Couldn't extract pages: {e}	Impossible d'extraire les pages : {e}
-	Couldn't write {name}: {e}	Impossible d'écrire {name} : {e}
-	the name is not a plain file name	le nom n'est pas un simple nom de fichier
-	Wrote 1 file to {dir}	1 fichier écrit dans {dir}
-	Wrote {n} files to {dir}	{n} fichiers écrits dans {dir}
-	No pages match those choices	Aucune page ne correspond à ces choix
-	Couldn't split: {e}	Impossible de fractionner : {e}
-	Couldn't summarize comments: {e}	Impossible de résumer les commentaires : {e}
-	Couldn't open the result: {e}	Impossible d'ouvrir le résultat : {e}
-	Importing data arrives on the web with file pickers for data files	L'importation de données arrivera sur le web avec les sélecteurs de fichiers de données
 	Exported to {path}	Exporté vers {path}
-	Merging data files needs the desktop app	La fusion de fichiers de données nécessite l'application de bureau
-	Merged 1 file into {path}	1 fichier fusionné dans {path}
-	Merged {n} files into {path}	{n} fichiers fusionnés dans {path}
-	Combined {n} files	{n} fichiers combinés
-	Extracted 1 page	1 page extraite
-	Extracted {n} pages	{n} pages extraites
-	Created a comment summary	Un résumé des commentaires a été créé
 	Couldn't open {name}: {e}	Impossible d'ouvrir {name} : {e}
-	Couldn't read {name}: {e}	Impossible de lire {name} : {e}
-	Portable mode is off: {folder} can't be written ({error}). Settings are kept in your user folder instead.	Le mode portable est désactivé : impossible d'écrire dans {folder} ({error}). Les réglages sont conservés dans votre dossier utilisateur.
-	PdfCraft is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.	PdfCraft dessine sans processeur graphique et peut donc être lent. Mettre à jour le pilote graphique peut aider.
-	Couldn't save: {e}	Impossible d'enregistrer : {e}
-	Downloading attachments on the web arrives with M3.10 ({n} bytes ready)	Le téléchargement des pièces jointes sur le web arrivera avec M3.10 ({n} octets prêts)
-	`{command}` {when}	`{command}` {when}
-	ships in milestone {m}	arrivera dans le jalon {m}
-	needs an AI provider (off by default)	nécessite un fournisseur d'IA (désactivé par défaut)
-	is available	est disponible
-	is not available yet	n'est pas encore disponible
-	{label} failed: {e}	{label} a échoué : {e}
 	Undid {label}	Annulé : {label}
 	Redid {label}	Rétabli : {label}
-	A document needs at least one page: copy instead	Un document doit contenir au moins une page : copiez plutôt
-	Cut {what}	Coupé : {what}
-	Copied {what}	Copié : {what}
-	1 page	1 page
-	{n} pages	{n} pages
-	Copy or cut pages first	Copiez ou coupez d'abord des pages
-	Couldn't save {name}: {e}	Impossible d'enregistrer {name} : {e}
 	Saved {name}	{name} enregistré
-	Saved, but reopening failed: {e}	Enregistré, mais la réouverture a échoué : {e}
 	Downloaded {name}	{name} téléchargé
-	Couldn't download {name}: {e}	Impossible de télécharger {name} : {e}
-	Reverted to the last saved version	Retour à la dernière version enregistrée
-	That didn't work: an internal error stopped it ({m}). Your documents are unchanged.	Cela n'a pas fonctionné : une erreur interne l'a interrompu ({m}). Vos documents sont inchangés.
-	Nothing to undo	Rien à annuler
-	Nothing to redo	Rien à rétablir
-	This document has no form fields you can fill in	Ce document ne contient aucun champ de formulaire à remplir
-	This document has no comments to flatten	Ce document ne contient aucun commentaire à aplatir
-	This document has no form fields to flatten	Ce document ne contient aucun champ de formulaire à aplatir
-	There are no redaction marks (mark text, areas or pages first)	Il n'y a aucune marque de biffure (marquez d'abord du texte, des zones ou des pages)
-	This document has no {kind} to change	Ce document ne contient aucun {kind} à modifier
-	header or footer	en-tête ou pied de page
-	watermark	filigrane
-	background	arrière-plan
-	This document isn't password-protected	Ce document n'est pas protégé par mot de passe
-	Enter permissions password…	Saisir le mot de passe d'autorisations…
-	Permissions password	Mot de passe d'autorisations
-	“{name}” has security restrictions. Enter its permissions password to lift them.	«{name}» comporte des restrictions de sécurité. Saisissez son mot de passe d'autorisations pour les lever.
-	Restrictions lifted	Restrictions levées
-	Couldn't unlock {name}: {e}	Impossible de déverrouiller {name} : {e}
-	This document has no restrictions to lift	Ce document n'a aucune restriction à lever
-	The document's security settings don't allow this change	Les paramètres de protection du document n'autorisent pas cette modification
-	The document's security settings don't allow copying text and images	Les paramètres de protection du document n'autorisent pas la copie de texte et d'images
 	Open a document first	Ouvrez d'abord un document
-	Security will be removed when you save	La protection sera retirée à l'enregistrement
-	Click text or an image to edit it	Cliquez sur un texte ou une image pour le modifier
-	Drag a rectangle to create a link; double-click a link to edit it	Faites glisser un rectangle pour créer un lien ; double-cliquez sur un lien pour le modifier
-	There are no redaction marks to apply	Il n'y a aucune marque de biffure à appliquer
-	Drag to draw the area where the signature should appear.	Faites glisser pour dessiner la zone où la signature doit apparaître.
-	Couldn't fit the visible content: {e}	Impossible d'ajuster au contenu visible : {e}
-	Drag a rectangle around the area to copy	Faites glisser un rectangle autour de la zone à copier
-	Click on the page to add a {tool}, or drag to set its size	Cliquez sur la page pour ajouter un {tool}, ou faites glisser pour définir sa taille
-	Drag a rectangle on a page to crop it; double-click a page for Set Page Boxes	Faites glisser un rectangle sur une page pour la rogner ; double-cliquez sur une page pour Définir les zones de page
-	Keep tool selected: on	Garder l'outil sélectionné : activé
-	Keep tool selected	Garder l'outil sélectionné
 	Opacity	Opacité
-	Line thickness	Épaisseur de ligne
-	What word or phrase would you like to search for?	Quel mot ou quelle expression voulez-vous rechercher ?
-	Searching… {s} of {p} pages	Recherche… {s} sur {p} pages
-	 (searching… {s} of {p} pages)	 (recherche… {s} sur {p} pages)
-	1 instance	1 occurrence
-	{n} instances	{n} occurrences
-	Go to this result	Aller à ce résultat
-	Highlight	Surligner
 	Draw	Dessiner
 	Polygon	Polygone
-	Connected lines	Lignes reliées
 	Eraser	Gomme
-	Sign	Signer
-	Certified by {by}	Certifié par {by}
-	At least one signature is invalid.	Au moins une signature n'est pas valide.
-	Signed and all signatures are valid.	Signé et toutes les signatures sont valides.
-	At least one signature has problems.	Au moins une signature pose problème.
-	This document is secured. Some changes are restricted by its security settings.	Ce document est protégé. Sa protection restreint certaines modifications.
-	This is a dynamic XFA form, which PdfCraft can't display yet. What you see is the file's placeholder page.	Ceci est un formulaire XFA dynamique, que PdfCraft ne peut pas encore afficher. Ce que vous voyez est la page de substitution du fichier.
-	This form also contains XFA data, which PdfCraft doesn't read yet. You can fill its fields, but Acrobat may show the XFA values instead.	Ce formulaire contient aussi des données XFA, que PdfCraft ne lit pas encore. Vous pouvez remplir ses champs, mais Acrobat peut afficher les valeurs XFA à la place.
-	This document contains {n} interactive form fields.	Ce document contient {n} champs de formulaire interactifs.
-	This file was damaged and has been repaired. Saving keeps the repaired version.	Ce fichier était endommagé et a été réparé. L'enregistrement conserve la version réparée.
 	Dismiss	Fermer
-	Hide field highlights	Masquer la surbrillance des champs
-	Highlight fields	Surligner les champs
-	Security settings	Paramètres de protection
 	Details	Détails
-	Select (V)	Sélectionner (V)
-	Hand (H)	Main (H)
-	Delete pages (Delete)	Supprimer des pages (Suppr)
-	Insert a blank page after the selection	Insérer une page vierge après la sélection
-	Insert pages from a file…	Insérer des pages depuis un fichier…
-	Extract pages to a new document	Extraire des pages vers un nouveau document
-	Split into files…	Fractionner en fichiers…
-	Select pages	Sélectionner des pages
 	Cut	Couper
 	Copy	Copier
-	Paste after	Coller après
 	Rename	Renommer
-	Set to current page ({n})	Affecter à la page actuelle ({n})
 	Move up	Monter
 	Move down	Descendre
-	Indent	Augmenter le retrait
-	Outdent	Diminuer le retrait
-	This document has no form fields.	Ce document ne contient aucun champ de formulaire.
-	Tab order: move a field with its arrows.	Ordre de tabulation : déplacez un champ avec ses flèches.
-	Unplaced	Non placé
-	Has JavaScript actions (run in M6)	Contient des actions JavaScript (exécutées dans M6)
 	Page	Page
 	None	Aucun
-	Delete selected fields	Supprimer les champs sélectionnés
-	Diagnostic details	Détails du diagnostic
-	The operation failed.	L'opération a échoué.
-	no such document	document introuvable
-	nothing to undo	rien à annuler
-	nothing to redo	rien à rétablir
-	this document is signed: rewriting it would invalidate its signatures (save it incrementally instead)	ce document est signé : le réécrire invaliderait ses signatures (enregistrez-le de façon incrémentale)
-	the document is protected by a password	le document est protégé par un mot de passe
-	the password is incorrect	le mot de passe est incorrect
-	the document has no page tree	le document n'a pas d'arbre de pages
-	a document must keep at least one page	un document doit conserver au moins une page
-	a bookmark cannot be moved inside itself	un signet ne peut pas être déplacé à l'intérieur de lui-même
-	the title must not be empty	le titre ne doit pas être vide
-	the document has no form fields	le document ne contient aucun champ de formulaire
-	there are no redaction marks to apply	il n'y a aucune marque de biffure à appliquer
-	there are no pages to print	il n'y a aucune page à imprimer
-	the document has no tags	le document ne contient aucune balise
-	{0}: {1}	{0} : {1}
-	the text recognition models are not installed (reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them)	les modèles de reconnaissance de texte ne sont pas installés (réinstallez PdfCraft, ou définissez PDFCRAFT_MODELS sur le dossier qui les contient)
-	the image is empty	l'image est vide
-	this file isn't XFDF, FDF, XML or text form data	ce fichier n'est pas des données de formulaire XFDF, FDF, XML ou texte
-	nothing in the file matches this document	rien dans le fichier ne correspond à ce document
-	This page couldn't be displayed.\n{e}	Impossible d'afficher cette page.\n{e}
-	Go to page {p}	Aller à la page {p}
-	{s} action	Action {s}
-	Page {p} of {n}	Page {p} sur {n}
-	1 page selected	1 page sélectionnée
-	{n} pages selected	{n} pages sélectionnées
-	{name} — unsaved changes	{name} — modifications non enregistrées
-	{kind} field	Champ {kind}
-	Select a file for the stamp	Sélectionnez un fichier pour le tampon
-	JavaScript, e.g. getField("total").value	JavaScript, p. ex. getField("total").value
-	Font: Helvetica	Police : Helvetica
-	e.g. en-US	p. ex. fr-FR
-	Rendering: hayro (bootstrap) · UI: egui · Icons: Lucide (ISC) · Fonts: Inter, JetBrains Mono, Dancing Script (OFL)	Rendu : hayro (amorçage) · Interface : egui · Icônes : Lucide (ISC) · Polices : Inter, JetBrains Mono, Dancing Script (OFL)
-	CheckBox	Case à cocher
-	Radio	Bouton radio
-	PushButton	Bouton
-	Combo	Liste déroulante
-	List	Liste
 	Unknown	Inconnu
-	The document has no XMP metadata	Le document ne contient pas de métadonnées XMP
-	The title in the metadata and the document information differ	Le titre des métadonnées et celui des informations du document diffèrent
-	The document is encrypted	Le document est chiffré
-	Device colour is used, but there is no PDF/A output intent	Une couleur de périphérique est utilisée, mais il n'y a pas d'intention de sortie PDF/A
-	DeviceCMYK is used: it needs a CMYK output intent (not added automatically)	DeviceCMYK est utilisé : il faut une intention de sortie CMJN (non ajoutée automatiquement)
-	The document has additional actions (/AA)	Le document contient des actions supplémentaires (/AA)
-	The document has document-level JavaScript	Le document contient du JavaScript au niveau du document
-	The form asks viewers to make appearances (NeedAppearances)	Le formulaire demande aux visionneuses de créer les apparences (NeedAppearances)
-	A form field has additional actions	Un champ de formulaire contient des actions supplémentaires
-	A stream uses LZW compression	Un flux utilise la compression LZW
-	A stream refers to an external file	Un flux fait référence à un fichier externe
-	An image asks to be interpolated	Une image demande à être interpolée
-	An image has alternates or OPI information	Une image a des variantes ou des informations OPI
-	PostScript XObjects aren't allowed	Les XObjects PostScript ne sont pas autorisés
-	Embedded files must be PDF/A files themselves (use PDF/A-3 for others)	Les fichiers incorporés doivent eux-mêmes être des fichiers PDF/A (utilisez PDF/A-3 pour les autres)
-	An embedded file has no AFRelationship	Un fichier incorporé n'a pas d'AFRelationship
-	Select Icon	Sélectionner une icône
-	Choose images	Choisir des images
-	{dpi} pixels/inch	{dpi} pixels/pouce
-	Type your {what}.	Saisissez votre {what}.
-	Draw your {what} below.	Dessinez votre {what} ci-dessous.
-	Your name	Votre nom
-	Images and text (converted to PDF)	Images et texte (convertis en PDF)
-	Images and text	Images et texte
-	Check Box Style:	Style de case :
-	Button Style:	Style de bouton :
-	Check	Coche
 	Circle	Cercle
 	Diamond	Losange
 	Square	Carré
-	Star	Étoile
-	{month} {y}	{month} {y}
-	Change {key}	Modifier {key}
-	Insert pages from {name}	Insérer des pages depuis {name}
-	Insert pages from {name} — 1 field renamed	Insérer des pages depuis {name} — 1 champ renommé
-	Insert pages from {name} — fields renamed	Insérer des pages depuis {name} — champs renommés
-	Fill in {name}	Remplir {name}
-	Set the image of {name}	Définir l'image de {name}
-	Edit script of {name}	Modifier le script de {name}
-	Import {name}	Importer {name}
-	Add bookmark	Ajouter un signet
-	Rename bookmark	Renommer le signet
-	Delete bookmark	Supprimer le signet
-	Move bookmark	Déplacer le signet
-	Set bookmark destination	Définir la destination du signet
-	Add stamp	Ajouter un tampon
-	Delete comment	Supprimer le commentaire
-	Edit comment	Modifier le commentaire
 	Erase	Effacer
-	Lock comment	Verrouiller le commentaire
-	Unlock comment	Déverrouiller le commentaire
-	Move comment	Déplacer le commentaire
-	Resize comment	Redimensionner le commentaire
-	Change comment properties	Modifier les propriétés du commentaire
-	Add field	Ajouter un champ
-	Change field properties	Modifier les propriétés du champ
-	Delete field	Supprimer le champ
-	Duplicate field	Dupliquer le champ
-	Set tab order	Définir l'ordre de tabulation
-	Change initial view	Modifier l'affichage initial
-	Set alternate text	Définir le texte de remplacement
-	Mark figure as decorative	Marquer la figure comme décorative
-	Run JavaScript	Exécuter JavaScript
-	Delete document JavaScript	Supprimer le JavaScript du document
-	Edit document JavaScript	Modifier le JavaScript du document
-	Edit text	Modifier le texte
-	Load document font	Charger la police du document
-	Move image	Déplacer l'image
-	Rotate image	Pivoter l'image
-	Flip image	Retourner l'image
-	Delete image	Supprimer l'image
-	Add header & footer	Ajouter un en-tête et un pied de page
-	Update header & footer	Mettre à jour l'en-tête et le pied de page
-	Update watermark	Mettre à jour le filigrane
-	Add background	Ajouter un arrière-plan
-	Update background	Mettre à jour l'arrière-plan
-	Add image	Ajouter une image
-	Edit content	Modifier le contenu
-	Delete content	Supprimer le contenu
-	Remove redaction marks	Retirer les marques de biffure
-	Add link	Ajouter un lien
-	Change link properties	Modifier les propriétés du lien
-	Delete link	Supprimer le lien
-	Create link	Créer un lien
 	Flatten	Aplatir
-	Add sticky note	Ajouter une note
-	Add highlight	Ajouter un surlignage
-	Add underline	Ajouter un soulignement
-	Add strikethrough	Ajouter un barré
-	Add squiggly underline	Ajouter un soulignement ondulé
-	Add rectangle	Ajouter un rectangle
-	Add oval	Ajouter une ellipse
-	Add arrow	Ajouter une flèche
-	Add line	Ajouter une ligne
-	Add drawing	Ajouter un dessin
-	Add text box	Ajouter une zone de texte
-	Add checkmark	Ajouter une coche
-	Add cross	Ajouter une croix
-	Add dot	Ajouter un point
-	Add signature	Ajouter une signature
-	Add redaction mark	Ajouter une marque de biffure
-	Add cloud	Ajouter un nuage
-	Add polygon	Ajouter un polygone
-	Add connected lines	Ajouter des lignes reliées
-	Add callout	Ajouter une légende
-	Add inserted text	Ajouter du texte inséré
-	Add file attachment	Ajouter une pièce jointe
-	Set status Accepted	Définir l'état Accepté
-	Set status Rejected	Définir l'état Rejeté
-	Set status Cancelled	Définir l'état Annulé
-	Set status Completed	Définir l'état Terminé
-	Set status None	Définir l'état Aucun
-	Set status Unmarked	Définir l'état Non marqué
-	Save as PDF/A-1b	Enregistrer comme PDF/A-1b
-	Save as PDF/A-2b	Enregistrer comme PDF/A-2b
-	Save as PDF/A-3b	Enregistrer comme PDF/A-3b
-	Fill & Sign: change signature	Remplir et signer : modifier la signature
-	Fill & Sign: change initials	Remplir et signer : modifier les initiales
-	Fill & Sign: remove saved signature	Remplir et signer : retirer la signature enregistrée
-	Fill & Sign: remove saved initials	Remplir et signer : retirer les initiales enregistrées
-	Change signature	Modifier la signature
-	Change initials	Modifier les initiales
-	Measure distance	Mesurer une distance
-	Measure perimeter	Mesurer un périmètre
-	Measure area	Mesurer une aire
-	Set measurement scale	Définir l'échelle de mesure
-	Measurement information	Informations de mesure
-	Measurement snapping	Accrochage de la mesure
-	Export measurements as CSV	Exporter les mesures en CSV
 	Distance	Distance
 	Perimeter	Périmètre
 	Area	Aire
-	Drawing scale	Échelle du dessin
-	Snapping	Accrochage
-	Export measurements	Exporter les mesures
-	Open a PDF to measure it.	Ouvrez un PDF pour le mesurer.
-	Click vertices. Enter or double-click finishes a perimeter or area. Click the first point to close an area.	Cliquez sur les sommets. Entrée ou un double-clic termine un périmètre ou une aire. Cliquez sur le premier point pour fermer une aire.
-	Shift constrains to 45 degrees. Backspace removes a vertex. Escape cancels.	Maj contraint à 45 degrés. Retour arrière retire un sommet. Échap annule.
 	Angle	Angle
-	Click the first point to begin.	Cliquez sur le premier point pour commencer.
-	Snap to drawing	Accrocher au dessin
-	Endpoints	Extrémités
-	Midpoints	Milieux
-	Intersections	Intersections
 	Paths	Tracés
 	Sensitivity	Sensibilité
-	Unit	Unité
-	Decimals	Décimales
-	Calibrate from two points	Étalonner à partir de deux points
-	Entire page	Page entière
-	Viewport rectangle in page points (x, y, width, height)	Rectangle de la fenêtre d'affichage en points de page (x, y, largeur, hauteur)
-	Viewport	Fenêtre d'affichage
-	Apply scale	Appliquer l'échelle
-	Saved measurements	Mesures enregistrées
-	Saved measurements.	Mesures enregistrées.
 	Endpoint	Extrémité
-	Midpoint	Milieu
 	Intersection	Intersection
 	Path	Tracé
-	This drawing exceeds the snapping limit; only the first paths are used.	Ce dessin dépasse la limite d'accrochage ; seuls les premiers tracés sont utilisés.
-	Some page content couldn't be read; snapping uses the rest.	Une partie du contenu de la page n'a pas pu être lue ; l'accrochage utilise le reste.
-	Unsupported measurements	Mesures non prises en charge
 	Label	Étiquette
-	{n} measurements use an unsupported format and are left out.	{n} mesures utilisent un format non pris en charge et sont omises.
-	This area has too many overlapping paths; intersection snapping is limited.	Cette zone a trop de tracés qui se chevauchent ; l'accrochage aux intersections est limité.
-	This measurement needs at least {n} points.	Cette mesure nécessite au moins {n} points.
-	Change {what}	Modifier {what}
-	Cut and stack	Couper et empiler
-	Default workspace mode	Mode d'espace de travail par défaut
-	Documents and view	Documents et affichage
-	Open email app	Ouvrir l'application de courrier
 	Open link	Ouvrir le lien
-	Open this web page?	Ouvrir cette page web ?
-	Scripts run in a sandbox without file or network access. A script that asks to open a web page needs your permission first. With JavaScript off, Acrobat's standard format, validate and calculate functions still work.	Les scripts s'exécutent dans un bac à sable, sans accès aux fichiers ni au réseau. Un script qui demande d'ouvrir une page web a d'abord besoin de votre autorisation. Si JavaScript est désactivé, les fonctions standard de format, de validation et de calcul d'Acrobat continuent de fonctionner.
-	Sign yourself	Signer soi-même
-	Used when opening PDFs. An explicit launch or control mode takes precedence for the session.	Utilisé à l'ouverture des PDF. Un mode de lancement ou de contrôle explicite a priorité pour la session.
-	Write this email?	Écrire ce courriel ?
-	{who} in this document wants to open this address in your browser:	{who} dans ce document veut ouvrir cette adresse dans votre navigateur :
-	{who} in this document wants to open your email app with this address:	{who} dans ce document veut ouvrir votre application de courrier avec cette adresse :
-	This web address mixes letters from different alphabets, a common way to imitate another site's name.	Cette adresse web mélange des lettres d'alphabets différents, un moyen courant d'imiter le nom d'un autre site.
-	This web address uses letters from another alphabet, which can look like familiar ones.	Cette adresse web utilise des lettres d'un autre alphabet, qui peuvent ressembler à des lettres familières.
-	Create PDF from images	Créer un PDF à partir d'images
-	Selected image files: {count}	Fichiers d'image sélectionnés : {count}
-	Use image resolution	Utiliser la résolution de l'image
-	Use each image's embedded DPI; use 72 DPI when it is absent.	Utiliser les PPP incorporés de chaque image ; utiliser 72 PPP s'ils sont absents.
-	Use 72 DPI (one point per pixel)	Utiliser 72 PPP (un point par pixel)
-	Use custom DPI	Utiliser des PPP personnalisés
-	DPI sets the printed page size without resampling the image.	Les PPP déterminent la taille de la page imprimée sans rééchantillonner l'image.
 	Create	Créer
-	Dynamic XFA form laid out from its template: {pages}, {fields}.	Formulaire XFA dynamique mis en page à partir de son modèle : {pages}, {fields}.
-	This form's scripts are turned off because one ran too long. Reopen the document to run them again.	Les scripts de ce formulaire sont désactivés, car l'un d'eux s'est exécuté trop longtemps. Rouvrez le document pour les exécuter à nouveau.
-	XFA form: its fields and its XFA data are kept in step, so other viewers show what you fill in.	Formulaire XFA : ses champs et ses données XFA restent synchronisés, afin que les autres visionneuses affichent ce que vous remplissez.
-@plural	{n} page|{n} pages	{n} page|{n} pages
-@plural	{n} field|{n} fields	{n} champ|{n} champs
-@plural	{n} field name collides with earlier files and will be renamed: {list}|{n} field names collide with earlier files and will be renamed: {list}	{n} nom de champ entre en collision avec les fichiers précédents et sera renommé : {list}|{n} noms de champs entrent en collision avec les fichiers précédents et seront renommés : {list}
-	Switch to two-page view first to show the cover page	Passez d'abord à l'affichage sur deux pages pour montrer la couverture
-	Fit to width scrolling	Défilement ajusté à la largeur
-	Fit one full page	Ajuster une page entière
-	Default page display	Affichage des pages par défaut
-	Default zoom	Zoom par défaut
-	Used when a PDF doesn't ask for a layout or zoom. Continuous scrolling never snaps between pages.	Utilisé lorsqu'un PDF ne demande ni présentation ni zoom. Le défilement continu ne saute jamais d'une page à l'autre.
-	Reopen the files that were open when PdfCraft last closed	Rouvrir les fichiers qui étaient ouverts lors de la dernière fermeture de PdfCraft
-	Reload documents when their files change on disk	Recharger les documents lorsque leurs fichiers sont modifiés sur le disque
-	This file changed on disk. Reload shows the new version and drops your unsaved changes; Save replaces it with this version.	Ce fichier a été modifié sur le disque. Recharger affiche la nouvelle version et abandonne vos modifications non enregistrées ; Enregistrer la remplace par cette version.
 	Reload	Recharger
-	Couldn't reload {name}: {e}	Impossible de recharger {name} : {e}
-	Show	Afficher
-	Sort	Trier
-	Reverse the order	Inverser l'ordre
-	Grab bag	En vrac
 	Table	Tableau
-	Username	Nom d'utilisateur
-	Display name	Nom affiché
-	Real name	Nom réel
-	Name (A–Z)	Nom (A–Z)
-	Merged PRs	PR fusionnées
-	PRs	PR
-	Commits	Commits
-	Lines added	Lignes ajoutées
-	+LOC	+LOC
-	Lines deleted	Lignes supprimées
-	−LOC	−LOC
-	Line delta	Écart de lignes
-	ΔLOC	ΔLOC
-	Binary assets added	Fichiers binaires ajoutés
-	+Bin	+Bin
-	Binary assets removed	Fichiers binaires retirés
 	−Bin	−Bin
-	First commit	Premier commit
 	First	Premier
-	Last commit	Dernier commit
 	Last	Dernier
-	No contributor data was built into this copy.	Cette copie ne contient aucune donnée sur les contributeurs.
-	No model credits were built into this copy.	Cette copie ne contient aucun crédit de modèle.
-	{n} contributors · {c} commits	{n} contributeurs · {c} commits
-	Company	Société
-	Model	Modèle
-	% of all commits	% de tous les commits
-	Lines +/−	Lignes +/−
-	@{login}: {prs} PRs, {commits} commits, +{added} / −{deleted} lines (Δ {delta}), +{bin_added} / −{bin_deleted} binary assets, {first} – {last}	@{login} : {prs} PR, {commits} commits, +{added} / −{deleted} lignes (Δ {delta}), +{bin_added} / −{bin_deleted} fichiers binaires, {first} – {last}
-	Set layer visibility	Définir la visibilité des calques
-	Created a PDF from {n} files	PDF créé à partir de {n} fichiers
-	PDF, images and text	PDF, images et texte
-	Insert a file before page {label}	Insérer un fichier avant la page {label}
-	Insert a file at the end	Insérer un fichier à la fin
-	Save pages	Enregistrer les pages
-	Save these pages as one PDF	Enregistrer ces pages dans un seul PDF
-	No changes to save	Aucune modification à enregistrer
-	Created a PDF from {n} files; left out: {names}	PDF créé à partir de {n} fichiers ; ignorés : {names}
-	Created a PDF from the first {n} files	PDF créé à partir des {n} premiers fichiers
-	None of those files can be made into a PDF; use PDFs, images or .txt files	Aucun de ces fichiers ne peut être converti en PDF ; utilisez des PDF, des images ou des fichiers .txt
-
-# Combine files tab
 	1 file	1 fichier
-	1 file needs attention	1 fichier demande votre attention
-	? of {n}	? sur {n}
-	Add folder	Ajouter un dossier
-	Add folder and subfolders	Ajouter un dossier et ses sous-dossiers
-	Add folder and subfolders…	Ajouter un dossier et ses sous-dossiers…
-	Add folder…	Ajouter un dossier…
-	Add open documents	Ajouter des documents ouverts
-	Add the files to combine	Ajoutez les fichiers à combiner
-	Added more than once	Ajouté plusieurs fois
-	All open documents	Tous les documents ouverts
-	Can't be read: {e}	Illisible : {e}
-	Leave out files that can't be read?	Laisser de côté les fichiers illisibles ?
-	These files can't be read, so they won't be in the combined PDF:	Ces fichiers sont illisibles ; ils ne figureront pas dans le PDF combiné :
-	Combine the rest	Combiner les autres
-	and {n} more	et {n} de plus
-	Check the pages of {name}: {why}	Vérifiez les pages de {name} : {why}
-	Click to sort, drag to move the column. Drag its edge to resize it.	Cliquer pour trier, faire glisser pour déplacer la colonne. Faire glisser son bord pour la redimensionner.
-	Drag to reorder	Faire glisser pour réordonner
-	Drop PDFs, images, text files or folders here, or choose them.	Déposez ici des PDF, des images, des fichiers texte ou des dossiers, ou choisissez-les.
-	Enter the password that opens it	Saisissez le mot de passe qui l'ouvre
-	Enter the permissions password to allow combining	Saisissez le mot de passe des autorisations pour permettre de le combiner
-	Every PDF, image and text file in the folder	Tous les PDF, images et fichiers texte du dossier
-	Every PDF, image and text file in the folder and the folders inside it	Tous les PDF, images et fichiers texte du dossier et des dossiers qu'il contient
-	File name	Nom du fichier
-	Files are combined from top to bottom. Leave Pages empty to take every page.	Les fichiers sont combinés de haut en bas. Laissez Pages vide pour prendre toutes les pages.
-	Hide password	Masquer le mot de passe
-	Includes unsaved changes	Inclut des modifications non enregistrées
-	Its security settings don't allow copying pages	Ses paramètres de sécurité n'autorisent pas la copie des pages
-	More ways to add files	Autres façons d'ajouter des fichiers
-	No documents are open	Aucun document n'est ouvert
-	No pages selected	Aucune page sélectionnée
-	Opened, but its security settings don't allow combining. Enter the permissions password.	Ouvert, mais ses paramètres de sécurité n'autorisent pas la combinaison. Saisissez le mot de passe des autorisations.
-	Password-protected	Protégé par mot de passe
-	Protected: the combined file won't keep its security settings	Protégé : le fichier combiné ne conservera pas ses paramètres de sécurité
-	Remove {n} files	Retirer {n} fichiers
-	Reset columns	Réinitialiser les colonnes
-	Select a file first	Sélectionnez d'abord un fichier
-	Select a password-protected file first	Sélectionnez d'abord un fichier protégé par mot de passe
-	Show password	Afficher le mot de passe
-	The password is only used to read the file; it isn't saved.	Le mot de passe sert uniquement à lire le fichier ; il n'est pas enregistré.
-	The same password is tried on each file.	Le même mot de passe est essayé sur chaque fichier.
 	Unlock	Déverrouiller
-	Unlock {name}	Déverrouiller {name}
-	Unlock {n} files	Déverrouiller {n} fichiers
-	Unlocked: the combined file won't be password-protected	Déverrouillé : le fichier combiné ne sera pas protégé par mot de passe
-	Unlock…	Déverrouiller…
 	Warnings	Avertissements
-	Wrong password	Mot de passe incorrect
-	sorted ascending	tri croissant
-	sorted descending	tri décroissant
 	yesterday	hier
-	{k} of {n}	{k} sur {n}
-	{name} can't be combined: {why}	Impossible de combiner {name} : {why}
-	{n} days ago	il y a {n} jours
 	{n} files	{n} fichiers
-	{n} files need attention	{n} fichiers demandent votre attention
 	{n} selected	{n} sélectionnés
-	Choose a PNG or JPEG image (up to 4 MiB). Transparency is preserved.	Choisissez une image PNG ou JPEG (jusqu’à 4 Mio). La transparence est conservée.
-	Couldn't import the signature image: {e}	Impossible d’importer l’image de la signature : {e}
 	Open Recent	Ouvrir un fichier récent
 	Clear Recent Files	Effacer les fichiers récents
-	Remove from Recent	Retirer des fichiers récents
-	Remove {name} from Recent	Retirer {name} des fichiers récents
-	Pin folder to Home…	Épingler un dossier à l'Accueil…
 	Folders	Dossiers
-	Pin a folder…	Épingler un dossier…
-	Pin a folder to Home	Épingler un dossier à l'Accueil
-	Pin a folder to list its newest PDFs here, such as where your scanner or a synced cloud drive saves them.	Épinglez un dossier pour afficher ici ses PDF les plus récents, par exemple celui où votre scanner ou un stockage cloud synchronisé les enregistre.
-	Unpin	Désépingler
-	Unpin {folder}	Désépingler {folder}
-	Looking for PDFs…	Recherche de PDF…
-	This folder isn't available right now. It may have moved, or its drive or cloud sync is offline.	Ce dossier n'est pas disponible pour le moment. Il a peut-être été déplacé, ou son disque ou sa synchronisation cloud est hors ligne.
-	No PDFs in this folder yet	Aucun PDF dans ce dossier pour l'instant
-	Show less	Afficher moins
-	Show {n} more	Afficher {n} de plus
-	The newest {n} of {total} PDFs	Les {n} PDF les plus récents sur {total}
-	Pinned folders need the desktop app	Les dossiers épinglés nécessitent l'application de bureau
-	Choose a folder on this computer to pin	Choisissez un dossier de cet ordinateur à épingler
-	{folder} is already pinned to Home	{folder} est déjà épinglé à l'Accueil
-	You can pin up to {n} folders. Unpin one first.	Vous pouvez épingler jusqu'à {n} dossiers. Désépinglez-en un d'abord.
-	Pinned {folder} to Home	{folder} épinglé à l'Accueil
 	No recent files	Aucun fichier récent
-	Go to page…	Aller à la page…
-	For page sizes and margins.	Pour les tailles de page et les marges.
-	The PDF text fonts can't draw “{c}” ({code}). Choose supported text.	Les polices de texte PDF ne peuvent pas afficher « {c} » ({code}). Choisissez un texte pris en charge.
-	The standard fonts can't draw “{c}” ({code}). Only Western European characters can be added as text for now.	Les polices standard ne peuvent pas afficher « {c} » ({code}). Pour l'instant, seuls les caractères d'Europe occidentale peuvent être ajoutés comme texte.
-	This field's font can't draw “{c}” ({code}), so PdfCraft shows ? in its place. The value is saved, and other PDF viewers redraw the field from it.	La police de ce champ ne peut pas afficher « {c} » ({code}) : PdfCraft affiche ? à sa place. La valeur est enregistrée, et les autres lecteurs PDF redessinent le champ à partir de celle-ci.
-	The fonts PdfCraft writes with can't draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved.	Les polices qu'utilise PdfCraft pour écrire ne peuvent pas afficher « {c} » ({code}) : il apparaît comme ? dans tous les lecteurs PDF. Le texte est enregistré.
-	Larger pages	Pages plus grandes
-	Smaller pages	Pages plus petites
-	Reset page size	Rétablir la taille des pages
 	Date format	Format de date
-	Fill & Sign dates	Dates de Remplir et signer
-	Pattern	Modèle
-	Today: {date}	Aujourd'hui : {date}
-	yyyy or yy year · m or mm month · mmm or mmmm month name · d or dd day · ddd or dddd weekday. H, h, M, s and t are time letters and can't be used on their own: put {escape} before a letter to show it as is.	yyyy ou yy année · m ou mm mois · mmm ou mmmm nom du mois · d ou dd jour · ddd ou dddd jour de la semaine. H, h, M, s et t sont des lettres d'heure et ne peuvent pas être utilisées seules : placez {escape} devant une lettre pour l'afficher telle quelle.
-	Same as interface ({language})	Comme l'interface ({language})
-	{chars} can't be written into the PDF yet: Fill & Sign text is Western European only. Pick a numeric format such as dd.mm.yyyy.	{chars} ne peut pas encore être écrit dans le PDF : le texte de Remplir et signer est limité aux caractères d'Europe occidentale. Choisissez un format numérique comme dd.mm.yyyy.
-	Opens the printer driver's preferences. They are saved for every print from this computer; the copies, two-sided, grayscale and paper chosen here still apply.	Ouvre les préférences du pilote d'imprimante. Elles sont enregistrées pour toutes les impressions de cet ordinateur ; les copies, le recto verso, les niveaux de gris et le papier choisis ici s'appliquent toujours.
-	The printer driver's own settings for this print: paper tray, paper type, finishing and more.	Les réglages propres au pilote d'imprimante pour cette impression : bac, type de papier, finition, etc.
-	Couldn't open the printer's preferences: {e}	Impossible d'ouvrir les préférences de l'imprimante : {e}
-	Printer properties	Propriétés de l'imprimante
-	Reset to printer defaults	Rétablir les réglages par défaut de l'imprimante
-	This printer offers no settings of its own.	Cette imprimante ne propose aucun réglage propre.
-	A button	Un bouton
-	A link	Un lien
-	A script	Un script
-	About	À propos
-	Add {what}	Ajouter {what}
-	Added the first {n} files in {folder}	Les {n} premiers fichiers de {folder} ont été ajoutés
-	Align fields	Aligner les champs
 	Another file dialog is still open. Finish with it first.	Une autre boîte de dialogue de fichier est encore ouverte. Terminez d'abord avec celle-ci.
-	Basic constraints	Contraintes de base
-	Change document properties	Modifier les propriétés du document
-	Contributors	Contributeurs
-	Couldn't show the file picker. Please try again.	Impossible d'afficher le sélecteur de fichiers. Veuillez réessayer.
-	Distribute fields	Répartir les champs
-	H / Space (hold)	H / Espace (maintenir)
-	Home / End	Début / Fin
-	Inserted text	Texte inséré
-	Mark differences	Marquer les différences
-	Mark for redaction	Marquer pour biffure
-	Mark pages for redaction	Marquer des pages pour biffure
-	Match field sizes	Uniformiser la taille des champs
-	Models	Modèles
-	No PDFs, images or text files found in {folder}	Aucun PDF, image ou fichier texte trouvé dans {folder}
-	Only continue if you trust this document. An address can carry information from the document, such as what you typed into its form.	Ne continuez que si vous faites confiance à ce document. Une adresse peut transmettre des informations du document, par exemple ce que vous avez saisi dans son formulaire.
-	Place saved {what}	Placer {what} (version enregistrée)
-	Print single-sided. Keep the sheets in order, cut at the marks, then stack the piles left to right, top to bottom.	Imprimez en recto seul. Gardez les feuilles dans l'ordre, découpez aux repères, puis empilez les piles de gauche à droite et de haut en bas.
-	Redo {action}	Rétablir {action}
-	Remove saved {what}	Supprimer {what} (version enregistrée)
-	Run form script	Exécuter le script du formulaire
-	SHA-1 digest	Empreinte SHA-1
-	SHA-256 digest	Empreinte SHA-256
-	Scripted content must be usable with a keyboard and assistive technology. Check the document's scripts.	Le contenu scripté doit être utilisable au clavier et avec les technologies d'assistance. Vérifiez les scripts du document.
-	Squiggly	Ondulé
-	Table rows belong directly in a table or its head, body or foot. Fix the table's tags.	Les lignes de tableau doivent se trouver directement dans un tableau ou dans son en-tête, son corps ou son pied. Corrigez les balises du tableau.
-	That didn't work: an internal error stopped it ({m}).	Cela n'a pas fonctionné : une erreur interne l'a interrompu ({m}).
-	The Windows store's digital IDs couldn't be listed: {e}	Impossible de lister les identités numériques du magasin de certificats Windows : {e}
-	The document changed while you were choosing a file, so nothing was changed.	Le document a changé pendant que vous choisissiez un fichier, donc rien n'a été modifié.
-	The document was closed before it could be saved.	Le document a été fermé avant de pouvoir être enregistré.
-	The pages were extracted but not deleted, because the document changed while you were choosing a folder.	Les pages ont été extraites mais pas supprimées, car le document a changé pendant que vous choisissiez un dossier.
-	Undo {action}	Annuler {action}
-	Unlocked {n} of {m} files	{n} fichier(s) sur {m} déverrouillé(s)
-	Use {what}	Utiliser {what}
-	{who} in this document tried to open an address PdfCraft won't open: {e}.	{who} dans ce document a tenté d'ouvrir une adresse que PdfCraft n'ouvre pas : {e}.
-	{who} in this document tried to open an address PdfCraft won't open: {e}. Only web (http, https) and email (mailto) links open from documents.	{who} dans ce document a tenté d'ouvrir une adresse que PdfCraft n'ouvre pas : {e}. Seuls les liens web (http, https) et e-mail (mailto) s'ouvrent depuis les documents.
-action wizard	Start	Démarrer
-certificate	Subject	Titulaire
-comment menu	Edit	Modifier
-signature pad	Type	Saisir
-	Scroll tabs left	Faire défiler les onglets vers la gauche
-	Scroll tabs right	Faire défiler les onglets vers la droite
-
-# Shared field properties (Prepare a form).
-	Shared Field Properties	Propriétés communes des champs
-	{n} fields selected	{n} champs sélectionnés
-	Mixed	Valeurs différentes
-	Custom font	Police personnalisée
-	Only checked properties will change. Mixed means the selected fields have different values.	Seules les propriétés cochées seront modifiées. « Valeurs différentes » indique que les champs sélectionnés ont des valeurs différentes.
-	Shift- or Ctrl/Command-click to select several fields.	Cliquez avec Maj ou Ctrl/Commande pour sélectionner plusieurs champs.
-	Font size 0 uses automatic sizing.	La taille de police 0 active le dimensionnement automatique.
-	Character limit:	Limite de caractères :
-	Character limit 0 means no limit. A comb of characters needs a limit.	Une limite de caractères de 0 signifie aucune limite. Les cases de caractères nécessitent une limite.
-	To change locked fields, also set Locked to No.	Pour modifier les champs verrouillés, réglez aussi « Verrouillé » sur « Non ».
-	Comb of characters	Peigne de caractères
-	The document changed while you were editing field properties.	Le document a changé pendant que vous modifiiez les propriétés des champs.
-	The document is no longer open.	Le document n'est plus ouvert.
-	The field properties dialog is no longer open.	La boîte de dialogue des propriétés des champs n'est plus ouverte.
-	The field properties could not be changed.	Les propriétés des champs n'ont pas pu être modifiées.
-	The selected fields could not be found. Select them again.	Les champs sélectionnés sont introuvables. Sélectionnez-les de nouveau.
-	The field {name} no longer exists.	Le champ {name} n'existe plus.
-	A selected field has no widget on any page, so the fields can't be edited together.	Un champ sélectionné n'a de widget sur aucune page : les champs ne peuvent pas être modifiés ensemble.
-	 ({n} at {dpi} dpi, the largest size they can be drawn at)	 ({n} à {dpi} ppp, la plus grande taille possible pour les dessiner)
-
-# Multi-object selection and movement (#844)
-@plural	{n} object selected|{n} objects selected	{n} objet sélectionné|{n} objets sélectionnés
-	Drag the selection to move it. Esc clears the selection.	Faites glisser la sélection pour la déplacer. Échap annule la sélection.
-	Shift-click to select several objects. Drag empty space to select an area.	Maj-clic pour sélectionner plusieurs objets. Faites glisser dans un espace vide pour sélectionner une zone.
-	Select at most 1000 objects at a time.	Sélectionnez au maximum 1000 objets à la fois.
-	Finish or discard the text being edited before selecting several objects.	Terminez ou abandonnez la modification du texte avant de sélectionner plusieurs objets.
-	Move object	Déplacer un objet
-	Move objects	Déplacer des objets
-	Vertical text cannot be moved with this selection.	Le texte vertical ne peut pas être déplacé avec cette sélection.
-	Text used as a clipping path cannot be moved with this selection.	Le texte utilisé comme chemin de découpe ne peut pas être déplacé avec cette sélection.
-	These objects could not be moved. Select them again and try a smaller move.	Ces objets n’ont pas pu être déplacés. Sélectionnez-les à nouveau et essayez un déplacement plus petit.
-	This page contains objects that cannot be selected together.	Cette page contient des objets qui ne peuvent pas être sélectionnés ensemble.
-	Fill colour	Couleur de fond
-	No fill	Sans fond
-	Fill colour: none	Couleur de fond : aucune
-
-# Keyboard key names, distinct from command labels.
-key	Ctrl	Ctrl
-key	Shift	Maj
-key	Delete	Suppr
-key	Esc	Échap
-key	Home	Début
-key	End	Fin
-key	Space	Espace
 	Grid view	Vue en grille
 	List view	Vue en liste
-	Files are combined in the order shown. Drag them to change it.	Les fichiers sont combinés dans l'ordre affiché. Faites-les glisser pour le modifier.
-	Preview unavailable: {e}	Aperçu indisponible : {e}
-	Pages: {k} of {n}	Pages : {k} sur {n}
-	Check the pages	Vérifiez les pages
-	Switch to List view to change the pages it takes.	Passez à la vue en liste pour modifier les pages prises.
 	Expand all	Tout développer
 	Collapse all	Tout réduire
-	Collapse all pages	Réduire toutes les pages
-	Expand all pages	Développer toutes les pages
-	Remove page	Retirer la page
-	Remove {n} pages	Retirer {n} pages
-
-# Shared panel docking
-	Reset panel layout	Réinitialiser la disposition des panneaux
-	Float panel	Détacher le panneau
-	Move to group	Déplacer vers un groupe
-	Panels	Panneaux
-	Resize panels	Redimensionner les panneaux
-	Resize panel window	Redimensionner la fenêtre du panneau
 	Tools	Outils
-	Inspector	Inspecteur
-
-# Architectural print controls (follow-up to #599).
-	PDF page: {size}	Page PDF : {size}
-	Match page at 100%	Adapter le papier à la page à 100 %
-	PDF scale: {scale}%	Échelle PDF : {scale}%
-	Printer paper and scaling may differ. Check driver settings.	Le papier et l’échelle de l’imprimante peuvent différer. Vérifiez les réglages du pilote.
-	Drawing scale changes. Use Actual size for full-scale plans.	L’échelle du dessin change. Utilisez Taille réelle pour les plans à l’échelle.
-	Select page {label}	Sélectionner la page {label}
-	Rotate page {label} counterclockwise	Faire pivoter la page {label} dans le sens antihoraire
-	Rotate page {label} clockwise	Faire pivoter la page {label} dans le sens horaire
-	Delete page {label}	Supprimer la page {label}
-	Scroll speed (mouse wheel and arrow keys)	Vitesse de défilement (molette et touches fléchées)
-scroll speed	Slow	Lente
-scroll speed	Normal	Normale
-scroll speed	Fast	Rapide
 	Animation effects	Effets d'animation
-animation effects	On	Activés
-animation effects	Off	Désactivés
-	Enhance camera image	Améliorer la photo d'un document
-	Drag the corners onto the document's edges, then choose Enhance page.	Faites glisser les coins sur les bords du document, puis choisissez Améliorer la page.
-	Enhance page	Améliorer la page
-	Done adding text	Terminer l'ajout de texte
-	Discard this text (Esc)	Abandonner ce texte (Échap)
-	Clean-up	Nettoyage
 	Original	Original
-	Greyscale	Niveaux de gris
 	Black and white	Noir et blanc
-	Reading colours	Couleurs de lecture
-	Replace document colours	Remplacer les couleurs du document
-	Black on white	Noir sur blanc
-	White on black	Blanc sur noir
-	Yellow on black	Jaune sur noir
-	Green on black	Vert sur noir
-	Page background	Arrière-plan de la page
-	Only change the colour of black text or line art	Ne changer que la couleur du texte noir et des traits
-	Change the colour of line art as well as text	Changer aussi la couleur des traits, en plus du texte
-	Colours are remapped while rendering; the document itself never changes.	Les couleurs sont réaffectées au rendu ; le document lui-même ne change jamais.
-	This printer's driver doesn't take two-sided settings from other programs, so its own setting applies. Change it in Properties…	Le pilote de cette imprimante n'accepte pas les réglages recto verso des autres programmes ; son propre réglage s'applique. Modifiez-le dans Propriétés…
-	Browser's print dialog	Boîte de dialogue d'impression du navigateur
-	Copies, two-sided printing and colour are chosen in the browser's print dialog.	Le nombre de copies, l'impression recto verso et la couleur se choisissent dans la boîte de dialogue d'impression du navigateur.
-	Preparing {n} sheets for printing…	Préparation de {n} feuilles pour l'impression…
-	Preparing sheet {done} of {total} for printing…	Préparation de la feuille {done} sur {total} pour l'impression…
-	Opening the browser's print dialog…	Ouverture de la boîte de dialogue d'impression du navigateur…
-	Couldn't print from the browser ({e}); downloaded {name} to print instead	Impossible d'imprimer depuis le navigateur ({e}) ; {name} a été téléchargé pour être imprimé
-	Tools panel side	Côté du panneau Outils
-	Add comment	Ajouter un commentaire
-	Change tag properties	Modifier les propriétés de la balise
-# Accessibility structure tags.
-	Tags panel	Panneau des balises
-	Tags	Balises
-	Tag type	Type de balise
-	Actual text	Texte réel
-	Find a tag	Rechercher une balise
-	Collapse tag	Réduire la balise
-	Expand tag	Développer la balise
-	Revert changes	Annuler les modifications
-	Save tag properties	Enregistrer les propriétés de la balise
-	This document has no editable structure tags.	Ce document ne contient aucune balise de structure modifiable.
-	{n} tags	{n} balises
-	Save or revert changes before selecting another tag.	Enregistrez ou annulez les modifications avant de sélectionner une autre balise.
-	Left out: {names}	Ignorés : {names}
-	already a PDF	déjà un PDF
-	no unused output name	aucun nom de sortie libre
-	no output folder was chosen	aucun dossier de sortie choisi
-@plural	Downloaded {n} PDF|Downloaded {n} PDFs	{n} PDF téléchargé|{n} PDF téléchargés
-	Scan	Numériser
-	Sign a sheet of white paper and take a photo of it in bright, even light (use the flash). Choose the photo or drop it here: PdfCraft finds the signature and removes the paper.	Signez une feuille de papier blanc et prenez-la en photo sous une lumière vive et uniforme (utilisez le flash). Choisissez la photo ou déposez-la ici : PdfCraft trouve la signature et retire le papier.
-	Choose photo…	Choisir une photo…
-	No photo chosen	Aucune photo choisie
 	Photo	Photo
-	Ink sensitivity	Sensibilité à l’encre
-	No signature was found in the frame. Move the frame over the signature or raise the ink sensitivity.	Aucune signature trouvée dans le cadre. Placez le cadre sur la signature ou augmentez la sensibilité à l’encre.
-	Couldn't use the photo: {e}	Impossible d’utiliser la photo : {e}
-
-# PDF tab context menu (#1233)
-	Close Tab	Fermer l’onglet
-	Reopen Closed Tab	Rouvrir l’onglet fermé
 	Reveal in Finder	Afficher dans le Finder
-	Reveal in File Explorer	Afficher dans l’explorateur de fichiers
-	Other colour…	Autre couleur…
-	Recent colours	Couleurs récentes
-	Couldn't follow linked PDF: {reason}	Impossible de suivre le PDF lié : {reason}
-	The linked PDF opened, but its named destination was not applied.	Le PDF lié s'est ouvert, mais sa destination nommée n'a pas été appliquée.
-	The linked PDF opened, but its page destination was out of range.	Le PDF lié s'est ouvert, mais sa page de destination est hors limites.
-	Local cross-PDF links require the desktop app	Les liens locaux entre PDF nécessitent l'application de bureau
-	Cut Image	Couper l'image
-	Redact Image	Biffer l'image
-	Create Link…	Créer un lien…
-	Recognize Text…	Reconnaître le texte…
-	Minimize	Réduire
-	Maximize	Agrandir
 	Restore	Restaurer
-	Use system title bar	Utiliser la barre de titre du système
-	Show a basic title bar for the window buttons instead of the tab strip. GNOME doesn't draw title bars for apps, so this one doesn't follow its theme.	Afficher une barre de titre simple pour les boutons de la fenêtre au lieu de la barre d’onglets. GNOME ne dessine pas de barre de titre pour les applications : celle-ci ne suit donc pas son thème.
-
-# Absolute local GoToR confirmation (#1364).
-	Allow	Autoriser
-	Only allow this if you trust the source document.	N'autorisez cette action que si vous faites confiance au document source.
-	Open in Full Screen mode?	Ouvrir en mode plein écran ?
-	This document asks to open in Full Screen mode: the page fills the screen and nothing else shows. Press Esc at any time to leave it.	Ce document demande à s’ouvrir en mode plein écran : la page remplit l’écran et rien d’autre n’est affiché. Appuyez sur Échap à tout moment pour le quitter.
 	Full Screen	Plein écran
 	Not now	Pas maintenant
-	Open this local PDF?	Ouvrir ce PDF local ?
-	This document is trying to open a local file:	Ce document tente d’ouvrir un fichier local :
-	Move tag earlier	Déplacer la balise plus tôt
-	Move tag later	Déplacer la balise plus tard
-
-# Historical snapshot notice bar (View signed version / View revision).
-	You are viewing the signed version of “{from}” (revision {rev}). It is a snapshot: changes here won't affect the original.	Vous consultez la version signée de «{from}» (révision {rev}). Il s'agit d'un instantané : les modifications effectuées ici n'affecteront pas l'original.
-	You are viewing revision {rev} of “{from}”. It is a snapshot: changes here won't affect the original.	Vous consultez la révision {rev} de «{from}». Il s'agit d'un instantané : les modifications effectuées ici n'affecteront pas l'original.
-	Turn upside down (180°)	Retourner (180°)
-	4 x 6 in label (101.6 x 152.4 mm)	Étiquette 4 × 6 po (101,6 × 152,4 mm)
-	Cuts each page to its printed area, turns it upright and fits it to the sheet without stretching. One label per sheet.	Rogne chaque page à sa zone imprimée, la redresse et l’ajuste à la feuille sans la déformer. Une étiquette par feuille.
-	Find untagged content	Rechercher le contenu non balisé
-	No untagged content was found.	Aucun contenu non balisé n’a été trouvé.
-	Found {n} untagged content problems.	{n} problèmes de contenu non balisé trouvés.
-	Tag form fields	Baliser les champs de formulaire
-	Mark as artifact	Marquer comme artefact
-	Remove this leaf tag from reading order and mark its direct content as an artifact	Retirez cette balise feuille de l’ordre de lecture et marquez son contenu direct comme artefact
-	Mark content as artifact	Marquer le contenu comme artefact
-	Word count	Nombre de mots
-	Current page only	Page actuelle uniquement
-	Exclude tagged tables	Exclure les tableaux balisés
-	Exclude tagged code blocks	Exclure les blocs de code balisés
-	Exclude image/OCR text	Exclure le texte des images/OCR
-	Exclusions use PDF tags. Untagged tables and code remain included. Image exclusion also removes invisible text.	Les exclusions utilisent les balises PDF. Les tableaux et le code non balisés restent inclus. L’exclusion des images retire aussi le texte invisible.
 	Words	Mots
 	Characters	Caractères
-	Characters without spaces	Caractères sans espaces
-	Pages counted	Pages comptées
-	Some pages contain no countable text. Scanned images need OCR first.	Certaines pages ne contiennent aucun texte à compter. Les images numérisées nécessitent d’abord une reconnaissance OCR.
-	Some content could not be classified safely and was kept in the count.	Certains contenus n’ont pas pu être classés de manière fiable et restent inclus dans le décompte.
-	Counting words… {n} pages read	Comptage des mots… {n} pages lues
-	Word counting stopped unexpectedly.	Le comptage des mots s’est arrêté de manière inattendue.
-	Word count…	Nombre de mots…
-@id	file.word_count	Nombre de mots…
 	Standard	Standard
 	Mobile	Mobile
-	Merge image fragments	Fusionner les fragments d’image
-	Optimizing… merging image fragments	Optimisation… fusion des fragments d’image
-	Side by side	Côte à côte
-	New file only	Nouveau fichier seul
-	Old file: {name}	Ancien fichier : {name}
-	New file: {name}	Nouveau fichier : {name}
-	Print as image	Imprimer comme image
-	Resolution:	Résolution :
-	Use it when a printer skips text, shading or transparency. The print is no longer searchable text; with Print in grayscale, the pictures are grey.	À utiliser quand une imprimante saute du texte, des dégradés ou de la transparence. L'impression n'est plus du texte consultable ; avec l'impression en niveaux de gris, les images sont grises.
-	Crop Image	Recadrer l'image
-	Remove Crop	Supprimer le recadrage
-	Trim the picture with its handles; Enter or Done applies	Recadrez l'image avec ses poignées ; Entrée ou Terminé applique
-	Redaction mark appearance	Apparence de la marque de biffure
-	Outline colour:	Couleur du contour :
-	Fill colour:	Couleur de remplissage :
-	Shown while the pointer is over a mark.	Affichée tant que le pointeur survole une marque.
-	Opacity:	Opacité :
-	Make properties default	Définir comme propriétés par défaut
-	Pages selected	Pages sélectionnées
-	Page properties	Propriétés de la page
-
-# Chess ▸ Diagrams (blueprint S16a): the Chess diagrams panel, its commands and catalogue group.
 	Chess panel	Panneau d'échecs
 	Chess	Échecs
 	Diagrams	Diagrammes
-	Chess diagrams	Diagrammes d'échecs
-	Scan this page	Rechercher dans cette page
-	Scan all pages	Rechercher dans toutes les pages
-	Scanning for diagrams… page {d} of {t}	Recherche de diagrammes… page {d} sur {t}
-	Scan this page or all pages to find the chess diagrams in this document.	Lancez la recherche sur cette page ou sur toutes les pages pour trouver les diagrammes d'échecs de ce document.
 	The document changed since its diagrams were detected. Detect them again to update them.	Le document a changé depuis la détection de ses diagrammes. Détectez-les à nouveau pour les mettre à jour.
 	The piece model couldn't be loaded: {e}	Impossible de charger le modèle de pièces : {e}
 	No diagrams found.	Aucun diagramme trouvé.
@@ -2466,7 +335,6 @@ animation effects	Off	Désactivés
 	No text on this page.	Aucun texte sur cette page.
 	Not reached: an earlier move failed	Non atteint : un coup précédent a échoué
 	Read the page image instead of its text layer (needs the chess-glyphs model).	Lire l'image de la page au lieu de sa couche de texte (nécessite le modèle chess-glyphs).
-	Read this page with chess OCR	Lire cette page avec l'OCR d'échecs
 	Read with chess OCR: check it against the page.	Lu par l'OCR d'échecs : vérifiez-le sur la page.
 	Reading the page…	Lecture de la page…
 	Recognised text of page {p}	Texte reconnu de la page {p}
@@ -2481,10 +349,8 @@ animation effects	Off	Désactivés
 	Unchecked: no position to play it from	Non vérifié : aucune position d'où le jouer
 	Caption: the move that led to the diagram, which gives it its side to move and move number	Légende : le coup qui a mené au diagramme, qui lui donne le camp au trait et le numéro du coup
 	Valid move	Coup valide
-	Diagram replaced	Diagramme remplacé
 	Lichess link added	Lien lichess ajouté
 	No link was added: {e}	Aucun lien n'a été ajouté : {e}
-	Only diagrams to review ({n})	Seulement les diagrammes à revoir ({n})
 	Add lichess link	Ajouter un lien lichess
 	White king	Roi blanc
 	White queen	Dame blanche
@@ -2505,14 +371,12 @@ chess side	Black	Noirs
 	Board, {state}	Échiquier, {state}
 	Click a square to put the chosen piece there; click it again to empty it.	Cliquez sur une case pour y poser la pièce choisie ; cliquez à nouveau pour la vider.
 	Close the editor	Fermer l'éditeur
-	Draw this position over the diagram on the page (one undo step).	Dessiner cette position sur le diagramme de la page (une seule annulation).
 	Edit {d}, page {p}	Modifier {d}, page {p}
 	Flip board	Retourner l'échiquier
 	Legal position	Position légale
 	Next to review ▶	Suivant à revoir ▶
 	Not a legal position	Position illégale
 	Put a link to this position on lichess under the diagram.	Placer sous le diagramme un lien vers cette position sur lichess.
-	Replace on the page	Remplacer sur la page
 	The board couldn't be drawn: {e}	Impossible de dessiner l'échiquier : {e}
 	To move:	Trait :
 	To move	Trait
@@ -2523,25 +387,20 @@ chess side	Black	Noirs
 	◀ Previous to review	◀ Précédent à revoir
 	Open in lichess	Ouvrir dans lichess
 	Diagrams are already being detected	Les diagrammes sont déjà en cours de détection
-	Diagrams found: {n}	Diagrammes trouvés : {n}
 	FEN copied	FEN copiée
-# Chess ▸ Board: the analysis board panel.
 	Black to move	Trait aux Noirs
 	Black to move, in check	Trait aux Noirs, en échec
 	Checkmate: Black wins	Échec et mat : les Noirs gagnent
 	Checkmate: White wins	Échec et mat : les Blancs gagnent
 	Chess board	Échiquier
 	Copy PGN	Copier le PGN
-	Delete the moves after this one	Supprimer les coups après celui-ci
 	Draw by the fifty-move rule	Nulle par la règle des 50 coups
-	End (End)	Fin (Fin)
 	Load PGN	Charger le PGN
 	Next move (Right arrow)	Coup suivant (flèche droite)
 	Not a legal position: correct it in the diagram editor to play moves on it.	Position illégale : corrigez-la dans l'éditeur de diagramme pour y jouer des coups.
 	Open on the board	Ouvrir sur l'échiquier
 	PGN copied	PGN copié
 	Play a move: click a piece, then where it goes, or drag it there.	Jouez un coup : cliquez sur une pièce puis sur sa destination, ou faites-la glisser.
-	Play the main line of the PGN above on the board.	Jouer sur l'échiquier la ligne principale du PGN ci-dessus.
 	Previous move (Left arrow)	Coup précédent (flèche gauche)
 	Promote to:	Promouvoir en :
 	Reading stopped at {move}: it is not a legal move there.	La lecture s'est arrêtée à {move} : ce coup n'est pas légal ici.
@@ -2552,7 +411,6 @@ chess side	Black	Noirs
 	Reading stopped at {move}: more than one legal move there is written so.	La lecture s'est arrêtée à {move} : plus d'un coup légal s'écrit ainsi ici.
 	Reading stopped at {move}: the game already holds 10,000 moves, as many as a game may.	La lecture s'est arrêtée à {move} : la partie compte déjà 10 000 coups, le maximum autorisé.
 	Reading stopped at {move}: its variation would nest deeper than 32.	La lecture s'est arrêtée à {move} : sa variante serait imbriquée sur plus de 32 niveaux.
-	Show the analysis board. Double-click a diagram on the page to load it there.	Afficher l'échiquier d'analyse. Double-cliquez sur un diagramme de la page pour l'y charger.
 	Show this diagram on the page	Afficher ce diagramme sur la page
 	Stalemate	Pat
 	Standard start position	Position de départ standard
@@ -2591,13 +449,11 @@ chess side	Black	Noirs
 	Show the game on the board again.	Réafficher la partie de l’échiquier.
 	Load the PGN above on the board, with its variations and comments.	Charge le PGN ci-dessus sur l’échiquier, avec ses variantes et ses commentaires.
 	Start (Home)	Début (Origine)
-	That side can't be to move: the other king is in check.	Ce camp ne peut pas avoir le trait : l'autre roi est en échec.
 	The FEN couldn't be read: {e}	Impossible de lire la FEN : {e}
 	The PGN couldn't be read: {e}	Impossible de lire le PGN : {e}
 	This diagram hasn't been read: detect the diagrams on its page first, or set its position in the editor.	Ce diagramme n'a pas été lu : détectez d'abord les diagrammes de sa page, ou définissez sa position dans l'éditeur.
 	White to move	Trait aux Blancs
 	White to move, in check	Trait aux Blancs, en échec
-# Chess ▸ Board: variations, annotations and game details.
 	Comment on this move	Commentaire sur ce coup
 	Delete from this move	Supprimer à partir de ce coup
 	Event	Événement
@@ -2606,18 +462,13 @@ chess side	Black	Noirs
 	Result	Résultat
 	Round	Ronde
 	Site	Lieu
-# Chess ▸ Study board: set-up, drawings and engine analysis.
-	Study board	Échiquier d'étude
 	Set up a position	Composer une position
-	Put pieces on an empty or starting board, then play from there.	Placez des pièces sur un échiquier vide ou dans la position initiale, puis jouez à partir de là.
 	Click a square to put the chosen piece there; click it again, or right-click it, to empty it.	Cliquez sur une case pour y poser la pièce choisie ; cliquez à nouveau, ou faites un clic droit, pour la vider.
 	Empty board	Échiquier vide
-	Play from this position, as a new game.	Jouer à partir de cette position, comme une nouvelle partie.
 	Clear drawings	Effacer les dessins
 	Draw on the board	le dessin sur l'échiquier
 chess undo step	Clear drawings	l'effacement des dessins
 	Right-click a square to circle it, or drag with the right button to draw an arrow (Shift red, Alt blue, Ctrl yellow).	Faites un clic droit sur une case pour l'entourer, ou faites glisser avec le bouton droit pour tracer une flèche (Maj rouge, Alt bleue, Ctrl jaune).
-	Engine analysis	Analyse par le moteur
 	Lines:	Lignes :
 	Choose engine…	Choisir le moteur…
 	Pick a UCI chess engine program, such as Stockfish.	Choisissez un programme de moteur d'échecs UCI, comme Stockfish.
@@ -2630,7 +481,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Play the line up to this move	Jouer la ligne jusqu'à ce coup
 	Engine analysis needs the desktop app.	L'analyse par le moteur nécessite l'application de bureau.
 	Programs	Programmes
-# Chess ▸ PGN toolbar: T4a, undo and redo for the game (each name follows "Undo" or "Redo").
 	Play {san}	le coup {san}
 	Play the engine's line	la ligne du moteur
 	Delete moves	la suppression des coups
@@ -2638,14 +488,12 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Glyph {glyph}	le signe {glyph}
 	Edit move comment	la modification du commentaire
 	Edit game details	la modification des détails de la partie
-	Change side to move	le changement du camp au trait
 	Change the move number	le changement du numéro du coup
 	Load the FEN	le chargement du FEN
 	Load the PGN	le chargement du PGN
 	Load the diagram	le chargement du diagramme
 	Position set-up	la composition de la position
 	Reset to the start position	le retour à la position de départ
-# Chess ▸ PGN toolbar: T4b, each document's games (the list, their autosave, PGN files in and out).
 	Diagram {n}, p. {page}	Diagramme {n}, p. {page}
 	Game {n}	Partie {n}
 	Games in this document ({n})	Parties du document ({n})
@@ -2654,9 +502,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Open PGN…	Ouvrir un PGN…
 	Save PGN…	Enregistrer le PGN…
 	Save all games as PGN…	Enregistrer toutes les parties en PGN…
-	Save chess games for this protected document?	Enregistrer les parties d'échecs de ce document protégé ?
-	They are kept in the app's own folder, unencrypted, so they come back when the document is opened again.	Elles sont conservées dans le dossier propre à l'application, non chiffrées, pour revenir quand le document est rouvert.
-	Save them	Les enregistrer
 	Too many games to autosave here: save them as PGN.	Trop de parties pour l'enregistrement automatique : enregistrez-les en PGN.
 	Another PdfCraft window autosaves these games.	Une autre fenêtre de PdfCraft enregistre automatiquement ces parties.
 	Saved by a newer PdfCraft: these games are only read here.	Enregistrées par une version plus récente de PdfCraft : ces parties sont seulement lues ici.
@@ -2666,7 +511,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Saved chess games that couldn't be read: {n}	Parties d'échecs enregistrées illisibles : {n}
 	A file of saved chess games couldn't be read. It was kept as {name}.	Un fichier de parties d'échecs enregistrées est illisible. Il a été conservé sous le nom {name}.
 	Saved chess games couldn't be read. They were kept aside, and new games are saved from now on.	Les parties d'échecs enregistrées sont illisibles. Elles ont été mises de côté, et les nouvelles parties sont enregistrées à partir de maintenant.
-	This document is protected: its chess games are autosaved only if you allow it, in the Chess board panel.	Ce document est protégé : ses parties d'échecs ne sont enregistrées automatiquement que si vous l'autorisez, dans le panneau Échiquier.
 	Too many chess games to autosave for this document (at most {n}, {mb} MB). Save them with Save all games as PGN… so nothing is lost.	Trop de parties d'échecs à enregistrer automatiquement pour ce document ({n} au plus, {mb} Mo). Enregistrez-les avec Enregistrer toutes les parties en PGN… pour ne rien perdre.
 	These chess games were saved by a newer PdfCraft (format {v}): this one only reads them, and doesn't autosave changes made here. Save them with Save all games as PGN… so nothing is lost.	Ces parties d'échecs ont été enregistrées par une version plus récente de PdfCraft (format {v}) : celle-ci les lit seulement et n'enregistre pas automatiquement les modifications faites ici. Enregistrez-les avec Enregistrer toutes les parties en PGN… pour ne rien perdre.
 	Not added: {n}. A document keeps at most {max} games: save some as PGN and delete them to make room.	Non ajoutées : {n}. Un document garde au plus {max} parties : enregistrez-en en PGN et supprimez-les pour faire de la place.
@@ -2686,13 +530,10 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Games read from {name}: {n}	Parties lues dans {name} : {n}
 	Read as Windows-1252 (Latin-1), not UTF-8.	Lu en Windows-1252 (Latin-1), pas en UTF-8.
 	Lines read as Windows-1252 (Latin-1), not UTF-8: {n}	Lignes lues en Windows-1252 (Latin-1), pas en UTF-8 : {n}
-	Write PGN files with a byte order mark (BOM)	Écrire les fichiers PGN avec une marque d'ordre des octets (BOM)
-	Some Windows programs need the mark to read accents; most read PGN without it.	Certains programmes Windows ont besoin de cette marque pour lire les accents ; la plupart lisent le PGN sans elle.
 	Not read: {n}	Non lues : {n}
 	Only the first {n} were read.	Seules les {n} premières ont été lues.
 	the file is too large	le fichier est trop volumineux
 	no game could be read	aucune partie n'a pu être lue
-# Chess ▸ PGN toolbar: T5a, the tool rail and its keys (the last three name undo steps: each follows "Undo" or "Redo").
 	Navigate	Naviguer
 	Structure	Structure
 	Promote one level	Promouvoir d'un niveau
@@ -2715,17 +556,13 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Promote a variation	la promotion d'une variante
 	Demote a line	la rétrogradation d'une ligne
 	Delete a variation	la suppression d'une variante
-# Chess ▸ PGN toolbar: T13a, the chess board in its own window (the rail's tool, the Board tab's menu, the window's Dock button).
 	The chess board couldn't open in its own window, so it is back in its panel.	L’échiquier n’a pas pu s’ouvrir dans sa propre fenêtre : il est revenu dans son panneau.
 	The chess board couldn't open in its own window, so it stays in its panel.	L’échiquier n’a pas pu s’ouvrir dans sa propre fenêtre : il reste dans son panneau.
-# Chess ▸ PGN toolbar: T13b, the whole chess panel in its own window (the rail's tool and the command, the window's tab strip and Dock button, the Inspector's note while it is out).
 	Chess in its own window	Échecs dans leur propre fenêtre
 	Board	Échiquier
 	The chess panel is in its own window.	Le panneau Échecs est dans sa propre fenêtre.
 	Back to the main window	Revenir à la fenêtre principale
 	Put the board and the chess panel back in the main window	Remettre l’échiquier et le panneau Échecs dans la fenêtre principale
-
-# Chess ▸ PGN toolbar: T5b, the board panel's layout and the rail's commands (the last five are command names).
 	Moves	Coups
 	Put a game on the chess board first: there are no moves to change.	Placez d'abord une partie sur l'échiquier : il n'y a aucun coup à modifier.
 	Chess board: Navigate	Échiquier : Naviguer
@@ -2733,8 +570,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Make variation the main line	Faire de la variante la ligne principale
 	Demote line	Rétrograder la ligne
 	Delete the moves after the current move	Supprimer les coups après le coup actuel
-
-# Chess ▸ PGN toolbar: T6, glyphs (the 28 names are the annotation glyphs' standard meanings), comments and the glyph palette. "Edit the comment before a move" and "Clear glyphs" name undo steps (they follow "Undo" or "Redo"); the last seven are command names.
 	Good move	Bon coup
 	Poor move	Mauvais coup
 	Brilliant move	Coup brillant
@@ -2763,7 +598,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Better is	Meilleur est
 	Worse is	Moins bon est
 	Editorial comment	Commentaire éditorial
-# Every NAG of the PGN standard and the ChessPad extension: the names of the glyphs added to the 28 (most have no printed sign), then the glyph palette's positional row and its list of the assessments without a sign.
 	Singular move	Coup forcé
 	Worst move	Pire coup
 	Equivalent move	Coup équivalent
@@ -2881,7 +715,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Glyph ?? (blunder)	Signe ?? (gaffe)
 	Glyph !? (interesting move)	Signe !? (coup intéressant)
 	Glyph ?! (dubious move)	Signe ?! (coup douteux)
-# Chess ▸ PGN toolbar: T7a, capture from a page selection or the clipboard ("Capture line", "… variation", "… sub-variation" and "… comment" name undo steps: each follows "Undo" or "Redo").
 	Capture	Capture
 	Capture (automatic)	Capturer (automatique)
 	Capture as the line	Capturer comme ligne
@@ -2909,7 +742,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Paste and capture	Coller et capturer
 	Press {key} to capture the text on the clipboard.	Appuyez sur {key} pour capturer le texte du presse-papiers.
 	Reading the selection…	Lecture de la sélection…
-	Check this capture before it goes in:	Vérifiez cette capture avant qu'elle soit appliquée :
 	It fits in more than one place.	Elle convient à plus d'un endroit.
 	Part of the text wasn't read.	Une partie du texte n'a pas été lue.
 	It goes on a line outside the one of the move shown.	Elle va sur une ligne autre que celle du coup affiché.
@@ -2932,7 +764,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Line from the start	Ligne depuis le départ
 	Variation of {move}	Variante de {move}
 	moves: {n}	coups : {n}
-# Chess ▸ PGN toolbar: T7b, the capture preview, its notice and the layer of captured text.
 	Insert in	Insérer dans
 	Piece letters	Lettres des pièces
 	Apply and keep the rest as a comment	Appliquer et garder le reste en commentaire
@@ -2941,13 +772,10 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Variations nest too deep	Variantes trop imbriquées
 	A null move can't be played	Un coup nul ne peut pas être joué
 	The move it goes after is gone	Le coup après lequel il va n'existe plus
-	Undo this capture	Annuler cette capture
 	Underline captured text on the page	Souligner sur la page le texte déjà capturé
 	The capture was closed: the document was edited.	La capture a été fermée : le document a été modifié.
 	The rest is too long to keep as a comment; it is still on the page.	Le reste est trop long pour être gardé en commentaire ; il est toujours sur la page.
 	Nothing new: the moves are in the game already.	Rien de nouveau : les coups sont déjà dans la partie.
-
-# Chess ▸ PGN toolbar: T8, a game of the book on the board, and Show in PDF / Follow.
 	Follow the move on the page	Suivre le coup sur la page
 	Follow the move on the page: this move has no place on the page	Suivre le coup sur la page : ce coup n'a pas de place sur la page
 	Show in PDF	Afficher dans le PDF
@@ -2956,7 +784,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Moves left off the board (more than it holds): {n}	Coups laissés hors de l'échiquier (plus qu'il n'en contient) : {n}
 	Double-click to open this game on the board.	Double-cliquez pour ouvrir cette partie sur l'échiquier.
 	Open this game on the board	Ouvrir cette partie sur l'échiquier
-# Chess ▸ PGN toolbar: T14, the list of games (a game's menu and row buttons, the delete question, a new game from a position). "New game from this position", "Duplicate game", "Rename game…" and "Delete game…" are command names too.
 	Rename…	Renommer…
 	Duplicate	Dupliquer
 	Delete…	Supprimer…
@@ -2964,7 +791,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Duplicate game	Dupliquer la partie
 	Delete game…	Supprimer la partie…
 	New game from this position	Nouvelle partie à partir de cette position
-# Wave 10 U2: a delete or a move of the list of games is a step Undo takes (after "Undo", as the other steps).
 	Delete this game? You can undo it.	Supprimer cette partie ? Vous pourrez l'annuler.
 	Delete these games? You can undo it.	Supprimer ces parties ? Vous pourrez l'annuler.
 	A date is written YYYY.MM.DD, with ? for each digit not known.	Une date s'écrit AAAA.MM.JJ (YYYY.MM.DD), avec ? pour chaque chiffre inconnu.
@@ -2972,10 +798,7 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Move game	le déplacement d'une partie
 	An illegal position can't start a game: correct it in the diagram editor first.	Une position illégale ne peut pas commencer une partie : corrigez-la d'abord dans l'éditeur de diagramme.
 	Games not saved (an illegal position has no PGN): {n}	Parties non enregistrées (une position illégale n'a pas de PGN) : {n}
-# Chess ▸ PGN toolbar: T5c, the Board panel as the study board (the title of its Analysis section; the last is a command name).
-	Analysis	Analyse
 	Chess board: Set up a position	Échiquier : Composer une position
-# Chess ▸ PGN toolbar: T15, extras: the glyph brush, moving a variation, the threat (a null move), the diagram mark and copying a line. "Move a variation", "Play a null move" and "Diagram mark" name undo steps (each follows "Undo" or "Redo"); "Move variation up", "Move variation down", "Threat (null move)", "Chess board: Glyph brush", "Copy line with figurines" and "Copy line (letters)" are command names too.
 	Move variation up	Monter la variante
 	Move variation down	Descendre la variante
 	Threat (null move)	Menace (coup nul)
@@ -2997,7 +820,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Glyph brush {glyph} ({name}): click moves to put it on or take it off.	Pinceau de signes {glyph} ({name}) : cliquez sur des coups pour le poser ou le retirer.
 	Stop (Esc)	Arrêter (Échap)
 	Line copied	Ligne copiée
-# Chess ▸ PGN toolbar: T9, the OCR area of scanned pages (its rail switch and chip, the area's notices; "OCR area" is a command name too).
 	OCR area	Zone OCR
 	This page's text layer is missing or can't be trusted, so a drag draws an area to read with chess OCR. Click to select text instead.	La couche de texte de cette page est absente ou peu fiable : un glisser trace une zone à lire avec l'OCR d'échecs. Cliquez pour sélectionner du texte à la place.
 	A drag draws an area to read with chess OCR. Click to select text instead.	Un glisser trace une zone à lire avec l'OCR d'échecs. Cliquez pour sélectionner du texte à la place.
@@ -3007,7 +829,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Chess OCR read nothing in the area.	L'OCR d'échecs n'a rien lu dans la zone.
 	Reading the area…	Lecture de la zone…
 	Chess OCR corrected or doubted some words: check the moves.	L'OCR d'échecs a corrigé certains mots ou en doute : vérifiez les coups.
-# Chess ▸ PGN toolbar: T10, correcting a move of the capture preview that did not play (the OCR's readings of its characters, the legal moves near it, the correction field and the full glyph palette; "Ellipsis" names a palette character).
 	Correct this move	Corriger ce coup
 	Ellipsis	Points de suspension
 	Correct {move}	Corriger {move}
@@ -3025,14 +846,11 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Read the text again with the move corrected	Relire le texte avec le coup corrigé
 	The correction couldn't be made: the move wasn't found in the text.	La correction n'a pas pu être faite : le coup est introuvable dans le texte.
 	The corrected text fits nowhere: nothing was changed.	Le texte corrigé ne s'insère nulle part : rien n'a été modifié.
-# Chess ▸ PGN toolbar: T11, collecting the characters corrected in an OCR area as samples for retraining the glyph model (opt-in, in the capture chip's menu; the question about a protected document reuses "Save them" and "Don't save").
 	Collect corrected characters for retraining	Collecter les caractères corrigés pour le réentraînement
 	Each character you correct in an OCR area is saved as a 32 × 32 picture, in a folder per character, to train the glyph model with. Nothing leaves this computer.	Chaque caractère que vous corrigez dans une zone OCR est enregistré comme une image de 32 × 32, dans un dossier par caractère, pour entraîner le modèle de glyphes. Rien ne quitte cet ordinateur.
 	No folder chosen	Aucun dossier choisi
 	Choose folder…	Choisir un dossier…
 	Choose the folder for character samples	Choisissez le dossier des échantillons de caractères
-	Save character samples from this protected document?	Enregistrer des échantillons de caractères de ce document protégé ?
-	They are saved unencrypted, in the folder you chose for retraining.	Ils sont enregistrés sans chiffrement, dans le dossier choisi pour le réentraînement.
 	Collecting stopped: {n} character samples were saved this session.	Collecte arrêtée : {n} échantillons de caractères ont été enregistrés pendant cette session.
 	Couldn't save a character sample: {e}	Impossible d'enregistrer un échantillon de caractère : {e}
 	loaded	chargé
@@ -3057,7 +875,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Choose the piece and glyph models that read diagrams and chess text.	Choisir les modèles de pièces et de glyphes qui lisent les diagrammes et le texte d’échecs.
 	No piece model: only diagrams set in a chess font are read. Use Chess models… to give the app chess-pieces.onnx.	Pas de modèle de pièces : seuls les diagrammes composés dans une police d’échecs sont lus. Utilisez Modèles d’échecs… pour fournir chess-pieces.onnx à l’application.
 	Chess OCR needs the chess-glyphs model. Use Chess models… in the chess panel to give the app chess-glyphs.onnx.	L’OCR d’échecs a besoin du modèle chess-glyphs. Utilisez Modèles d’échecs… dans le panneau d’échecs pour fournir chess-glyphs.onnx à l’application.
-# Chess board: moves deleted, told with Undo; a position set up is a new game (plan A8 §7, V2a)
 	Bring the deleted moves back	Récupérer les coups supprimés
 	Play from this position as a new game. The game on the board stays in the list with its moves.	Jouer à partir de cette position comme une nouvelle partie. La partie de l’échiquier reste dans la liste avec ses coups.
 	Play from this position in place of the game on the board: its moves are deleted (Undo brings them back).	Jouer à partir de cette position à la place de la partie de l’échiquier : ses coups sont supprimés (Annuler les rétablit).
@@ -3065,7 +882,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Replace this game	Remplacer cette partie
 @plural	{n} move deleted|{n} moves deleted	{n} coup supprimé|{n} coups supprimés
 @plural	({n} variation)|({n} variations)	({n} variante)|({n} variantes)
-# Chess: deleted moves kept with the autosave (plan A8 §7, V5)
 	Those deleted moves are no longer kept.	Ces coups supprimés ne sont plus conservés.
 	Deleted moves ({n})…	Coups supprimés ({n})…
 	Games as they were before moves were deleted from them, kept with the autosave. Open one as a new game.	Les parties telles qu’elles étaient avant que des coups en soient supprimés, conservées avec l’enregistrement automatique. Ouvrez-en une comme nouvelle partie.
@@ -3073,23 +889,20 @@ chess undo step	Clear drawings	l'effacement des dessins
 @plural	{n} move|{n} moves	{n} coup|{n} coups
 	…and {n} older	…et {n} plus anciennes
 	No chess diagram was found here.	Aucun diagramme d’échecs n’a été trouvé ici.
-# Chess: Undo of games added to the list (a changed one is kept in the trash), and the PGN field's games after its first.
 @plural	{n} changed game was kept in Deleted moves.|{n} changed games were kept in Deleted moves.	{n} partie modifiée a été gardée dans « Coups supprimés ».|{n} parties modifiées ont été gardées dans « Coups supprimés ».
 @plural	{n} more game was added to the list of games.|{n} more games were added to the list of games.	{n} partie de plus a été ajoutée à la liste des parties.|{n} parties de plus ont été ajoutées à la liste des parties.
 	Reading the pages around the game…	Lecture des pages autour de la partie…
 	No game was found for this move, on its page or the pages around it.	Aucune partie n’a été trouvée pour ce coup, ni sur sa page ni sur les pages voisines.
 	Renumber	Renuméroter
 	The text's move numbers give way to the game's: {printed} is played as {played}.	Les numéros de coups du texte cèdent la place à ceux de la partie : {printed} est joué comme {played}.
-
-# Chess ▸ Move list: the board's game beside the page, at its left or right edge (the panel, its command, its tab's menu).
 	Move list	Liste des coups
 	Move list beside the page	Liste des coups à côté de la page
-	Side of the page	Côté de la page
 	Drawing eraser	Gomme à dessins
 	Drag across text or draw a box to erase what lies under it	Faites glisser sur du texte ou tracez un cadre pour effacer ce qui se trouve dessous
 	Drawings and shapes	Dessins et formes
 	Comments, links and form fields	Commentaires, liens et champs de formulaire
 	Erasing is an edit: an earlier version of the file can still hold what was erased. Use Redact to remove it for good.	Effacer est une modification : une version antérieure du fichier peut encore contenir ce qui a été effacé. Utilisez Biffer pour le supprimer définitivement.
+	Part of the selected text is on a page whose text could not be read, so nothing was erased. Erase it with a box instead.	Une partie du texte sélectionné se trouve sur une page dont le texte n'a pas pu être lu : rien n'a été effacé. Effacez-la avec un cadre.
 	Erase content	Effacer le contenu
 	Knife (cut pages)	Couteau (découper les pages)
 	Click to place a cut, right-click to take one away, Enter to cut	Cliquez pour placer une coupe, clic droit pour en retirer une, Entrée pour découper
@@ -3177,7 +990,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Columns	Colonnes
 	Text size	Taille du texte
 	Small	Petite
-	Normal	Normale
 	Large	Grande
 	Previous variation (Page Up)	Variante précédente (Page préc.)
 	Next variation (Page Down)	Variante suivante (Page suiv.)
@@ -3193,7 +1005,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	You checked it and kept the reading.	Vous l'avez vérifiée et gardé la lecture.
 	You corrected this position.	Vous avez corrigé cette position.
 	Previous / next view	Vue précédente / suivante
-# Plan A8 P3b2: the Diagram tab and its corrections.
 	Diagram	Diagramme
 	Saved diagram corrections couldn't be read ({why}); they were kept aside as {name}.	Les corrections de diagrammes enregistrées n’ont pas pu être lues ({why}) ; elles ont été mises de côté sous le nom {name}.
 	Some saved diagram corrections couldn't be read ({why}); the others are used, and {name} is kept, never deleted.	Certaines corrections de diagrammes enregistrées n'ont pas pu être lues ({why}) ; les autres sont utilisées, et {name} est conservé, jamais supprimé.
@@ -3220,7 +1031,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Show what was read again; the PDF is not changed.	Montrer à nouveau ce qui a été lu ; le PDF n’est pas modifié.
 	Diagram board, page {p}, diagram {n}	Échiquier du diagramme, page {p}, diagramme {n}
 	Classic diagram editor	Éditeur de diagrammes classique
-# Plan A9-I18: the chess keys (Preferences ▸ Chess: the one-key shortcuts and how long a typed sign waits).
 	One-key shortcuts (B, C, F, G, O, X, signs)	Raccourcis d'une touche (B, C, F, G, O, X, signes)
 	Off, the chess panels take no letter or sign typed; the buttons beside the board and the command search still do the same.	Désactivés, les panneaux d'échecs ne prennent ni lettre ni signe tapés ; les boutons à côté de l'échiquier et la recherche de commandes font toujours la même chose.
 	A typed sign waits for its next character	Un signe tapé attend le caractère suivant
@@ -3231,7 +1041,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	2 s	2 s
 	Until Enter	Jusqu'à Entrée
 	Edit diagrams inside the Diagrams panel, as before the Diagram tab. This option goes away in a later version.	Modifier les diagrammes dans le panneau Diagrammes, comme avant l’onglet Diagramme. Cette option disparaîtra dans une version ultérieure.
-# Plan A8 P3b3: drafts and the question about them.
 	Unconfirmed changes	Modifications non confirmées
 	Keep the correction of diagram {n} (page {p})?	Garder la correction du diagramme {n} (page {p}) ?
 	Squares changed: {n}. Not confirmed yet.	Cases modifiées : {n}. Pas encore confirmé.
@@ -3240,14 +1049,12 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Discard changes	Abandonner les modifications
 	Keep editing	Continuer à modifier
 	Click a square to put the piece there. Confirm keeps the correction without changing the PDF.	Cliquez sur une case pour y poser la pièce. Confirmer garde la correction sans modifier le PDF.
-# Plan A8 P3b4: Redraw in the PDF.
 	Redraw in the PDF…	Redessiner dans le PDF…
 	Draw this position over the original diagram in the PDF (one undo step).	Dessiner cette position sur le diagramme d'origine dans le PDF (une seule annulation).
 	Redraw in the PDF draws the corrected position over the original. This changes the file; you can undo it with Ctrl+Z until you save.	Redessiner dans le PDF dessine la position corrigée par-dessus l'original. Le fichier est modifié ; vous pouvez annuler avec Ctrl+Z tant que vous n'avez pas enregistré.
 	Don't show again	Ne plus afficher
 	Redraw	Redessiner
 	Diagram redrawn in the PDF	Diagramme redessiné dans le PDF
-# Plan A8 P3c: the Diagram tab by the keyboard and for screen readers.
 	{square}, empty	{square}, vide
 	Arrow keys pick a square; a piece's letter puts it there (with Shift, Black's); Delete empties it.	Les flèches choisissent une case ; la lettre d'une pièce l'y pose (avec Maj, la noire) ; Suppr la vide.
 @plural	{n} doubtful square|{n} doubtful squares	{n} case douteuse|{n} cases douteuses
@@ -3255,7 +1062,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Copy without comments	Copier sans les commentaires
 	Copy without annotation glyphs	Copier sans les signes d'évaluation
 	Variations kept as comments: {n} (no move before them, or nested deeper than 32).	Variantes gardées en commentaire : {n} (sans coup avant elles, ou imbriquées au-delà de 32 niveaux).
-# Plan A8 P2a1: the Diagrams list.
 	On this page	Sur cette page
 	Follow the page	Suivre la page
 	Keep the page on screen at the top of the list.	Garder la page affichée en haut de la liste.
@@ -3263,7 +1069,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	· {n} of {m}	· {n} sur {m}
 	Go to this page	Aller à cette page
 	Diagram actions	Actions du diagramme
-# Plan A8 P2a2: the Diagrams panel's header.
 	Detect diagrams	Détecter les diagrammes
 	Where to detect	Où détecter
 	Find the diagrams of the whole book and read their positions.	Trouver les diagrammes de tout le livre et lire leurs positions.
@@ -3275,7 +1080,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	No diagrams detected yet. PdfCraft finds the diagrams and reads the positions. The whole book takes a few minutes.	Aucun diagramme détecté pour l'instant. PdfCraft trouve les diagrammes et lit les positions. Le livre entier prend quelques minutes.
 @plural	In the whole book ({n} page)|In the whole book ({n} pages)	Dans tout le livre ({n} page)|Dans tout le livre ({n} pages)
 @plural	{n} diagram|{n} diagrams	{n} diagramme|{n} diagrammes
-# Plan A8 P2b: the page marks and Mark the page as checked.
 	Mark the page as checked	Marquer la page comme vérifiée
 	Keep every diagram read with confidence on this page as checked; those to review are left for you.	Garder comme vérifié chaque diagramme de cette page lu avec certitude ; ceux à vérifier vous sont laissés.
 	Detect the diagrams on this page first.	Détectez d'abord les diagrammes de cette page.
@@ -3295,7 +1099,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Diagrams not checked yet: {n}	Diagrammes pas encore vérifiés : {n}
 	They are exported as they were read, and a reading may be wrong. Review first opens the first of them.	Ils sont exportés tels qu'ils ont été lus, et une lecture peut être fausse. Vérifier d'abord ouvre le premier d'entre eux.
 	Review first	Vérifier d'abord
-	Export anyway	Exporter quand même
 	Open folder	Ouvrir le dossier
 	Back to the first diagram	Retour au premier diagramme
 	Back to the last diagram	Retour au dernier diagramme
@@ -3305,13 +1108,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	Review done: {d} of {n} checked	Révision terminée : {d} sur {n} vérifiés
 	Next diagram (Page Down)	Diagramme suivant (Page Down)
 	Previous diagram (Page Up)	Diagramme précédent (Page Up)
-	of {n}	sur {n}
-	· {i} of {n}	· {i} sur {n}
-	Number printed in the book, then the place in the PDF. Type it and press Enter ({key}).	Numéro imprimé dans le livre, puis la position dans le PDF. Tapez-le et appuyez sur Entrée ({key}).
-	View options	Options d'affichage
-	More panels	Autres panneaux
-	More room for the page: collapse the tools panel?	Plus de place pour la page : réduire le panneau d'outils ?
-	Rotate view counterclockwise ({key})	Pivoter l'affichage vers la gauche ({key})
 	Only the main line	Seulement la ligne principale
 	Variations	Variantes
 	Main line	Ligne principale
@@ -3322,7 +1118,6 @@ chess undo step	Clear drawings	l'effacement des dessins
 	— {n} more moves	— {n} coups de plus
 	End of this variation. Shift+End goes to the end of the main line.	Fin de cette variante. Maj+Fin va à la fin de la ligne principale.
 	No analysis engine installed	Aucun moteur d’analyse installé
-	Or set PDFCRAFT_CHESS_ENGINE to the program.	Ou définissez PDFCRAFT_CHESS_ENGINE avec le programme.
 	To analyse, PdfCraft uses a separate program, such as Stockfish (free). Download it and choose the stockfish.exe file.	Pour analyser, PdfCraft utilise un programme à part, comme Stockfish (gratuit). Téléchargez-le et choisissez le fichier stockfish.exe.
 	To analyse, PdfCraft uses a separate program, such as Stockfish (free). Download it and choose the stockfish program.	Pour analyser, PdfCraft utilise un programme à part, comme Stockfish (gratuit). Téléchargez-le et choisissez le programme stockfish.
 	Open stockfishchess.org	Ouvrir stockfishchess.org
@@ -3371,8 +1166,6 @@ castling	long	grand
 	The pages read here are linked to the book's PGN: a move the reader could not play is read from the PGN (underlined), and a move the PGN plays from another position is in conflict (in italics).	Les pages lues ici sont reliées au PGN du livre : un coup que le lecteur n'a pas pu jouer est lu dans le PGN (souligné), et un coup que le PGN joue depuis une autre position est en conflit (en italique).
 	A PGN of this book's games (a course's or an e-book's export): the moves of each page read here are linked to it.	Un PGN des parties de ce livre (export d'un cours ou d'un livre numérique) : les coups de chaque page lue ici y sont reliés.
 	Read from the book's PGN: {san}	Lu dans le PGN du livre : {san}
-	The book's PGN plays this move from another position: check it.	Le PGN du livre joue ce coup depuis une autre position : vérifiez-le.
-	Book's PGN on this page: {confirmed} confirmed, {recovered} read from the PGN, {conflict} in conflict.	PGN du livre sur cette page : {confirmed} confirmés, {recovered} lus dans le PGN, {conflict} en conflit.
 	Confirmed by the PGN	Confirmé par le PGN
 	All ({n})	Tous ({n})
 	Read ({n})	Lus ({n})
@@ -3442,33 +1235,27 @@ the move's comment	Move comment	Commentaire du coup
 	Redraw in the PDF?	Redessiner dans le PDF ?
 	Diagram {n}, open	Diagramme {n}, ouvrir
 	Choices made on this page not found in its reading (kept): {n}	Choix faits sur cette page introuvables dans sa lecture (conservés) : {n}
-# Plan A9-G10: corrections undone and redone, Forget asked about over unconfirmed changes, Redraw kept first.
 	the document is closed	le document est fermé
 	Diagram {n}, page {p}: correction forgotten	Diagramme {n}, page {p} : correction oubliée
 	Forget the correction?	Oublier la correction ?
 	The changes not confirmed yet are discarded too. The PDF is not changed.	Les modifications pas encore confirmées sont aussi abandonnées. Le PDF n’est pas modifié.
 	Nothing was drawn in the PDF: the correction couldn't be kept ({e}).	Rien n’a été dessiné dans le PDF : la correction n’a pas pu être enregistrée ({e}).
-# Plan A9-I1b: the web stores kept aside when they cannot be read, never written over.
 	what was saved before couldn't be read, and is kept aside first; try again in a moment	ce qui avait été enregistré n’a pas pu être lu et est d’abord mis de côté ; réessayez dans un instant
 	Saved diagram corrections couldn't be read ({why}). They are kept aside at the next save, and new corrections are kept from then on.	Impossible de lire les corrections de diagrammes enregistrées ({why}). Elles sont mises de côté au prochain enregistrement, et les nouvelles corrections sont conservées dès lors.
 	Saved books' PGNs couldn't be read ({why}). They are kept aside at the next save, and new ones are kept from then on.	Impossible de lire les PGN de livres enregistrés ({why}). Ils sont mis de côté au prochain enregistrement, et les nouveaux sont conservés dès lors.
-# Plan A9-I2: one kind of job; the long jobs say how far they are and stop when asked.
 	Stop	Arrêter
 	Exporting the chess document: page {done} of {of}	Exportation du document d’échecs : page {done} sur {of}
 	The export was stopped: nothing was written.	L’exportation a été arrêtée : rien n’a été écrit.
 	Aligning was stopped: the book's link is as it was.	L’alignement a été arrêté : le lien du livre reste tel qu’il était.
 	The work stopped on an internal error: {why}	Le travail s’est arrêté sur une erreur interne : {why}
 	The work stopped on an internal error.	Le travail s’est arrêté sur une erreur interne.
-# Plan A9-I2 (second PR): the web reads the whole book in one frame only for a short book.
 	In the browser, a book of more than {n} pages can't be exported or aligned to its PGN yet: the tab would stop responding until the end. The desktop app does it in the background.	Dans le navigateur, un livre de plus de {n} pages ne peut pas encore être exporté ni aligné sur son PGN : l’onglet cesserait de répondre jusqu’à la fin. L’application de bureau le fait en arrière-plan.
-# Plan A9-I1c: one question before keeping an encrypted document's chess (corrections, book's PGN, games, samples).
 	Keep your chess work on this protected document?	Conserver votre travail d’échecs sur ce document protégé ?
 	“{name}” is encrypted. The app keeps your diagram corrections, the book's PGN and the chess games of each document unencrypted on this computer, so they come back when the document is opened again; character samples go to the folder chosen for them.	« {name} » est chiffré. L’application conserve vos corrections de diagrammes, le PGN du livre et les parties d’échecs de chaque document non chiffrés sur cet ordinateur, pour qu’ils reviennent quand le document est rouvert ; les échantillons de caractères vont dans le dossier choisi pour eux.
 	Not kept, they last only until the document is closed.	Non conservés, ils ne durent que jusqu’à la fermeture du document.
 	Keep them	Les conserver
 	Don't keep	Ne pas conserver
 	The book's PGN couldn't be saved: {e}	Le PGN du livre n’a pas pu être enregistré : {e}
-# Plan A9-I4: a diagram waits for its page's scan; plan A9-N4: the Diagram tab says the mate the page asks.
 	Diagram {n} wasn't found on page {p}.	Le diagramme {n} est introuvable à la page {p}.
 	Mate in {n}: {key}! (unique)	Mat en {n} : {key} ! (unique)
 	Mate in {n}: {key}! (not proved the only key)	Mat en {n} : {key} ! (non prouvée comme seule clé)
@@ -3479,7 +1266,6 @@ the move's comment	Move comment	Commentaire du coup
 	mates in {m}	mate en {m}
 	supposes castling is allowed	suppose le roque permis
 	Mate in {n}: both sides mate, so who moves stays assumed	Mat en {n} : les deux camps matent, donc le trait reste supposé
-# Plan A9-I5: the engine's reasons (a scan's notes, a page's text layer, an unreadable diagram) said here.
 	The page draws more paths than are looked at; the rest were skipped.	La page dessine plus de tracés que ceux qui sont examinés ; les autres ont été ignorés.
 	Content streams that couldn't be decoded and were skipped: {n}	Flux de contenu qui n'ont pas pu être décodés et ont été ignorés : {n}
 	The page's paths couldn't be read: {e}	Les tracés de la page n'ont pas pu être lus : {e}
@@ -3527,7 +1313,6 @@ the move's comment	Move comment	Commentaire du coup
 	Back to Diagrams	Revenir aux diagrammes
 	Tools panel collapsed	Panneau Outils réduit
 	Show the page (F6)	Afficher la page (F6)
-# Plan A9-N6: the undo step of a chess book's bookmarks.
 	Add chess bookmarks	Ajouter des signets d'échecs
 	Make the book's bookmarks…	Créer les signets du livre…
 	Reading the book for its bookmarks…	Lecture du livre pour ses signets…
@@ -3569,7 +1354,6 @@ the move's comment	Move comment	Commentaire du coup
 	{name} is the review of another book ({pages} pages; this one has {here}). Import it into this document anyway?	{name} est la révision d'un autre livre ({pages} pages ; celui-ci en a {here}). L'importer quand même dans ce document ?
 	Another book's review	Révision d'un autre livre
 	Import anyway	Importer quand même
-# Plan A9-N6: the undo step of a chess book's bookmarks.
 	Not confirmed	Non confirmé
 progress bar	Progress	Progression
 	Export as book	Exporter en livre
@@ -3693,7 +1477,6 @@ progress bar	Progress	Progression
 	Fantasy	Fantaisie
 	Spatial	En volume
 	Celtic	Celtique
-# A9-N3: the Board tab's In the book (n)
 	In the book	Dans le livre
 	In the book ({n})	Dans le livre ({n})
 	Where the position shown is in the book, and what the book plays from it	Où la position affichée se trouve dans le livre, et ce que le livre joue à partir d'elle
@@ -3718,8 +1501,6 @@ progress bar	Progress	Progression
 	Open game {n} on the board at {move}	Ouvrir la partie {n} sur l'échiquier au coup {move}
 	Only the pieces were compared: the side to move isn't printed.	Seules les pièces ont été comparées : le trait n'est pas imprimé.
 	The first {n} are listed.	Les {n} premières sont listées.
-
-# A9-N17b: Check with the engine… — the book says × the calculation says (the batch, its estimate, its row and the Divergences list).
 	Check with the engine…	Vérifier avec le moteur…
 	Check with the engine	Vérifier avec le moteur
 	Count the positions	Compter les positions
@@ -3764,7 +1545,6 @@ progress bar	Progress	Progression
 	Engine: {value} (depth {d})	Moteur : {value} (profondeur {d})
 	Searched for a time, a position may stay shallower than depth {d}, which the report does not judge; a check to depth {d} asks it again.	Recherchée pendant un temps donné, une position peut rester moins profonde que la profondeur {d}, que le rapport ne juge pas ; une vérification jusqu'à la profondeur {d} la redemande.
 	The board's analysis is on too: while its engine searches, the two engines share the processor.	L'analyse de l'échiquier est active aussi : pendant que son moteur cherche, les deux moteurs se partagent le processeur.
-# A9-N16b: In the book by material and pawns
 	Find in the book by material…	Chercher dans le livre par matériel…
 	Look for	Chercher
 	This position	Cette position
@@ -3781,20 +1561,15 @@ progress bar	Progress	Progression
 	Nothing in the book as read has this material and these pawns.	Rien dans le livre tel qu'il a été lu n'a ce matériel et ces pions.
 	{first} to {last}	{first} à {last}
 	Positions: {n}	Positions : {n}
-# A9-N7b: The analysis board square by square
 	Say the pieces	Dire les pièces
 	Say a rank's pieces	Dire les pièces d'une rangée
 	Say a file's pieces	Dire les pièces d'une colonne
 	{piece} on {square} picked up	Pièce prise : {piece} en {square}
 	Arrow keys pick a square; Enter or Space picks a piece up or plays it there.	Les flèches choisissent une case ; Entrée ou Espace prend une pièce ou la joue là.
-# A9-N3b: In the book's failures
 	The book couldn't be searched: {e}	Impossible de chercher dans le livre : {e}
 	The diagrams read couldn't be looked at: {e}	Impossible de parcourir les diagrammes lus : {e}
-# fix: pawn structure words
 pawn structure	Passed	Passés
-# fix: the board rail's More button
 	More board tools	Autres outils de l'échiquier
-# A9-N15c: the Library (Chess ▸ Library…): its folders, its books' states, the build and its estimate, the search and its results.
 	Skipped: copying not allowed	Ignoré : copie non autorisée
 	Encrypted: read it into the Library?	Chiffré : le lire dans la Bibliothèque ?
 	Skipped: does not open	Ignoré : ne s'ouvre pas
@@ -3865,7 +1640,6 @@ pawn structure	Passed	Passés
 	Look in the Library	Chercher dans la Bibliothèque
 	Find this position in every book of the Library	Chercher cette position dans tous les livres de la Bibliothèque
 	Library…	Bibliothèque…
-# A9-N15c, the review of #431: a build that holds the Library, a folder added after a build, a catalog that can't be read, a changed book, a move not outlined, a cut-short build.
 	The folder will be added when the build ends.	Le dossier sera ajouté à la fin de la construction.
 	Another build of this Library is running (in another window, another PdfCraft or on the command line): wait for it to end.	Une autre construction de cette Bibliothèque est en cours (dans une autre fenêtre, un autre PdfCraft ou en ligne de commande) : attendez qu'elle se termine.
 	The Library's catalog can't be read, so it isn't changed: {e}	Le catalogue de la Bibliothèque est illisible, il n'est donc pas modifié : {e}
@@ -3881,9 +1655,15 @@ pawn structure	Passed	Passés
 	Standard PGN	PGN standard
 	Lichess and ChessBase keep only White's code of a sign that has one for each side: Black's are written as White's. For lichess, a sign it does not know goes into the move's comment, and the engine's evaluation as [%eval]; for ChessBase, a diagram as its own mark.	Lichess et ChessBase ne gardent que le code des Blancs d'un signe qui en a un pour chaque camp : ceux des Noirs sont écrits comme ceux des Blancs. Pour Lichess, un signe qu'il ne connaît pas va dans le commentaire du coup, et l'évaluation du moteur en [%eval] ; pour ChessBase, un diagramme avec sa propre marque.
 	Without ChessBase's training question: {n}	Sans la question d'entraînement de ChessBase : {n}
-# Board size: the Board tab's board larger and smaller (its grip and the board's menu).
 	Larger board	Échiquier plus grand
 	Smaller board	Échiquier plus petit
 	Board size: automatic	Taille de l'échiquier : automatique
 	Board size: the largest	Taille de l'échiquier : la plus grande
 	Drag to change the board's size	Faites glisser pour changer la taille de l'échiquier
+	The selection covers more than one page: only the text on its first page was captured.	La sélection couvre plus d’une page : seul le texte de sa première page a été capturé.
+	just now	à l'instant
+	{n} days ago	il y a {n} jours
+	{n} h ago	il y a {n} h
+	{n} min ago	il y a {n} min
+	Write PGN files with a byte order mark (BOM)	Écrire les fichiers PGN avec une marque d'ordre des octets (BOM)
+	Some Windows programs need the mark to read accents; most read PGN without it.	Certains programmes Windows ont besoin de cette marque pour lire les accents ; la plupart lisent le PGN sans elle.

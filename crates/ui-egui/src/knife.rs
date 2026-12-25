@@ -4,11 +4,18 @@
 //! one, Enter cuts and Esc clears. A line snaps to the page's middle and to the widest gap
 //! between its columns of text near the middle, so a spread splits where its two pages meet.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use craft::behavior::{CancelReason, Cursor, CursorIcon, PointerButton};
+use craft::keymap::Mods;
+use craft::ui::canvas::{CanvasTool, ToolAction, ToolContext, ToolKey, ToolPath, ToolPointer};
+use craft::ui::primitives::Draw;
 use egui::{Color32, Pos2, Stroke};
 use pdfcraft_engine::{Cut, CutAxis, Edit, MAX_CUT_PARTS};
 use pdfcraft_render::DocInfo;
 
-use crate::canvas::{DocView, PageXform};
+use crate::canvas::{PageSession, PageXform};
 
 /// How close, in screen points, a line must come to the middle or a gutter to snap to it.
 const SNAP: f32 = 10.0;
@@ -36,6 +43,10 @@ pub struct KnifeView {
     pub at: Vec<f32>,
     /// The cut being dragged (its index in `at`).
     pub drag: Option<usize>,
+    /// Where the button went down, until it comes up.
+    pub pressed: Option<Pos2>,
+    /// Enter was pressed over the cuts placed: the page is cut after the canvas's pass.
+    pub cut_asked: bool,
 }
 
 /// The Knife's choices, for this run.
@@ -96,8 +107,7 @@ impl KnifeView {
 }
 
 /// The axis in force: the panel's, turned while Shift is held.
-fn axis(ui: &egui::Ui, prefs: &KnifePrefs) -> CutAxis {
-    let shift = ui.input(|i| i.modifiers.shift);
+fn axis(shift: bool, prefs: &KnifePrefs) -> CutAxis {
     match (prefs.axis, shift) {
         (CutAxis::Vertical, false) | (CutAxis::Horizontal, true) => CutAxis::Vertical,
         _ => CutAxis::Horizontal,
@@ -251,87 +261,199 @@ fn snapped(xf: &PageXform, axis: CutAxis, p: Pos2, gutter: Option<f32>) -> f32 {
     [gutter, Some(0.5)].into_iter().flatten().find(|t| (ends(xf, axis, *t).0 - here).length() <= SNAP).unwrap_or(s)
 }
 
-/// Knife gestures on one page: the line under the pointer, clicks and right-clicks.
-pub(crate) fn page_input(
-    ui: &egui::Ui,
-    resp: &egui::Response,
-    xf: &PageXform,
-    page: usize,
-    doc: &pdfcraft_engine::Document,
-    prefs: &KnifePrefs,
-    view: &mut DocView,
-) {
-    let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|p| xf.rect.contains(*p)) else { return };
-    ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-    let axis = axis(ui, prefs);
-    let glyphs: Vec<[f32; 4]> = view.page_text(page).map(|t| t.glyphs.iter().map(|g| g.rect).collect()).unwrap_or_default();
-    // A page with no text (a scan): the gutter of its picture, found once per page and edit.
-    let gutter = gutter(&glyphs, [xf.pw, xf.ph], axis).or_else(|| {
-        let key = (page, doc.edit_generation(), axis == CutAxis::Vertical);
-        if view.knife_scan.len() > 64 {
-            view.knife_scan.clear();
-        }
-        *view.knife_scan.entry(key).or_insert_with(|| scan_gutter(doc, page, axis))
-    });
-    let at = snapped(xf, axis, p, gutter);
-    // A placed cut under the pointer is dragged to where it should be; it snaps as a new one does.
-    if view.knife.page == Some(page) && view.knife.axis == Some(axis) {
-        // A drag is told from a click once the pointer has moved: look where the button went down.
-        if resp.drag_started() {
-            let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(p);
-            let near = view.knife.at.iter().position(|a| (ends(xf, axis, *a).0 - ends(xf, axis, share(xf, axis, origin)).0).length() <= SNAP);
-            view.knife.drag = near;
-        }
-        if let Some(i) = view.knife.drag {
-            if let Some(slot) = view.knife.at.get_mut(i) {
-                *slot = at;
+/// The text layers read so far, whose glyphs say where a page's gutter is.
+#[derive(Clone, Copy)]
+pub(crate) struct PageGlyphs<'a>(pub &'a HashMap<usize, Arc<pdfcraft_render::PageText>>);
+
+/// The line under the pointer: the page, its axis and where on the page (0–1).
+type HoverLine = Option<(usize, CutAxis, f32)>;
+/// The gutters found in scanned pages' pictures, by (page, edit generation, upright).
+type Gutters = HashMap<(usize, u64, bool), Option<f32>>;
+
+/// The Knife for one pass: the line under the pointer; a click places a cut, a drag moves the cut
+/// it started on, a right-click takes the nearest away.
+pub(crate) struct KnifeTool<'a> {
+    editable: bool,
+    prefs: KnifePrefs,
+    xforms: &'a [(usize, PageXform)],
+    doc: &'a pdfcraft_engine::Document,
+    glyphs: PageGlyphs<'a>,
+    knife: &'a mut KnifeView,
+    hover: &'a mut HoverLine,
+    scans: &'a mut Gutters,
+}
+
+impl<'a> KnifeTool<'a> {
+    /// The tool over the placed pages, with whether the document allows changes, the user's
+    /// choices, and the session's cuts, hover line and gutters.
+    pub(crate) fn new(
+        (editable, prefs): (bool, KnifePrefs),
+        xforms: &'a [(usize, PageXform)],
+        doc: &'a pdfcraft_engine::Document,
+        glyphs: PageGlyphs<'a>,
+        (knife, hover, scans): (&'a mut KnifeView, &'a mut HoverLine, &'a mut Gutters),
+    ) -> Self {
+        KnifeTool { editable, prefs, xforms, doc, glyphs, knife, hover, scans }
+    }
+
+    fn under(&self, p: Pos2) -> Option<(usize, PageXform)> {
+        self.xforms.iter().find(|(_, xf)| xf.rect.contains(p)).copied()
+    }
+
+    fn placed(&self, page: usize) -> Option<PageXform> {
+        self.xforms.iter().find(|(i, _)| *i == page).map(|(_, xf)| *xf)
+    }
+
+    /// The share a line at `p` of `page` goes to, snapped to the middle or the page's gutter.
+    fn at(&mut self, page: usize, xf: &PageXform, axis: CutAxis, p: Pos2) -> f32 {
+        let glyphs: Vec<[f32; 4]> = self.glyphs.0.get(&page).map(|t| t.glyphs.iter().map(|g| g.rect).collect()).unwrap_or_default();
+        // A page with no text (a scan): the gutter of its picture, found once per page and edit.
+        let gutter = gutter(&glyphs, [xf.pw, xf.ph], axis).or_else(|| {
+            let key = (page, self.doc.edit_generation(), axis == CutAxis::Vertical);
+            if self.scans.len() > 64 {
+                self.scans.clear();
             }
-            if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
-                view.knife.drag = None;
-                view.knife.at.sort_by(f32::total_cmp);
-                view.knife.at.dedup_by(|a, b| (*a - *b).abs() < 0.005);
-            }
-            view.knife_hover = None;
-            return;
+            let doc = self.doc;
+            *self.scans.entry(key).or_insert_with(|| scan_gutter(doc, page, axis))
+        });
+        snapped(xf, axis, p, gutter)
+    }
+
+    /// The cuts are on `page` along `axis`: the ones of another page or axis are let go of.
+    fn own(&mut self, page: usize, axis: CutAxis) {
+        if self.knife.page != Some(page) || self.knife.axis != Some(axis) {
+            *self.knife = KnifeView { page: Some(page), axis: Some(axis), ..KnifeView::default() };
         }
     }
-    if view.knife.page != Some(page) || view.knife.axis != Some(axis) {
-        if resp.clicked() || resp.secondary_clicked() {
-            view.knife = KnifeView { page: Some(page), axis: Some(axis), at: Vec::new(), drag: None };
-        } else {
-            view.knife_hover = Some((page, axis, at));
-            return;
-        }
-    }
-    view.knife_hover = Some((page, axis, at));
-    if resp.clicked() && view.knife.at.len() + 1 < MAX_CUT_PARTS && !view.knife.at.iter().any(|a| (a - at).abs() < 0.005) {
-        view.knife.at.push(at);
-        view.knife.at.sort_by(f32::total_cmp);
-    }
-    if resp.secondary_clicked()
-        && let Some(i) = view.knife.at.iter().enumerate().min_by(|a, b| (a.1 - at).abs().total_cmp(&(b.1 - at).abs())).map(|(i, _)| i)
-    {
-        view.knife.at.remove(i);
+
+    fn settle(&mut self) {
+        self.knife.at.sort_by(f32::total_cmp);
+        self.knife.at.dedup_by(|a, b| (*a - *b).abs() < 0.005);
     }
 }
 
-/// The cuts placed, and the line under the pointer, on `page`.
-pub(crate) fn paint(painter: &egui::Painter, xf: &PageXform, page: usize, view: &DocView) {
-    let line = |at: f32, axis: CutAxis, alpha: f32| {
-        let (a, b) = ends(xf, axis, at);
-        painter.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, LINE.gamma_multiply(alpha)), 6.0, 4.0));
-    };
-    if view.knife.page == Some(page)
-        && let Some(axis) = view.knife.axis
-    {
-        for at in &view.knife.at {
-            line(*at, axis, 1.0);
+impl CanvasTool for KnifeTool<'_> {
+    fn each_pass(&mut self, cx: &mut ToolContext<'_>) {
+        *self.hover = None;
+        if !self.editable || self.knife.drag.is_some() {
+            return;
+        }
+        let axis = axis(cx.mods.shift, &self.prefs);
+        if let Some(p) = cx.pointer.map(|p| p.pos)
+            && let Some((page, xf)) = self.under(p)
+        {
+            let at = self.at(page, &xf, axis, p);
+            *self.hover = Some((page, axis, at));
         }
     }
-    if let Some((p, axis, at)) = view.knife_hover
-        && p == page
-    {
-        line(at, axis, 0.5);
+
+    fn press(&mut self, pointer: &ToolPointer, _cx: &mut ToolContext<'_>) -> ToolAction {
+        let Some((page, xf)) = self.under(pointer.pos).filter(|_| self.editable) else { return ToolAction::Ignored };
+        let axis = axis(pointer.mods.shift, &self.prefs);
+        if pointer.button == PointerButton::Secondary {
+            let at = self.at(page, &xf, axis, pointer.pos);
+            self.own(page, axis);
+            let nearest = self.knife.at.iter().enumerate().min_by(|a, b| (a.1 - at).abs().total_cmp(&(b.1 - at).abs())).map(|(i, _)| i);
+            if let Some(i) = nearest {
+                self.knife.at.remove(i);
+            }
+            return ToolAction::Done;
+        }
+        self.knife.pressed = Some(pointer.pos);
+        ToolAction::Claimed
+    }
+
+    fn drag(&mut self, pointer: &ToolPointer, _cx: &mut ToolContext<'_>) {
+        let (Some(page), Some(axis)) = (self.knife.page, self.knife.axis) else { return };
+        let Some(xf) = self.placed(page) else { return };
+        // A placed cut the button went down on is dragged to where it should be; it snaps as a
+        // new one does.
+        if self.knife.drag.is_none()
+            && let Some(origin) = self.knife.pressed.filter(|p| xf.rect.contains(*p))
+        {
+            let from = ends(&xf, axis, share(&xf, axis, origin)).0;
+            self.knife.drag = self.knife.at.iter().position(|a| (ends(&xf, axis, *a).0 - from).length() <= SNAP);
+        }
+        if let Some(i) = self.knife.drag {
+            let at = self.at(page, &xf, axis, pointer.pos);
+            if let Some(slot) = self.knife.at.get_mut(i) {
+                *slot = at;
+            }
+        }
+    }
+
+    fn release(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
+        let pressed = self.knife.pressed.take();
+        if self.knife.drag.is_some() {
+            self.drag(pointer, cx);
+            self.knife.drag = None;
+            self.settle();
+            return;
+        }
+        let click = pressed.is_some_and(|p| p.distance(pointer.pos) <= cx.slop);
+        let Some((page, xf)) = self.under(pointer.pos).filter(|_| click) else { return };
+        let axis = axis(pointer.mods.shift, &self.prefs);
+        let at = self.at(page, &xf, axis, pointer.pos);
+        self.own(page, axis);
+        if self.knife.at.len() + 1 < MAX_CUT_PARTS {
+            self.knife.at.push(at);
+            self.settle();
+        }
+    }
+
+    /// Enter cuts the page, and Escape lets go of the cuts placed; with none, it goes on to the
+    /// window, whose Escape leaves the tool.
+    fn key(&mut self, key: &ToolKey, _cx: &mut ToolContext<'_>) -> bool {
+        let placed = !self.knife.at.is_empty();
+        match key {
+            ToolKey::Submit if placed => self.knife.cut_asked = true,
+            ToolKey::Cancel if placed => self.knife.clear(),
+            _ => return false,
+        }
+        true
+    }
+
+    fn cancel(&mut self, _reason: CancelReason, _cx: &mut ToolContext<'_>) {
+        self.knife.pressed = None;
+        self.knife.drag = None;
+        self.settle();
+    }
+
+    /// The cuts are drawn over the pages ([`paint`]).
+    fn paint(&self, _draw: &Draw<'_>, _cx: &ToolContext<'_>) {}
+
+    fn cursor(&self, cx: &ToolContext<'_>) -> Cursor {
+        Cursor::System(if cx.pointer.is_some_and(|p| self.under(p.pos).is_some()) { CursorIcon::Crosshair } else { CursorIcon::Default })
+    }
+
+    fn takes(&self, button: PointerButton, _mods: Mods) -> bool {
+        matches!(button, PointerButton::Primary | PointerButton::Secondary)
+    }
+
+    fn command_form(&self) -> ToolPath {
+        ToolPath::Command("the Split double pages command and the page_cut tool")
+    }
+}
+
+/// The cuts placed, and the line under the pointer, on the placed pages.
+pub(crate) fn paint(painter: &egui::Painter, placed: &[(usize, PageXform)], session: &PageSession) {
+    for (page, xf) in placed {
+        let line = |at: f32, axis: CutAxis, alpha: f32| {
+            let (a, b) = ends(xf, axis, at);
+            painter.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, LINE.gamma_multiply(alpha)), 6.0, 4.0));
+        };
+        if session.knife.page == Some(*page)
+            && let Some(axis) = session.knife.axis
+        {
+            for at in &session.knife.at {
+                line(*at, axis, 1.0);
+            }
+        }
+        if let Some((p, axis, at)) = session.knife_hover
+            && p == *page
+        {
+            line(at, axis, 0.5);
+        }
     }
 }
 
@@ -363,18 +485,19 @@ impl crate::PdfCraftApp {
         let Some((i, id)) = self.active_ids() else { return false };
         let Some(doc) = self.session.get(id) else { return false };
         let view = &self.views[i];
-        let Some(page) = view.knife.page else { return false };
+        let Some(page) = view.session.knife.page else { return false };
         let n = doc.info.pages.len();
         let pages: Vec<usize> = match self.knife_prefs.pages {
             KnifePages::This => vec![page],
-            KnifePages::Selected if !view.selected.is_empty() => view.selected.iter().copied().filter(|p| *p < n).collect(),
+            KnifePages::Selected if !view.selected.items.is_empty() => view.selected.items.iter().copied().filter(|p| *p < n).collect(),
             KnifePages::Selected => vec![page],
             KnifePages::All => (0..n).collect(),
         };
-        let Some(edit) = cut_edit(&view.knife, &doc.info, &pages, &self.knife_prefs) else { return false };
-        let done = self.apply_edit(edit);
+        let Some(edit) = cut_edit(&view.session.knife, &doc.info, &pages, &self.knife_prefs) else { return false };
+        let ctx = self.ctx.clone().unwrap_or_default();
+        let done = self.apply_edit(&ctx, edit);
         if done {
-            self.views[i].knife.clear();
+            self.views[i].session.knife.clear();
         }
         done
     }
@@ -388,8 +511,8 @@ impl crate::PdfCraftApp {
         let Some(doc) = self.session.get(id) else { return 0 };
         let view = &self.views[i];
         let n = doc.info.pages.len();
-        let pages: Vec<usize> = if view.selected.len() > 1 {
-            view.selected.iter().copied().filter(|p| *p < n).collect()
+        let pages: Vec<usize> = if view.selected.items.len() > 1 {
+            view.selected.items.iter().copied().filter(|p| *p < n).collect()
         } else {
             (0..n).filter(|p| doc.info.pages.get(*p).is_some_and(|q| q.width > q.height)).collect()
         };
@@ -398,7 +521,7 @@ impl crate::PdfCraftApp {
             .iter()
             .filter_map(|&page| {
                 let p = doc.info.pages.get(page)?;
-                let glyphs: Vec<[f32; 4]> = view.page_text(page).map(|t| t.glyphs.iter().map(|g| g.rect).collect()).unwrap_or_default();
+                let glyphs: Vec<[f32; 4]> = view.session.texts.get(&page).map(|t| t.glyphs.iter().map(|g| g.rect).collect()).unwrap_or_default();
                 let share =
                     gutter(&glyphs, [p.width, p.height], CutAxis::Vertical).or_else(|| scan_gutter(doc, page, CutAxis::Vertical)).unwrap_or(0.5);
                 Some(Cut { page, axis: CutAxis::Vertical, at: vec![f64::from(share) * f64::from(p.width)] })
@@ -410,7 +533,8 @@ impl crate::PdfCraftApp {
         }
         let count = cuts.len();
         let edit = Edit::CutPages { cuts, right_to_left: self.knife_prefs.right_to_left, trim_outside: self.knife_prefs.trim_outside };
-        if self.apply_edit(edit) { count } else { 0 }
+        let ctx = self.ctx.clone().unwrap_or_default();
+        if self.apply_edit(&ctx, edit) { count } else { 0 }
     }
 }
 
@@ -437,7 +561,7 @@ pub(crate) fn panel(app: &mut crate::PdfCraftApp, ui: &mut egui::Ui) {
     ui.add(widgets::checkbox(&mut p.right_to_left, tl!("Right part first")));
     ui.add(widgets::checkbox(&mut p.trim_outside, tl!("Remove what lies outside each part")));
     let trim = p.trim_outside;
-    let placed = app.active_ids().map_or(0, |(i, _)| app.views[i].knife.at.len());
+    let placed = app.active_ids().map_or(0, |(i, _)| app.views[i].session.knife.at.len());
     ui.horizontal(|ui| {
         if ui.add_enabled_ui(placed > 0, |ui| widgets::pill_button(ui, tl!("Cut"), true)).inner.clicked() {
             app.knife_cut();
@@ -445,7 +569,7 @@ pub(crate) fn panel(app: &mut crate::PdfCraftApp, ui: &mut egui::Ui) {
         if ui.add_enabled_ui(placed > 0, |ui| widgets::pill_button(ui, tl!("Clear"), false)).inner.clicked()
             && let Some((i, _)) = app.active_ids()
         {
-            app.views[i].knife.clear();
+            app.views[i].session.knife.clear();
         }
     });
     if !trim {

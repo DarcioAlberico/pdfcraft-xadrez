@@ -94,6 +94,11 @@ pub struct BudgetState {
     pub(crate) user_sized: bool,
     /// The Inspector's width to set when the workspace is next drawn.
     pub(crate) pending_width: Option<f32>,
+    /// The width the budget gave the column: another one is the user's.
+    pub(crate) set_width: Option<f32>,
+    /// The panel open at the Chess panel's edge while it was not Chess, and its column's width
+    /// (none until it is given one): another width of the same panel is the user's.
+    pub(crate) other_width: Option<(crate::side_panels::PanelId, Option<f32>)>,
     /// Under 1,000 pt, the page shows instead of the Chess column.
     pub show_page: bool,
     /// Under 1,000 pt with the Chess column chosen, as last drawn: F6 switches the page and the
@@ -101,6 +106,9 @@ pub struct BudgetState {
     pub(crate) alternating: bool,
     /// Where F6 sent the keyboard, done when the place is next drawn.
     pub(crate) focus_to: Option<FocusTo>,
+    /// The Tools panel was collapsed with the keyboard somewhere: the column takes it when, up to
+    /// this pass, nothing has it (it was on a control that went with the panel).
+    pub(crate) focus_if_lost: Option<u64>,
 }
 
 #[cfg(test)]

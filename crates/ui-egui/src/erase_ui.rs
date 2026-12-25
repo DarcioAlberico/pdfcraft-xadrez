@@ -2,11 +2,14 @@
 //! tool's plumbing, see `redact_ui`) or a brush rubbed over the page, and, while either is drawn,
 //! what would go tinted red (`Document::erase_preview`). The choices are kept between runs.
 
+use craft::behavior::{CancelReason, Cursor, CursorIcon};
+use craft::ui::canvas::{CanvasTool, ToolAction, ToolContext, ToolPath, ToolPointer};
+use craft::ui::primitives::Draw;
 use egui::{Color32, Pos2, Rect, Stroke};
 use pdfcraft_engine::{Document, Edit, EraseOptions, GlyphRule, MAX_ERASE_AREAS};
 use pdfcraft_render::DocInfo;
 
-use crate::canvas::{DocView, PageXform};
+use crate::canvas::{PageSession, PageXform};
 
 const RED: Color32 = Color32::from_rgb(0xE3, 0x22, 0x22);
 /// The brush's radius, in points, and its bounds.
@@ -104,93 +107,161 @@ fn square(at: [f64; 2], r: f64) -> [f64; 4] {
     [at[0] - r, at[1] - r, at[0] + r, at[1] + r]
 }
 
-/// The Eraser on one page: the brush's gesture in brush mode, and in either mode the preview of
-/// what the box or the brush would take, drawn tinted. Returns whether the brush owns the
-/// pointer.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn page(
+/// The Eraser's edit for a text selection's or a box's quads (user space) on `page`: each quad's
+/// bounding box is an area.
+pub fn erase_edit(page: usize, quads: &[[f64; 8]], options: EraseOptions) -> Edit {
+    let areas = quads
+        .iter()
+        .map(|q| {
+            let (xs, ys) = ([q[0], q[2], q[4], q[6]], [q[1], q[3], q[5], q[7]]);
+            let min = |v: [f64; 4]| v.into_iter().fold(f64::INFINITY, f64::min);
+            let max = |v: [f64; 4]| v.into_iter().fold(f64::NEG_INFINITY, f64::max);
+            [min(xs), min(ys), max(xs), max(ys)]
+        })
+        .collect();
+    Edit::EraseContent { page, areas, options }
+}
+
+/// The squares rubbed so far: the page and their user-space rectangles.
+type Rubbed = Option<(usize, Vec<[f64; 4]>)>;
+
+/// The Eraser's brush for one pass: squares along the path while the primary button is down, one
+/// edit on release. A click with no drag erases nothing.
+pub(crate) struct EraserBrush<'a> {
+    /// The document allows changes.
+    editable: bool,
+    prefs: ErasePrefs,
+    xforms: &'a [(usize, PageXform)],
+    info: &'a DocInfo,
+    rubbed: &'a mut Rubbed,
+    edit: &'a mut Option<Edit>,
+}
+
+impl<'a> EraserBrush<'a> {
+    pub(crate) fn new(
+        editable: bool,
+        prefs: ErasePrefs,
+        xforms: &'a [(usize, PageXform)],
+        info: &'a DocInfo,
+        rubbed: &'a mut Rubbed,
+        edit: &'a mut Option<Edit>,
+    ) -> Self {
+        EraserBrush { editable, prefs, xforms, info, rubbed, edit }
+    }
+
+    /// Where `p` is on `page`, in user space.
+    fn user(&self, page: usize, p: Pos2) -> Option<[f64; 2]> {
+        let (_, xf) = self.xforms.iter().find(|(i, _)| *i == page)?;
+        to_user(xf, self.info, page, p)
+    }
+}
+
+impl CanvasTool for EraserBrush<'_> {
+    fn press(&mut self, pointer: &ToolPointer, _cx: &mut ToolContext<'_>) -> ToolAction {
+        let under = self.xforms.iter().find(|(_, xf)| xf.rect.contains(pointer.pos)).map(|(page, _)| *page);
+        let Some((page, at)) = under.filter(|_| self.editable).and_then(|page| Some((page, self.user(page, pointer.pos)?))) else {
+            return ToolAction::Ignored;
+        };
+        *self.rubbed = Some((page, vec![square(at, f64::from(self.prefs.brush))]));
+        ToolAction::Claimed
+    }
+
+    fn drag(&mut self, pointer: &ToolPointer, _cx: &mut ToolContext<'_>) {
+        let r = f64::from(self.prefs.brush);
+        let Some(at) = self.rubbed.as_ref().and_then(|(page, _)| self.user(*page, pointer.pos)) else { return };
+        if let Some((_, squares)) = self.rubbed.as_mut()
+            && squares.len() < MAX_ERASE_AREAS
+            && squares.last().is_none_or(|l| {
+                let (cx, cy) = ((l[0] + l[2]) / 2.0, (l[1] + l[3]) / 2.0);
+                (at[0] - cx).hypot(at[1] - cy) >= r / 2.0
+            })
+        {
+            squares.push(square(at, r));
+        }
+    }
+
+    fn release(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
+        self.drag(pointer, cx);
+        let Some((page, areas)) = self.rubbed.take() else { return };
+        let Some((_, xf)) = self.xforms.iter().find(|(i, _)| *i == page) else { return };
+        // Let go where it was pressed: a click.
+        let click = areas.len() == 1
+            && areas.first().is_some_and(|a| {
+                let centre = [(a[0] + a[2]) / 2.0, (a[1] + a[3]) / 2.0].map(|v| v as f32);
+                let at = xf.user_rect(self.info, page, [centre[0], centre[1], centre[0], centre[1]]).center();
+                at.distance(pointer.pos) <= cx.slop
+            });
+        if !areas.is_empty() && !click {
+            *self.edit = Some(Edit::EraseContent { page, areas, options: self.prefs.options });
+        }
+    }
+
+    fn cancel(&mut self, _reason: CancelReason, _cx: &mut ToolContext<'_>) {
+        *self.rubbed = None;
+    }
+
+    /// The brush and what it rubbed are drawn over the page ([`show`]).
+    fn paint(&self, _draw: &Draw<'_>, _cx: &ToolContext<'_>) {}
+
+    fn cursor(&self, cx: &ToolContext<'_>) -> Cursor {
+        let on_page = cx.pointer.is_some_and(|p| self.xforms.iter().any(|(_, xf)| xf.rect.contains(p.pos)));
+        Cursor::System(if on_page { CursorIcon::Crosshair } else { CursorIcon::Default })
+    }
+
+    fn command_form(&self) -> ToolPath {
+        ToolPath::Freehand("rubbed by hand; the Eraser's box mode and the content_erase tool take numbers")
+    }
+}
+
+/// Over the pages with the Eraser: the brush's outline, and what the box or the brush would take,
+/// tinted.
+pub(crate) fn show(
     ui: &egui::Ui,
-    resp: &egui::Response,
-    painter: &egui::Painter,
-    xf: &PageXform,
-    page: usize,
-    info: &DocInfo,
+    area: Rect,
+    placed: &[(usize, PageXform)],
     doc: &Document,
+    info: &DocInfo,
     prefs: &ErasePrefs,
-    view: &mut DocView,
-) -> bool {
+    session: &mut PageSession,
+) {
+    let painter = ui.painter_at(area);
     let pointer = ui.input(|i| i.pointer.hover_pos());
-    let r = f64::from(prefs.brush);
-    let mut owned = false;
-    // The brush: squares along the path while the primary button is down, one edit on release.
-    if prefs.mode == EraseMode::Brush {
-        if let Some(p) = pointer.filter(|p| xf.rect.contains(*p)) {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
-            // Screen points per page point, whatever way the view is turned.
-            let zoom = ((xf.rect.width() * xf.rect.height()) / (xf.pw * xf.ph).max(1.0)).sqrt();
-            let radius = zoom * prefs.brush;
-            painter.circle_stroke(p, radius, Stroke::new(1.0, RED));
+    let brush = prefs.mode == EraseMode::Brush;
+    let boxed = session.box_drag.current().filter(|_| !brush);
+    for (page, xf) in placed {
+        let page = *page;
+        if let Some(p) = pointer.filter(|p| brush && xf.rect.contains(*p)) {
+            painter.circle_stroke(p, xf.zoom() * prefs.brush, Stroke::new(1.0, RED));
         }
-        if resp.drag_started()
-            && let Some(p) = ui.input(|i| i.pointer.press_origin()).filter(|p| xf.rect.contains(*p))
-            && let Some(u) = to_user(xf, info, page, p)
-        {
-            view.erase_brush = Some((page, vec![square(u, r)]));
-        }
-        if let Some((bp, squares)) = view.erase_brush.as_mut()
-            && *bp == page
-        {
-            owned = true;
-            if let Some(u) = pointer.and_then(|p| to_user(xf, info, page, p))
-                && squares.len() < MAX_ERASE_AREAS
-                && squares.last().is_none_or(|l| {
-                    let (cx, cy) = ((l[0] + l[2]) / 2.0, (l[1] + l[3]) / 2.0);
-                    (u[0] - cx).hypot(u[1] - cy) >= r / 2.0
-                })
-            {
-                squares.push(square(u, r));
-            }
-            for s in squares.iter() {
-                let rect = xf.user_rect(info, page, s.map(|v| v as f32));
-                painter.rect_filled(rect, 0.0, RED.gamma_multiply(0.10));
-            }
-            if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
-                let areas = std::mem::take(squares);
-                view.erase_brush = None;
-                if !areas.is_empty() {
-                    view.pending_edit = Some(Edit::EraseContent { page, areas, options: prefs.options });
+        // The areas to preview: the brush's, or the box being drawn on this page.
+        let areas: Vec<[f64; 4]> = match (&session.erase_brush, boxed) {
+            (Some((bp, squares)), _) if *bp == page => squares.clone(),
+            (_, Some((bounds, b))) if bounds == xf.rect && b.width() >= 3.0 && b.height() >= 3.0 => {
+                match (to_user(xf, info, page, b.min), to_user(xf, info, page, b.max)) {
+                    (Some(a), Some(c)) => vec![[a[0].min(c[0]), a[1].min(c[1]), a[0].max(c[0]), a[1].max(c[1])]],
+                    _ => Vec::new(),
                 }
             }
+            _ => Vec::new(),
+        };
+        if areas.is_empty() || info.pages.get(page).is_none() {
+            continue;
         }
-    }
-    // The areas to preview: the brush's, or the box being drawn.
-    let areas: Vec<[f64; 4]> = match (&view.erase_brush, view.redact_drag, pointer) {
-        (Some((bp, squares)), _, _) if *bp == page => squares.clone(),
-        (_, Some((dp, start)), Some(p)) if dp == page && prefs.mode == EraseMode::Box => {
-            let b = Rect::from_two_pos(start, p).intersect(xf.rect);
-            match (to_user(xf, info, page, b.min), to_user(xf, info, page, b.max)) {
-                (Some(a), Some(c)) if b.width() >= 3.0 && b.height() >= 3.0 => {
-                    vec![[a[0].min(c[0]), a[1].min(c[1]), a[0].max(c[0]), a[1].max(c[1])]]
-                }
-                _ => Vec::new(),
+        if brush {
+            for s in &areas {
+                painter.rect_filled(xf.user_rect(info, page, s.map(|v| v as f32)), 0.0, RED.gamma_multiply(0.10));
             }
         }
-        _ => Vec::new(),
-    };
-    if areas.is_empty() {
-        return owned;
+        let key =
+            (page, doc.edit_generation(), areas.iter().map(|a| a.map(|v| (v * 2.0).round() as i64)).collect::<Vec<_>>(), options_key(&prefs.options));
+        if session.erase_preview.key.as_ref() != Some(&key) {
+            session.erase_preview.found = doc.erase_preview(page, &areas, &prefs.options).unwrap_or_default();
+            session.erase_preview.key = Some(key);
+        }
+        for f in &session.erase_preview.found {
+            painter.rect_filled(xf.user_rect(info, page, f.map(|v| v as f32)), 0.0, RED.gamma_multiply(0.35));
+        }
     }
-    let key =
-        (page, doc.edit_generation(), areas.iter().map(|a| a.map(|v| (v * 2.0).round() as i64)).collect::<Vec<_>>(), options_key(&prefs.options));
-    if view.erase_preview.key.as_ref() != Some(&key) {
-        view.erase_preview.found = doc.erase_preview(page, &areas, &prefs.options).unwrap_or_default();
-        view.erase_preview.key = Some(key);
-    }
-    for f in &view.erase_preview.found {
-        let rect = xf.user_rect(info, page, f.map(|v| v as f32));
-        painter.rect_filled(rect, 0.0, RED.gamma_multiply(0.35));
-    }
-    owned
 }
 
 /// The Eraser's options in the tool panel.

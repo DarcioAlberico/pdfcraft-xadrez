@@ -403,10 +403,15 @@ impl ChessState {
     /// `PdfCraftApp::settle_chess_focus`); the surfaces are forgotten either way.
     pub(crate) fn settle_focus(&mut self, ctx: &egui::Context, look: bool, chrome: bool) {
         let surfaces = std::mem::take(&mut self.surfaces);
+        let focused = ctx.memory(|m| m.focused());
+        let moved = self.focus.settled(focused);
+        let pressed = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })) || i.pointer.any_pressed());
+        self.document_last = self.document_last.settled(pressed);
         if !look {
             return;
         }
-        let Some(widget) = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)) else {
+        self.focus.moved = false;
+        let Some(widget) = focused.and_then(|id| ctx.read_response(id)) else {
             self.focus_out = false;
             return;
         };
@@ -415,10 +420,11 @@ impl ChessState {
         let inside = !chrome && surfaces.iter().any(|(v, layer, rect)| *v == viewport && *layer == widget.layer_id && rect.contains(at));
         if inside {
             self.focus_out = false;
-            if !self.scope {
+            if !self.scope && self.document_last == DocumentLast::No {
                 self.enter_scope();
+                self.focus.scope_entered = false;
             }
-        } else if chrome || widget.layer_id.order < egui::Order::Foreground {
+        } else if moved && (chrome || widget.layer_id.order < egui::Order::Foreground) {
             if !self.focus_out {
                 self.leave_scope();
             }
@@ -426,11 +432,20 @@ impl ChessState {
         }
     }
 
+    /// [`Self::settle_focus`] of a pass with a dialog or the command search over the window: the
+    /// keyboard is theirs, and where it goes back to when they close is not a move of the user's.
+    pub(crate) fn settle_covered(&mut self, ctx: &egui::Context) {
+        self.surfaces.clear();
+        self.focus = FocusSeen { covered: true, id: ctx.memory(|m| m.focused()), ..FocusSeen::default() };
+    }
+
     /// Undo and Redo go to the chess game.
     pub(crate) fn enter_scope(&mut self) {
         self.scope = true;
         self.scope_edits = self.games.scope_stamp();
         self.fix_scope = false;
+        self.focus_out = false;
+        self.focus.scope_entered = true;
     }
 
     /// Undo and Redo go to the document again, unless the last action was a correction kept or
@@ -469,6 +484,57 @@ impl ChessState {
     pub(crate) fn fix_edit(&self, undo: bool) -> Option<ChessEdit> {
         let fixes = &self.docs.get(&self.shown?)?.fixes;
         if undo { fixes.undo_edit() } else { fixes.redo_edit() }.cloned()
+    }
+}
+
+/// The keyboard focus as the scope follows it ([`ChessState::settle_focus`]): only a focus the user
+/// moved after the scope was put on takes it off. The page takes the keyboard on the click that
+/// opens a diagram or a move from it, and that focus does not take back the scope the opening put on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FocusSeen {
+    /// The widget with the focus at the last pass's end.
+    id: Option<egui::Id>,
+    /// The focus moved since the scope was last settled by it.
+    moved: bool,
+    /// The scope was put on in this pass.
+    scope_entered: bool,
+    /// A dialog or the command search was over the window in the last pass.
+    covered: bool,
+}
+
+impl FocusSeen {
+    /// The focus at a pass's end is `now`: whether it moved with the scope still to settle.
+    fn settled(&mut self, now: Option<egui::Id>) -> bool {
+        let moved = std::mem::replace(&mut self.id, now) != now;
+        let covered = std::mem::take(&mut self.covered);
+        if std::mem::take(&mut self.scope_entered) || covered {
+            self.moved = false;
+        } else {
+            self.moved |= moved;
+        }
+        self.moved
+    }
+}
+
+/// Whether the last action was a change to the document ([`ChessState::document_last`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DocumentLast {
+    #[default]
+    No,
+    /// Changed in this pass: the key or the click of this pass made the change.
+    Now,
+    /// Changed in a pass before, with nothing pressed since.
+    Before,
+}
+
+impl DocumentLast {
+    /// At a pass's end, in which something was `pressed` or not.
+    fn settled(self, pressed: bool) -> Self {
+        match self {
+            Self::Now => Self::Before,
+            Self::Before if !pressed => Self::Before,
+            _ => Self::No,
+        }
     }
 }
 

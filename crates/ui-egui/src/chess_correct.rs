@@ -134,7 +134,7 @@ pub(crate) fn panel(
                     } else {
                         crate::i18n::fmt(tl!("Character {glyph}"), &[("glyph", &a.text)])
                     };
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, fix.glyph == Some(i), &name));
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, fix.glyph == Some(i), &name));
                     if r.clicked() {
                         fix.glyph = if fix.glyph == Some(i) { None } else { Some(i) };
                     }
@@ -148,7 +148,7 @@ pub(crate) fn panel(
                         let percent = if p.is_finite() { (p.clamp(0.0, 1.0) * 100.0).round() as u32 } else { 0 };
                         let r = ui.button(RichText::new(format!("{text} · {percent}%")).monospace());
                         let name = crate::i18n::fmt(tl!("Read the character as {glyph}"), &[("glyph", text)]);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                         if r.clicked() && *text != a.text {
                             change = Some(Change::Glyph { alt, text: text.clone() });
                         }
@@ -168,7 +168,7 @@ pub(crate) fn panel(
                 let text = san.write(lang, Style::Letters);
                 let r = ui.button(RichText::new(&text).monospace());
                 let name = crate::i18n::fmt(tl!("Read as {move}"), &[("move", &text)]);
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 if r.on_hover_text(&name).clicked() {
                     change = Some(Change::Word { stop: fix.stop, text: text.clone() });
                 }
@@ -194,7 +194,7 @@ pub(crate) fn panel(
             change = Some(Change::Word { stop: fix.stop, text: fix.field.trim().to_owned() });
         }
         let r = ui.selectable_label(fix.palette, tl!("Glyph palette"));
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, fix.palette, tl!("Glyph palette")));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, fix.palette, tl!("Glyph palette")));
         if r.clicked() {
             fix.palette = !fix.palette;
         }
@@ -379,7 +379,7 @@ fn splice_page(text: &PageText, range: std::ops::Range<usize>, word: &str) -> Op
     glyphs.extend_from_slice(text.glyphs.get(range.end..)?);
     line_of.extend_from_slice(text.line_of.get(range.end..)?);
     space_before.extend_from_slice(text.space_before.get(range.end..)?);
-    Some(PageText { glyphs, line_of, space_before })
+    Some(PageText { glyphs, line_of, space_before, truncated: text.truncated })
 }
 
 /// The glyphs of `word` in place of `old`: one per character. With as many characters as glyphs,

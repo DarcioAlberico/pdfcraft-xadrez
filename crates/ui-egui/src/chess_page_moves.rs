@@ -158,7 +158,7 @@ struct Picture {
 }
 
 fn preview_id() -> egui::Id {
-    egui::Id::new("chess-page-move-preview")
+    egui::Id::unique("chess-page-move-preview")
 }
 
 /// The gap between the move and its preview, and between the preview and the window's edge.
@@ -269,7 +269,7 @@ pub(crate) fn preview(ctx: &egui::Context, canvas: egui::Id, doc: DocId, under: 
             frame.show(ui, |ui| {
                 let image = egui::Image::new(&pic.texture).fit_to_exact_size(Vec2::splat(PREVIEW_SIDE)).sense(egui::Sense::hover());
                 let r = ui.add(image);
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &pic.name));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &pic.name));
             });
         });
         (Rect::from_min_size(at, size), pass)
@@ -383,10 +383,10 @@ pub(crate) fn paint_reading(ui: &egui::Ui, index: usize, page: Rect, visible: Re
     let painter = ui.painter();
     painter.rect(rect, CornerRadius::same(t.radius), t.card, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
     painter.galley(rect.min + vec2(12.0, 6.0), galley, Color32::PLACEHOLDER);
-    let id = ui.id().with(("chess-page-reading", index));
+    let id = ui.scope_id().with(("chess-page-reading", index));
     let response = ui.interact(rect, id, egui::Sense::hover());
     // Its text as its name (a Label's text would be its value), on a status node.
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, text));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, text));
     ui.ctx().accesskit_node_builder(id, |node| {
         node.set_role(egui::accesskit::Role::Status);
         node.set_live(egui::accesskit::Live::Polite);

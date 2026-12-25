@@ -266,12 +266,12 @@ impl PdfCraftApp {
     }
 
     /// `chess.models`, Chess models…: pick the models folder (desktop) or the model files (web).
-    /// The picker answers on a later frame; `pick_override` stands in for it in tests.
+    /// The picker answers on a later frame.
     pub fn choose_chess_models(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Choose the chess models folder"));
-            self.ask_one(crate::pickers::Ask::Folder(dialog), None, |app, path| app.use_chess_models_folder(path));
+            let dialog = craft::host::PickRequest::folder("chess-models").title(tl!("Choose the chess models folder"));
+            self.pick_first(dialog, None, |app, _, path| app.use_chess_models_folder(path));
         }
         #[cfg(target_arch = "wasm32")]
         self.pick_chess_model_files();

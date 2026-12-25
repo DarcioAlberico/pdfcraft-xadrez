@@ -468,7 +468,7 @@ fn divergences_chip(ui: &mut egui::Ui, t: &Tokens, n: usize) -> Option<TextActio
         .add(egui::Button::new(egui::RichText::new(&shown).small().color(t.warning_text)).min_size(egui::vec2(0.0, crate::widgets::MIN_TARGET)))
         // Whole in its tooltip and its name when cut.
         .on_hover_text(&label);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     r.clicked().then_some(TextAction::Divergences(true))
 }
 
@@ -857,7 +857,7 @@ pub fn text_tab(
                 egui::Button::image(crate::icons::image("ellipsis", 16.0, t.icon)).min_size(egui::vec2(28.0, 24.0)),
             );
             let (r, picked) = menu.ui(ui, |ui| text_menu(ui, t, origin, pgn, check));
-            r.on_hover_text(name).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+            r.on_hover_text(name).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
             if let Some(a) = picked.and_then(|p| p.inner) {
                 action = Some(a);
             }
@@ -993,7 +993,7 @@ pub fn text_tab(
                 let width = ui.available_width();
                 let at_of = |k: usize| MoveAt::new(u32::try_from(page).unwrap_or(u32::MAX), bi, k);
                 let key = paragraph_key(inlines, &chosen, at_of, width, &frame, check.generation);
-                let id = ui.id().with("chess-paragraph");
+                let id = ui.scope_id().with("chess-paragraph");
                 let cached = ui.ctx().data(|d| d.get_temp::<Arc<Paragraph>>(id)).filter(|p| p.key == key);
                 let para = cached.unwrap_or_else(|| {
                     let made =
@@ -1003,7 +1003,7 @@ pub fn text_tab(
                 });
                 let (rect, prose) = ui.allocate_exact_size(para.galley.size(), egui::Sense::CLICK);
                 // The paragraph's text, read as one; its moves are labels of their own.
-                prose.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, para.galley.text()));
+                prose.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, para.galley.text()));
                 ui.ctx().accesskit_node_builder(prose.id, |node| node.set_role(egui::accesskit::Role::Paragraph));
                 let mut marks: Vec<(egui::Rect, bool, bool)> = Vec::new();
                 for placed in &para.moves {
@@ -1014,9 +1014,9 @@ pub fn text_tab(
                         let part = part.translate(rect.min.to_vec2());
                         // The move's first row takes the keyboard; a row it wraps onto is clicked.
                         let sense = if n == 0 { egui::Sense::click() } else { egui::Sense::CLICK };
-                        let r = ui.interact(part, ui.id().with(("chess-move", placed.k, n)), sense);
+                        let r = ui.interact(part, ui.scope_id().with(("chess-move", placed.k, n)), sense);
                         if n == 0 {
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &v.name));
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &v.name));
                         }
                         let r = if r.hovered() || r.has_focus() { r.on_hover_text(&v.tip) } else { r };
                         // A click outlines the move on the page; a double-click (its first click
@@ -1083,7 +1083,7 @@ pub fn text_tab(
                         // The picture opens the diagram as its title does, and is named by it (plan
                         // A9-I11a, WCAG 1.1.1 and 4.1.2).
                         let named = crate::i18n::fmt(tl!("Diagram {n}, open"), &[("n", &(d.number + 1).to_string())]);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &named));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &named));
                         if r.clicked() {
                             action = Some(TextAction::Diagram(pdfcraft_engine::chess::DiagramAt::new(page, d.number)));
                         }
@@ -1466,7 +1466,7 @@ impl PdfCraftApp {
             }
             #[cfg(target_arch = "wasm32")]
             (JobKind::Export { name, .. }, JobDone::Export(made)) => match made {
-                Ok(made) => match crate::editing::download(&name, &made.bytes) {
+                Ok(made) => match self.download(&name, &made.bytes) {
                     Ok(()) => {
                         let said = crate::i18n::fmt(tl!("Exported to {path}"), &[("path", &name)]);
                         self.chess_export_done(&made, None, said);
@@ -1528,14 +1528,14 @@ impl PdfCraftApp {
         match action {
             TextAction::Read(ocr) => {
                 let Some((vi, _)) = self.active_ids() else { return };
-                let Some(page) = self.views.get(vi).map(|v| v.current) else { return };
+                let Some(page) = self.views.get(vi).map(crate::DocView::current) else { return };
                 self.read_chess_text(page, ocr);
             }
             TextAction::Show(page, rect) => {
                 let Some((vi, _)) = self.active_ids() else { return };
                 if let Some(view) = self.views.get_mut(vi) {
                     view.go_to_page(page);
-                    view.flash = Some((page, rect, 0.0));
+                    view.session.flash = Some((page, rect, 0.0));
                 }
             }
             // The text's page, scanned first when the list doesn't hold it, whatever page is in view
@@ -1639,7 +1639,7 @@ impl PdfCraftApp {
         options
     }
 
-    /// Ask where (`save_override` in tests), then read document `id` and write it as `export`.
+    /// Ask where, then read document `id` and write it as `export`.
     pub(crate) fn export_chess_save(&mut self, id: DocId, export: ExportFormat) {
         if !self.may_copy(id) {
             return;
@@ -1648,17 +1648,12 @@ impl PdfCraftApp {
         let stem = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_string();
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let write = move |app: &mut Self, path: std::path::PathBuf| app.export_chess_to(id, export, &path);
-            match self.save_override.clone() {
-                Some(p) => write(self, p.into()),
-                None => {
-                    let dialog = rfd::AsyncFileDialog::new()
-                        .set_title(tl!("Export").to_string())
-                        .add_filter(export.name(), &[export.extension()])
-                        .set_file_name(export.file_name(&stem));
-                    self.ask_one(crate::pickers::Ask::Save(dialog), None, write);
-                }
-            }
+            let write = move |app: &mut Self, _: &egui::Context, path: std::path::PathBuf| app.export_chess_to(id, export, &path);
+            let dialog = craft::host::PickRequest::save("chess-export")
+                .title(tl!("Export").to_string())
+                .filter(export.name(), &[export.extension()])
+                .file_name(export.file_name(&stem));
+            self.pick_first(dialog, None, write);
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -1728,7 +1723,7 @@ impl PdfCraftApp {
             for (rel, png) in &made.images {
                 let Some(name) = std::path::Path::new(rel).file_name() else { continue };
                 let target = dir.join(name);
-                if let Err(e) = crate::editing::write_atomically(&target.to_string_lossy(), png) {
+                if let Err(e) = craft::atomic::atomic_write(&target, png) {
                     return self.post_error_fmt_for(
                         "export",
                         "Couldn't write {name}: {e}",
@@ -1737,7 +1732,7 @@ impl PdfCraftApp {
                 }
             }
         }
-        match crate::editing::write_atomically(&path.to_string_lossy(), &made.bytes) {
+        match craft::atomic::atomic_write(path, &made.bytes) {
             Ok(()) => {
                 let said = crate::i18n::fmt(tl!("Exported to {path}"), &[("path", &path.display().to_string())]);
                 self.chess_export_done(&made, Some(path.to_path_buf()), said);

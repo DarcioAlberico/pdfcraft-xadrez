@@ -1416,10 +1416,10 @@ pub(crate) fn board_view_side(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardSt
     let look = crate::chess_theme::look(ui.ctx());
     let (outer, _) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
     let rect = look.board_rect(outer);
-    let response = ui.interact(rect, ui.id().with("chess-board-squares"), egui::Sense::click_and_drag());
+    let response = ui.interact(rect, ui.scope_id().with("chess-board-squares"), egui::Sense::click_and_drag());
     ui.painter().image(tex.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
     let board_name = board_name(state, t);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &board_name));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &board_name));
     // The keys taken for it while it had the keyboard (plan A9-N7b), and what to say of them.
     for key in std::mem::take(&mut state.grid_keys) {
         if let Some(said) = grid_key(state, key) {
@@ -1435,6 +1435,51 @@ pub(crate) fn board_view_side(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardSt
     // pieces in words stay its description, in the interface's letters (plan A9-I15; never the
     // FEN).
     grid_cells(ui, state, response.id, rect);
+    pointer_input(ui, state, &response, rect);
+    let painter = ui.painter_at(rect);
+    let palette = crate::chess_theme::current(ui.ctx());
+    let grid = state.frame(rect);
+    if !state.is_illegal() {
+        position_marks(ui, state, pieces, &painter, rect);
+        dragged_piece(ui, state, pieces, &painter, &response, rect);
+    }
+    // The cursor, while the board has the keyboard: the focus ring is on its square.
+    if response.has_focus() {
+        crate::widgets::own_ring(ui.ctx(), response.id);
+        let ring = grid.square_rect(state.cursor);
+        painter.rect_stroke(ring.shrink(1.0), 2.0, Stroke::new(3.0, t.accent), egui::StrokeKind::Inside);
+        painter.rect_stroke(ring.shrink(4.0), 1.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+    }
+    crate::chess_theme::paint_frame(ui, t, look, rect);
+    if look.turn_dot && !state.is_illegal() {
+        turn_dot(&painter, state, rect);
+    }
+    coordinates(ui, t, state, &painter, outer, rect);
+    let at = |state: &BoardState, p: Pos2| state.frame(rect).square_at(p);
+    let modifiers = ui.input(|i| i.modifiers);
+    // The drawings: the overlay, the position's own (or those of a move whose mark the pointer is
+    // over in the list), and the arrow being drawn.
+    let frame = ui.ctx().cumulative_pass_nr();
+    let shown = match state.hovered_drawings {
+        Some((node, seen)) if frame.saturating_sub(seen) <= 1 && !state.is_illegal() => state.marks_of(node),
+        _ => state.marks(),
+    };
+    for mark in overlay.iter().copied().chain(shown) {
+        paint_mark(&painter, state, rect, mark, palette, look);
+    }
+    if response.dragged_by(PointerButton::Secondary)
+        && let (Some(from), Some(to)) = (state.drawing, response.interact_pointer_pos().and_then(|p| at(state, p)))
+    {
+        paint_mark(&painter, state, rect, Mark { from, to, color: MarkColor::from_modifiers(modifiers) }, palette, look);
+    }
+    if state.is_illegal() {
+        painter.rect_stroke(rect, 0.0, Stroke::new(2.0, Tokens::get(ui.ctx()).danger), egui::StrokeKind::Inside);
+    }
+}
+
+/// The pointer on the board `response` drawn in `rect`: a piece picked, dragged or put down, and
+/// the squares and arrows drawn.
+fn pointer_input(ui: &egui::Ui, state: &mut BoardState, response: &egui::Response, rect: Rect) {
     let at = |state: &BoardState, p: Pos2| state.frame(rect).square_at(p);
     // Alt with the left button draws, a click at a time (plan A9-N7a): no piece is picked up. A
     // start left on a board that has changed since is forgotten as soon as it is drawn (plan
@@ -1483,84 +1528,89 @@ pub(crate) fn board_view_side(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardSt
     {
         state.toggle_mark(Mark { from: sq, to: sq, color: MarkColor::from_modifiers(modifiers) });
     }
-    let painter = ui.painter_at(rect);
+}
+
+/// The marks of a legal position on the board drawn in `rect`: the last move, the piece picked and
+/// where it goes, the king in check.
+fn position_marks(ui: &egui::Ui, state: &mut BoardState, pieces: &PieceSet, painter: &egui::Painter, rect: Rect) {
+    let look = crate::chess_theme::look(ui.ctx());
     let palette = crate::chess_theme::current(ui.ctx());
     let (picked, target) = (crate::chess_theme::tint(palette.selected), crate::chess_theme::tint(palette.target));
     let grid = state.frame(rect);
-    if !state.is_illegal() {
-        // The marks on squares go under the pieces: the board's picture has them drawn already,
-        // so the pieces on the marked squares are drawn again over the marks.
-        let last_move = state.game().last_move().map(|(from, to)| (grid.square_rect(from), grid.square_rect(to)));
-        if let Some((from, to)) = last_move {
-            crate::chess_theme::paint_last_move(&painter, palette, look, from, to);
-        }
-        if let Some(from) = state.selected.or(state.arrow_start()) {
-            painter.rect_filled(grid.square_rect(from), 0.0, picked);
-        }
-        let marked: Vec<Square> = state.game().last_move().into_iter().flat_map(|(from, to)| [from, to]).chain(state.selected).collect();
-        if !marked.is_empty()
-            && let Some(sprites) = state.sprites(ui.ctx(), pieces)
-        {
-            for sq in marked {
-                if let Some(piece) = state.game().piece_on(sq) {
-                    painter.image(sprites.id(), grid.square_rect(sq), sprite_uv(piece), Color32::WHITE);
-                }
-            }
-        }
-        if let Some((from, to)) = last_move {
-            crate::chess_theme::paint_last_move_arrow(&painter, palette, look, from, to);
-        }
-        if state.game().in_check()
-            && let Some(king) = state.game().placement().king(state.game().side_to_move())
-        {
-            let r = grid.square_rect(king);
-            painter.circle_stroke(r.center(), r.width() * 0.45, Stroke::new(3.0, crate::chess_theme::rgb(palette.check)));
-        }
-        if let Some(from) = state.selected {
-            for to in state.game().targets(from) {
-                let r = grid.square_rect(to);
-                if state.game().piece_on(to).is_some() {
-                    painter.circle_stroke(r.center(), r.width() * 0.44, Stroke::new(r.width() * 0.08, target));
-                } else {
-                    painter.circle_filled(r.center(), r.width() * 0.15, target);
-                }
-            }
-        }
-        // The square a dragged piece would land on, and the piece itself under the pointer: its
-        // square shows empty meanwhile.
-        if response.dragged_by(PointerButton::Primary)
-            && let Some(from) = state.selected
-            && let Some(pointer) = response.interact_pointer_pos()
-        {
-            if let Some(sq) = at(state, pointer) {
-                painter.rect_stroke(grid.square_rect(sq), 0.0, Stroke::new(2.0, Color32::WHITE), egui::StrokeKind::Inside);
-            }
-            if let (Some(piece), Some(sprites)) = (state.game().piece_on(from), state.sprites(ui.ctx(), pieces)) {
-                let cell = grid.square_rect(from);
-                painter.rect_filled(cell, 0.0, crate::chess_theme::rgb(palette.square(from.is_light())));
-                let ghost = Rect::from_center_size(pointer, cell.size() * 1.1);
-                ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("chess-board-drag"))).image(
-                    sprites.id(),
-                    ghost,
-                    sprite_uv(piece),
-                    Color32::WHITE,
-                );
+    // The marks on squares go under the pieces: the board's picture has them drawn already,
+    // so the pieces on the marked squares are drawn again over the marks.
+    let last_move = state.game().last_move().map(|(from, to)| (grid.square_rect(from), grid.square_rect(to)));
+    if let Some((from, to)) = last_move {
+        crate::chess_theme::paint_last_move(painter, palette, look, from, to);
+    }
+    if let Some(from) = state.selected.or(state.arrow_start()) {
+        painter.rect_filled(grid.square_rect(from), 0.0, picked);
+    }
+    let marked: Vec<Square> = state.game().last_move().into_iter().flat_map(|(from, to)| [from, to]).chain(state.selected).collect();
+    if !marked.is_empty()
+        && let Some(sprites) = state.sprites(ui.ctx(), pieces)
+    {
+        for sq in marked {
+            if let Some(piece) = state.game().piece_on(sq) {
+                painter.image(sprites.id(), grid.square_rect(sq), sprite_uv(piece), Color32::WHITE);
             }
         }
     }
-    // The cursor, while the board has the keyboard: the focus ring is on its square.
-    if response.has_focus() {
-        crate::widgets::own_ring(ui.ctx(), response.id);
-        let ring = grid.square_rect(state.cursor);
-        painter.rect_stroke(ring.shrink(1.0), 2.0, Stroke::new(3.0, t.accent), egui::StrokeKind::Inside);
-        painter.rect_stroke(ring.shrink(4.0), 1.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+    if let Some((from, to)) = last_move {
+        crate::chess_theme::paint_last_move_arrow(painter, palette, look, from, to);
     }
-    crate::chess_theme::paint_frame(ui, t, look, rect);
-    if look.turn_dot && !state.is_illegal() {
-        turn_dot(&painter, state, rect);
+    if state.game().in_check()
+        && let Some(king) = state.game().placement().king(state.game().side_to_move())
+    {
+        let r = grid.square_rect(king);
+        painter.circle_stroke(r.center(), r.width() * 0.45, Stroke::new(3.0, crate::chess_theme::rgb(palette.check)));
     }
-    // Coordinates in the corner squares, as on an analysis board; or beside the board; or none.
-    let font = theme::semibold((side / 40.0).clamp(8.0, 12.0));
+    if let Some(from) = state.selected {
+        for to in state.game().targets(from) {
+            let r = grid.square_rect(to);
+            if state.game().piece_on(to).is_some() {
+                painter.circle_stroke(r.center(), r.width() * 0.44, Stroke::new(r.width() * 0.08, target));
+            } else {
+                painter.circle_filled(r.center(), r.width() * 0.15, target);
+            }
+        }
+    }
+}
+
+/// The square a dragged piece would land on, and the piece itself under the pointer: its square
+/// shows empty meanwhile.
+fn dragged_piece(ui: &egui::Ui, state: &mut BoardState, pieces: &PieceSet, painter: &egui::Painter, response: &egui::Response, rect: Rect) {
+    let palette = crate::chess_theme::current(ui.ctx());
+    let grid = state.frame(rect);
+    let at = |state: &BoardState, p: Pos2| state.frame(rect).square_at(p);
+    if response.dragged_by(PointerButton::Primary)
+        && let Some(from) = state.selected
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        if let Some(sq) = at(state, pointer) {
+            painter.rect_stroke(grid.square_rect(sq), 0.0, Stroke::new(2.0, Color32::WHITE), egui::StrokeKind::Inside);
+        }
+        if let (Some(piece), Some(sprites)) = (state.game().piece_on(from), state.sprites(ui.ctx(), pieces)) {
+            let cell = grid.square_rect(from);
+            painter.rect_filled(cell, 0.0, crate::chess_theme::rgb(palette.square(from.is_light())));
+            let ghost = Rect::from_center_size(pointer, cell.size() * 1.1);
+            ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("chess-board-drag"))).image(
+                sprites.id(),
+                ghost,
+                sprite_uv(piece),
+                Color32::WHITE,
+            );
+        }
+    }
+}
+
+/// The coordinates in the corner squares, as on an analysis board; or beside the board (in
+/// `outer`, around it); or none.
+fn coordinates(ui: &egui::Ui, t: &Tokens, state: &BoardState, painter: &egui::Painter, outer: Rect, rect: Rect) {
+    let look = crate::chess_theme::look(ui.ctx());
+    let palette = crate::chess_theme::current(ui.ctx());
+    let grid = state.frame(rect);
+    let font = theme::semibold((outer.width() / 40.0).clamp(8.0, 12.0));
     if look.coordinates == crate::chess_theme::Coordinates::Outside {
         let outside = ui.painter_at(outer);
         for i in 0u8..8 {
@@ -1595,24 +1645,6 @@ pub(crate) fn board_view_side(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardSt
             let r = grid.square_rect(sq);
             painter.text(r.right_top() + vec2(-2.0, 1.0), egui::Align2::RIGHT_TOP, (sq.rank() + 1).to_string(), font.clone(), ink(sq));
         }
-    }
-    // The drawings: the overlay, the position's own (or those of a move whose mark the pointer is
-    // over in the list), and the arrow being drawn.
-    let frame = ui.ctx().cumulative_pass_nr();
-    let shown = match state.hovered_drawings {
-        Some((node, seen)) if frame.saturating_sub(seen) <= 1 && !state.is_illegal() => state.marks_of(node),
-        _ => state.marks(),
-    };
-    for mark in overlay.iter().copied().chain(shown) {
-        paint_mark(&painter, state, rect, mark, palette, look);
-    }
-    if response.dragged_by(PointerButton::Secondary)
-        && let (Some(from), Some(to)) = (state.drawing, response.interact_pointer_pos().and_then(|p| at(state, p)))
-    {
-        paint_mark(&painter, state, rect, Mark { from, to, color: MarkColor::from_modifiers(modifiers) }, palette, look);
-    }
-    if state.is_illegal() {
-        painter.rect_stroke(rect, 0.0, Stroke::new(2.0, Tokens::get(ui.ctx()).danger), egui::StrokeKind::Inside);
     }
 }
 
@@ -1768,8 +1800,8 @@ pub(crate) fn notation(
     // The area as one named region, for assistive technology (and the tests, which measure it).
     if let Some(h) = height {
         let region = Rect::from_min_size(ui.cursor().min, vec2(width, h));
-        let r = ui.interact(region, ui.id().with("chess-notation"), egui::Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, tl!("Moves")));
+        let r = ui.interact(region, ui.scope_id().with("chess-notation"), egui::Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, tl!("Moves")));
     }
     crate::widgets::solid_scroll_bar(ui);
     let mut area = egui::ScrollArea::vertical().id_salt("chess-board-moves");
@@ -1837,7 +1869,7 @@ pub(crate) fn notation(
 fn result_label(ui: &mut egui::Ui, t: &Tokens, game: &Game) {
     let result = result_text(game);
     let r = ui.label(egui::RichText::new(&result).monospace().strong().color(t.text));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, crate::i18n::fmt(tl!("Result: {result}"), &[("result", &result)])));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::i18n::fmt(tl!("Result: {result}"), &[("result", &result)])));
 }
 
 /// A move's quality sign as a chip of its colour with the sign on it (plan HC12): never colour
@@ -1891,7 +1923,7 @@ fn drawings_dot(ui: &mut egui::Ui, marks: &[Mark], small: bool) -> bool {
     let rings = marks.len() - arrows;
     let name = drawings_name(arrows, rings);
     let r = r.on_hover_text(tl!("Shown on the board while the pointer is here"));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
     r.hovered()
 }
 
@@ -1963,7 +1995,7 @@ fn game_header(ui: &mut egui::Ui, t: &Tokens, game: &Game) -> bool {
     }
     let r = r.on_hover_text(tl!("Game details"));
     let spoken = format!("{}: {}", tl!("Game details"), lines.join(". "));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &spoken));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken));
     if r.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -2042,7 +2074,7 @@ fn flow(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardState, tokens: &[&Token]
         ui.text_style_height(&egui::TextStyle::Body).to_bits().hash(&mut h);
         h.finish()
     };
-    let id = ui.id().with("chess-row-heights");
+    let id = ui.scope_id().with("chess-row-heights");
     let known = ui.ctx().data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<f32>>)>(id)).filter(|(k, _)| *k == key).map(|(_, h)| h);
     let visible = ui.clip_rect().expand2(vec2(0.0, ROW_OVERSCAN));
     let gap = ui.spacing().item_spacing.y;
@@ -2181,7 +2213,7 @@ fn move_item(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardState, node: NodeId
     if state.game().has_diagram(node) {
         let name = crate::i18n::fmt(tl!("Diagram after {move}"), &[("move", &crate::chess_tools::move_name(state.game(), node))]);
         let d = ui.add(crate::icons::image("grid-3x3", 12.0, t.text_muted).sense(egui::Sense::hover())).on_hover_text(&name);
-        d.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &name));
+        d.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
     }
     if r.clicked() {
         cx.edit = Some(match cx.brush {
@@ -2229,6 +2261,30 @@ pub(crate) const PREVIEW_DELAY: f64 = 0.4;
 /// The preview's side, in points.
 pub(crate) const PREVIEW_SIDE: f32 = 168.0;
 
+/// Where the move whose position the keyboard closed is kept.
+fn preview_closed_id() -> egui::Id {
+    egui::Id::unique("chess-move-preview-closed")
+}
+
+/// Where the move whose position the keyboard shows is kept, with its window and the pass.
+fn preview_shown_id() -> egui::Id {
+    egui::Id::unique("chess-move-preview-shown")
+}
+
+/// Esc closes the position the keyboard shows on a move of the main window, taken out of the raw
+/// `events` before the rail, which has an Esc of its own, or egui, which takes the focus away on it.
+pub(crate) fn take_preview_escape(ctx: &egui::Context, events: &mut Vec<egui::Event>) {
+    let Some((node, window, pass)) = ctx.data(|d| d.get_temp::<(NodeId, egui::ViewportId, u64)>(preview_shown_id())) else { return };
+    if window != egui::ViewportId::ROOT || pass.saturating_add(1) < ctx.cumulative_pass_nr() {
+        return;
+    }
+    let before = events.len();
+    events.retain(|e| !matches!(e, egui::Event::Key { key: Key::Escape, pressed: true, modifiers, .. } if modifiers.is_none()));
+    if events.len() != before {
+        ctx.data_mut(|d| d.insert_temp(preview_closed_id(), node));
+    }
+}
+
 /// The position after move `node` in a tooltip (plan HC13): once the pointer has rested on the
 /// move for [`PREVIEW_DELAY`], or at once while the move has the keyboard focus; in the boards'
 /// theme and pieces, its move marked, the board shown left as it is. Off in Preferences.
@@ -2241,7 +2297,8 @@ fn move_preview(ui: &egui::Ui, state: &BoardState, node: NodeId, r: &egui::Respo
     if !crate::chess_figurines::preview_on(ctx) {
         return;
     }
-    let closed = egui::Id::new("chess-move-preview-closed");
+    let pass = ctx.cumulative_pass_nr();
+    let closed = preview_closed_id();
     if r.has_focus() {
         if ctx.data(|d| d.get_temp::<NodeId>(closed)) == Some(node) {
             ctx.memory_mut(|m| m.set_focus_lock_filter(r.id, egui::EventFilter::default()));
@@ -2252,12 +2309,14 @@ fn move_preview(ui: &egui::Ui, state: &BoardState, node: NodeId, r: &egui::Respo
             ctx.memory_mut(|m| m.set_focus_lock_filter(r.id, egui::EventFilter::default()));
             return;
         }
+        let window = ctx.viewport_id();
+        ctx.data_mut(|d| d.insert_temp(preview_shown_id(), (node, window, pass)));
         // The next Esc closes the preview, not the focus.
         ctx.memory_mut(|m| m.set_focus_lock_filter(r.id, egui::EventFilter { escape: true, ..Default::default() }));
     } else if ctx.data(|d| d.get_temp::<NodeId>(closed)) == Some(node) {
         ctx.data_mut(|d| d.remove::<NodeId>(closed));
     }
-    let key = egui::Id::new("chess-move-preview-hover");
+    let key = egui::Id::unique("chess-move-preview-hover");
     let now = ctx.input(|i| i.time);
     let hovered_since = ctx.data(|d| d.get_temp::<(NodeId, f64)>(key));
     let show = if r.hovered() {
@@ -2302,7 +2361,7 @@ fn move_preview(ui: &egui::Ui, state: &BoardState, node: NodeId, r: &egui::Respo
             }
             crate::chess_theme::paint_last_move_arrow(painter, palette, look, a, b);
         }
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &name));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
     });
 }
 
@@ -2312,7 +2371,7 @@ fn preview_texture(ctx: &egui::Context, state: &BoardState, node: NodeId) -> Opt
     let fen = state.game().fen_at(node)?;
     let (theme, pieces) = picture_look(ctx);
     let stamp = format!("{fen}|{theme}|{pieces}|{}", state.flipped);
-    let cache = egui::Id::new("chess-move-preview-picture");
+    let cache = egui::Id::unique("chess-move-preview-picture");
     if let Some((s, tex)) = ctx.data(|d| d.get_temp::<(String, TextureHandle)>(cache))
         && s == stamp
     {
@@ -2421,7 +2480,7 @@ fn columns(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardState, tokens: &[&Tok
         ui.text_style_height(&egui::TextStyle::Body).to_bits().hash(&mut h);
         h.finish()
     };
-    let id = ui.id().with("chess-column-heights");
+    let id = ui.scope_id().with("chess-column-heights");
     let known = ui.ctx().data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<f32>>)>(id)).filter(|(k, _)| *k == key).map(|(_, h)| h);
     let visible = ui.clip_rect().expand2(vec2(0.0, ROW_OVERSCAN));
     let gap = ui.spacing().item_spacing.y;
@@ -2584,7 +2643,7 @@ fn badges_after(ui: &mut egui::Ui, t: &Tokens, badges: &MoveBadges) {
         let label = egui::Label::new(egui::RichText::new(format!(" {text} ")).small().color(t.text_muted)).selectable(false).extend();
         let r = ui.add(label.sense(egui::Sense::hover()));
         ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &name));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
         r.on_hover_text(name);
     }
 }
@@ -2795,7 +2854,7 @@ pub(crate) fn nav_buttons(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardState)
             .add_enabled(to.is_some(), egui::Button::image(crate::icons::image(icon, 14.0, t.icon)).min_size(vec2(28.0, 24.0)))
             .on_hover_text(tip)
             .on_disabled_hover_text(tip);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, to.is_some(), tip));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, to.is_some(), tip));
         if r.clicked()
             && let Some(node) = to
         {
@@ -2805,7 +2864,7 @@ pub(crate) fn nav_buttons(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardState)
     }
     let flip = tl!("Flip board");
     let r = crate::icons::button(ui, "arrow-up-down", 28.0, state.flipped, flip);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, state.flipped, flip));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, state.flipped, flip));
     if r.clicked() {
         state.flipped = !state.flipped;
     }
@@ -2963,7 +3022,7 @@ pub(crate) fn fen_pgn_items(ui: &mut egui::Ui, state: &mut BoardState, printed: 
 /// armed, the notation in the `room` points left, and the glyphs and comment of the move shown
 /// under it, measured as in [`moves_column`].
 pub(crate) fn moves_list(ui: &mut egui::Ui, t: &Tokens, chess: &mut crate::chess_ui::ChessState, room: f32) -> Option<BoardAction> {
-    let below_id = ui.id().with("chess-moves-below");
+    let below_id = ui.scope_id().with("chess-moves-below");
     let below = ui.ctx().data(|d| d.get_temp::<f32>(below_id)).unwrap_or(0.0);
     let top = ui.cursor().top();
     let brush = chess.tools.brush();

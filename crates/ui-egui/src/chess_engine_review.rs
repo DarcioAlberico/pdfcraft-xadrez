@@ -958,7 +958,7 @@ impl PdfCraftApp {
         if let Some(view) = self.views.get_mut(vi) {
             view.go_to_page(page);
             if let Some(rect) = rect {
-                view.flash = Some((page, rect, 0.0));
+                view.session.flash = Some((page, rect, 0.0));
             }
         }
     }
@@ -1121,7 +1121,7 @@ pub(crate) fn list(ui: &mut egui::Ui, t: &Tokens, review: &EngineReview, id: Doc
     let focus_here = crate::widgets::focused_response(&ctx).is_some_and(|r| area.contains_rect(r.rect));
     let pointer_here = ctx.pointer_hover_pos().is_some_and(|p| area.contains(p));
     let covered = egui::Popup::is_any_open(&ctx) || ctx.memory(|m| m.top_modal_layer().is_some());
-    if (focus_here || pointer_here) && !covered && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+    if (focus_here || pointer_here) && !covered && crate::widgets::take_escape(&ctx) {
         action = Some(TextAction::Divergences(false));
     }
     let Some(c) = checked.filter(|c| !c.labels.is_empty() || !c.review.divergences.is_empty()) else {
@@ -1180,7 +1180,7 @@ fn row(ui: &mut egui::Ui, t: &Tokens, c: &Checked, d: &Divergence, i: usize) -> 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let show = crate::widgets::pill_button(ui, tl!("Show in PDF"), false);
                     let name = format!("{}, {head}, {book}, {computed}, {source}", tl!("Show in PDF"));
-                    show.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+                    show.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                     if show.clicked() {
                         action = Some(TextAction::ShowDivergence(i));
                     }
@@ -1451,7 +1451,7 @@ mod tests {
         let batch = Batch::new(&read.doc, &[], &empty, DEFAULT_DEPTH);
         let all = batch.len();
         assert!(all > 0, "a batch to keep");
-        let mut app = PdfCraftApp::default();
+        let mut app = PdfCraftApp::for_unit_tests();
         let doc = DocId(7);
         app.chess.engine_review.docs.insert(
             doc,

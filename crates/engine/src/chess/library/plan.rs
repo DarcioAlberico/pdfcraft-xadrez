@@ -120,7 +120,8 @@ fn pages_of(path: &Path) -> Option<(String, u64)> {
     super::still_a_book(path, max).ok()?;
     let bytes = super::super::corrections::read_capped(path, MAX_BOOK_BYTES).ok().filter(|b| b.len() <= MAX_BOOK_BYTES)?;
     let content = super::hex(&sha2::Sha256::digest(&bytes));
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let pages = crate::Session::new().page_count_of(&name, &Arc::new(bytes)).ok()?;
+    // Counted whatever its permissions allow: a book that forbids copying its pages is still one
+    // to read, and only its count leaves it here.
+    let pages = pdfcraft_organize::page_count(&crate::sources::comment_source(&Arc::new(bytes)).ok()?).ok()?;
     Some((content, u64::try_from(pages).unwrap_or(u64::MAX)))
 }

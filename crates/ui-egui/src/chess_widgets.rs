@@ -131,7 +131,7 @@ pub(crate) fn state_icon(ui: &mut egui::Ui, t: &Tokens, state: DiagramState, siz
     let hint = if draft { format!("{}\n{}", state.hint(), tl!("Unconfirmed changes")) } else { state.hint().to_owned() };
     let r = ui.add(crate::icons::image(state.icon(), size, state.colour(t)).sense(egui::Sense::hover())).on_hover_text(hint);
     let name = if draft { format!("{} · {}", state.name(), tl!("Unconfirmed changes")) } else { state.name().to_owned() };
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
     if draft {
         draft_dot(ui.painter(), r.rect, t);
     }
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn the_read_state_is_said_as_done_not_as_the_verb() {
         use crate::i18n::{self, Lang};
-        for lang in Lang::all().filter(|l| l.code() != "en") {
+        for lang in i18n::chess_tests::fork_languages() {
             i18n::set_current(lang);
             assert_ne!(DiagramState::Read.name(), i18n::tr(lang, "Read"), "{}", lang.code());
         }

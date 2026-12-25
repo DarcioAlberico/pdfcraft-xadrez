@@ -152,7 +152,9 @@ fn block(text: &str, size: f64, top: f64) -> pdfcraft_edit::TextBlock {
         rows: Vec::new(),
         editor_text: text.into(),
         spans: Vec::new(),
+        reflow_text: text.into(),
         invisible: false,
+        clips: false,
     }
 }
 
@@ -628,8 +630,10 @@ fn a_books_chapters_and_games_become_its_bookmarks_in_one_undoable_step() {
         read.doc.pages.iter().flat_map(|p| &p.blocks).collect::<Vec<_>>()
     );
     let before = s.get(id).unwrap().bytes.clone();
-    let outline =
-        entries.iter().map(|e| crate::OutlineEntry { level: e.level, title: e.title.clone(), page: e.page as usize, element: None }).collect();
+    let outline = entries
+        .iter()
+        .map(|e| crate::OutlineEntry { level: e.level, title: e.title.clone(), page: e.page as usize, element: None, left: None, top: None })
+        .collect();
     s.apply(id, crate::Edit::AddBookmarkTree { title: "Chess".into(), entries: outline }).unwrap();
     let doc = s.get(id).unwrap();
     assert_eq!(doc.can_undo(), Some("Add chess bookmarks"));

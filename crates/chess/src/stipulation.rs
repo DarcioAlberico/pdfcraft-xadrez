@@ -283,6 +283,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::cognitive_complexity)]
     fn a_books_stipulations_in_its_languages() {
         use Color::{Black, White};
         assert_eq!(read_at("Black to move"), Some((None, Some(Black))));

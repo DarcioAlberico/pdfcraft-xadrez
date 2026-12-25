@@ -77,10 +77,11 @@ fn synthetic(app: &PdfCraftApp) -> ChessResults {
 /// The app on a 100-page book with its Chess diagrams panel open, its 2,000 diagrams listed
 /// (`diagrams`) or none.
 fn harness(diagrams: bool) -> Harness<'static, PdfCraftApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 1000.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").expect("English");
-        app.open_bytes("book.pdf", None, blank_pages(PAGES)).expect("the book opens");
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 1000.0)).build_eframe(|cc| {
+        PdfCraftApp::install_runtime(&cc.egui_ctx);
+        let mut app = PdfCraftApp::for_unit_tests();
+        app.set_option(&cc.egui_ctx, "language", "en").expect("English");
+        app.open_bytes(&cc.egui_ctx, "book.pdf", None, blank_pages(PAGES)).expect("the book opens");
         app
     });
     h.run_steps(4);
@@ -99,14 +100,11 @@ fn rows(h: &Harness<'static, PdfCraftApp>) -> Vec<String> {
     h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Diagram ") && l.contains(" · "))).filter_map(|n| n.accesskit_node().label()).collect()
 }
 
-/// Press `key` as the desktop app gets it: through `raw_input_hook` (kittest skips it).
+/// Press `key` as the desktop app gets it: through `raw_input_hook`.
 fn key(h: &mut Harness<'static, PdfCraftApp>, key: Key) {
-    use eframe::App as _;
-    let ctx = h.ctx.clone();
     for pressed in [true, false] {
         let mut raw = std::mem::take(h.input_mut());
         raw.events.push(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
-        h.state_mut().raw_input_hook(&ctx, &mut raw);
         *h.input_mut() = raw;
         h.step();
     }
@@ -164,7 +162,7 @@ fn the_list_follows_the_page() {
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::Link, "Page 50").click_accesskit();
     h.run_steps(6);
-    assert_eq!(h.state().views[0].current, 49);
+    assert_eq!(h.state().views[0].current(), 49);
 }
 
 /// With the keyboard on a row, ↓ goes to the next diagram, End to the last of the book (its row
