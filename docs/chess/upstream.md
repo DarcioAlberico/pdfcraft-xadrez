@@ -2,7 +2,7 @@
 
 **Status:** uma correção em área do upstream (`crates/cos`) feita no fork, à espera da decisão D24 do `plano-analise-9.md` (levar ou não ao `storytold/pdfcraft` na próxima sincronização). Nada aqui foi enviado ao upstream.
 
-**Histórico de revisões:** 2026-12-24 — sincronização com o upstream `e8577e80` (0.23.1). 2026-11-11 — primeira versão, com o `/ID` dos documentos novos (plano A9, G1).
+**Histórico de revisões:** 2026-12-25 — sincronização com o upstream `5843caa8`. 2026-12-24 — sincronização com o upstream `e8577e80` (0.23.1). 2026-11-11 — primeira versão, com o `/ID` dos documentos novos (plano A9, G1).
 
 Cada nota diz o defeito, a correção no fork, o teste e o que o upstream veria de diferente. O fork não abre PR no upstream (o `upstream` tem push desativado, `blueprint.md` D3); a nota é o material para quem decidir levar.
 
@@ -30,3 +30,11 @@ O fork fez merge de tudo o que o upstream publicou de 2026-10-19 a 2026-12-24. O
 - **Leitura dos livros comparada:** 16 páginas do meio de cada um dos 38 livros do `bench38`, na 1.2.0 e na 1.3.0 (`chess_document`): 21.012 lances válidos, 485 marcados e 854 diagramas nas duas. Mudam os parágrafos (8.614 → 8.691: os itens de uma lista saem separados), as ligaduras ("ﬁnally" → "finally"), um cavalo preto antes lido como branco, e notas soltas como "(1 ponto)", que ficam no texto e não entram mais como comentário da partida.
 - **Automações do GitHub:** os workflows novos do upstream (`nightly*`, `fuzz`, `cache-prune`, `house-rules`, `notify-services`, `sonarcloud`) ficaram de fora: o fork não tem CI, os antigos estão desativados no GitHub e os novos nasceriam ligados.
 - **Testes:** os do upstream e os do fork ficam em um binário por crate, `tests/it/`.
+
+## Sincronização de 2026-12-25 (`e8577e80` → `5843caa8`, edição 1.3.1)
+
+Onze commits em quatro arquivos, sem conflito:
+
+- **Exportar tabelas (#7304):** `crates/export/src/layout.rs` — um parágrafo longe da tabela não entra mais nela como cabeçalho ou total.
+- **Texto vertical (#7280):** `crates/edit/src/text/rewrite.rs` — formatar só uma parte de uma coluna de texto vertical é recusado, em vez de desarrumar a coluna.
+- **Xadrez:** nenhum dos dois trechos é usado pela leitura dos livros nem pelas exportações do xadrez (o DOCX e o RTF delas saem de `reading_flow`).
