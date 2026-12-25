@@ -11,13 +11,15 @@
 //! interface's "Chess" and "Exercise" are in its language). **Add the bookmarks** makes a new
 //! first bookmark holding the tree (`Edit::AddBookmarkTree`, "Add chess bookmarks" in Undo); the
 //! bookmarks there stay, but for the tree made before: a box, shown when there is one and on by
-//! default, replaces it where it stands. A document that doesn't allow assembling refuses it with the engine's
+//! default, replaces it where it stands. **Save the index of games…** writes the book's games
+//! (players, event, date, result, ECO, page) as CSV or Markdown, by the name's extension, and
+//! leaves the dialog open. A document that doesn't allow assembling refuses it with the engine's
 //! reason, as every bookmark edit.
 
 use egui::RichText;
 use pdfcraft_engine::DocId;
-use pdfcraft_engine::chess::pdfcraft_chessvision::doc::ChessDoc;
-use pdfcraft_engine::chess::pdfcraft_chessvision::doc::bookmarks::{self, BookEntry, EntryKind, Include, MAX_TITLE_CHARS};
+use pdfcraft_engine::chess::pdfcraft_chessvision::doc::bookmarks::{self, BookEntry, EntryKind, Include, IndexRow, MAX_TITLE_CHARS};
+use pdfcraft_engine::chess::pdfcraft_chessvision::doc::{ChessDoc, PageLabel};
 
 use crate::PdfCraftApp;
 
@@ -36,13 +38,16 @@ pub(crate) struct BookmarksPreview {
     replace: bool,
     /// The outline for `include`, made again when it changes.
     entries: Vec<BookEntry>,
+    /// The index of the book's games, whatever `include` leaves out.
+    index: Vec<IndexRow>,
 }
 
 impl BookmarksPreview {
     fn new(doc: DocId, generation: u64, read: ChessDoc, made_before: bool) -> BookmarksPreview {
         let include = Include::default();
         let entries = bookmarks::outline(&read, include, tl!("Exercise"));
-        BookmarksPreview { doc, generation, read, include, title: tl!("Chess").to_owned(), made_before, replace: true, entries }
+        let index = bookmarks::game_index(&read);
+        BookmarksPreview { doc, generation, read, include, title: tl!("Chess").to_owned(), made_before, replace: true, entries, index }
     }
 
     fn count(&self, kind: EntryKind) -> usize {
@@ -106,6 +111,63 @@ impl PdfCraftApp {
     }
 }
 
+/// The index of a book's games, ready to be written in the format the file's name asks for.
+struct GamesIndex {
+    rows: Vec<IndexRow>,
+    /// The pages as the book numbers them, by page index.
+    labels: Vec<String>,
+    /// The document's name, for the Markdown's heading.
+    title: String,
+}
+
+impl GamesIndex {
+    /// Markdown for a name ending in `.md` or `.markdown`; else CSV, with the byte order mark
+    /// Excel needs to read its accents.
+    fn bytes(&self, path: &std::path::Path) -> Vec<u8> {
+        let markdown = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"));
+        if markdown {
+            return bookmarks::index_markdown(&self.rows, &self.labels, &self.title).into_bytes();
+        }
+        [pdfcraft_engine::chess::pdfcraft_chess::pgn::BOM, bookmarks::index_csv(&self.rows, &self.labels).as_bytes()].concat()
+    }
+}
+
+impl PdfCraftApp {
+    /// Save the index of games…: ask where (a download on the web), then write it there.
+    fn save_games_index(&mut self, preview: &BookmarksPreview) {
+        if !self.may_copy(preview.doc) {
+            return;
+        }
+        let Some(doc) = self.session.get(preview.doc) else { return };
+        let labels: Vec<String> = doc.info.pages.iter().map(|p| p.label.clone()).collect();
+        let title = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_owned();
+        let name = format!("{title}.games.csv");
+        let index = GamesIndex { rows: preview.index.clone(), labels: PageLabel::with_folios(&labels, &preview.read), title };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let dialog = craft::host::PickRequest::save("chess-games-index")
+                .title(tl!("Save the index of games…").to_string())
+                .filter("CSV", &["csv"])
+                .filter("Markdown", &["md"])
+                .file_name(name);
+            self.pick_first(dialog, None, move |app, _, path| app.write_games_index(&index, &path));
+        }
+        #[cfg(target_arch = "wasm32")]
+        self.write_games_index(&index, std::path::Path::new(&name));
+    }
+
+    /// Write `index` to `path` (a download on the web), and say so.
+    fn write_games_index(&mut self, index: &GamesIndex, path: &std::path::Path) {
+        let shown = path.display().to_string();
+        match self.host.files().write(path, &index.bytes(path), craft::host::WriteIntent::SaveAs) {
+            Ok(_) => {
+                self.inform(crate::i18n::fmt(tl!("Index of games saved to {path}: {n}."), &[("path", &shown), ("n", &index.rows.len().to_string())]))
+            }
+            Err(e) => self.post_error_fmt("Couldn't write {name}: {e}", &[("name", &shown), ("e", &e.to_string())]),
+        }
+    }
+}
+
 /// The preview of the book's bookmarks, a dialog: the kinds, the bookmark's name and the tree,
 /// then Add the bookmarks or Cancel (Esc, a click outside).
 pub(crate) fn prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
@@ -116,6 +178,7 @@ pub(crate) fn prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
     }
     let t = crate::theme::Tokens::get(ctx);
     let mut answer = None;
+    let mut save_index = false;
     let shown = crate::widgets::show_titled_modal(ctx, "chess-bookmarks", tl!("The book's bookmarks"), |ui| {
         ui.set_max_width(520.0);
         let counts = crate::i18n::fmt(
@@ -165,6 +228,9 @@ pub(crate) fn prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             if add.clicked() {
                 answer = Some(true);
             }
+            // Only a file: the dialog stays, for the bookmarks.
+            let index = ui.add_enabled_ui(!preview.index.is_empty(), |ui| crate::widgets::pill_button(ui, tl!("Save the index of games…"), false));
+            save_index = index.inner.clicked();
             // The keyboard starts on the answer that changes nothing.
             let cancel = crate::widgets::pill_button(ui, tl!("Cancel"), true);
             crate::widgets::dialog_focus(&cancel);
@@ -173,7 +239,9 @@ pub(crate) fn prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             }
         });
     });
-    if answer.is_none() && shown.should_close() {
+    if save_index {
+        app.save_games_index(&preview);
+    } else if answer.is_none() && shown.should_close() {
         answer = Some(false);
     }
     match answer {

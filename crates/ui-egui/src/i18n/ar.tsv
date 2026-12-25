@@ -1362,6 +1362,8 @@ the move's comment	Move comment	تعليق النقلة
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	أُضيفت إشارات مرجعية تحت «{title}»: {n}. تراجع يزيلها.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	أُعيد إنشاء الإشارات المرجعية تحت «{title}»: {n}. تراجع يعيد السابقة.
 	Replace the chess bookmarks made before	استبدال إشارات الشطرنج المرجعية المنشأة سابقًا
+	Save the index of games…	حفظ فهرس المباريات…
+	Index of games saved to {path}: {n}.	حُفظ فهرس المباريات في {path}: {n}.
 	More board actions	إجراءات أخرى للرقعة
 	Back to the moves	العودة إلى النقلات
 	Back to the moves (Esc)	العودة إلى النقلات (Esc)

@@ -1359,6 +1359,8 @@ the move's comment	Move comment	Bình luận của nước đi
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Đã thêm dấu trang dưới “{title}”: {n}. Hoàn tác sẽ gỡ chúng.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Đã tạo lại dấu trang dưới “{title}”: {n}. Hoàn tác sẽ đưa các dấu trang trước trở lại.
 	Replace the chess bookmarks made before	Thay các dấu trang cờ vua đã tạo trước đó
+	Save the index of games…	Lưu mục lục ván đấu…
+	Index of games saved to {path}: {n}.	Đã lưu mục lục ván đấu vào {path}: {n}.
 	More board actions	Thao tác khác với bàn cờ
 	Back to the moves	Về các nước đi
 	Back to the moves (Esc)	Về các nước đi (Esc)

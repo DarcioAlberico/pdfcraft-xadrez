@@ -75,10 +75,14 @@ fn no_piece_model() {
 }
 
 fn harness() -> Harness<'static, PdfCraftApp> {
+    harness_with(crate::support::inline_chess_app)
+}
+
+fn harness_with(app: impl FnOnce() -> PdfCraftApp + 'static) -> Harness<'static, PdfCraftApp> {
     no_piece_model();
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 1000.0)).with_step_dt(0.1).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
-        let mut app = crate::support::inline_chess_app();
+        let mut app = app();
         app.set_option(&egui::Context::default(), "language", "en").unwrap();
         app.open_bytes(&egui::Context::default(), "book.pdf", None, book()).unwrap();
         app.set_option(&egui::Context::default(), "left", "closed").unwrap();
@@ -216,6 +220,62 @@ fn the_books_bookmarks_made_again_replace_the_earlier_ones() {
         h.run_steps(2);
         assert_eq!(top(&h), left, "one step undone");
     }
+}
+
+/// A picture of the window, when `PDFCRAFT_CHESS_SHOTS` names a folder.
+fn shot(h: &mut Harness<'static, PdfCraftApp>, name: &str) {
+    if let Ok(dir) = std::env::var("PDFCRAFT_CHESS_SHOTS") {
+        h.render().unwrap().save(std::path::Path::new(&dir).join(name)).unwrap();
+    }
+}
+
+/// The index of the book's games from the dialog: CSV (with the mark Excel needs) or Markdown as
+/// the name's extension says, whatever kinds the bookmarks leave out; the document is not changed
+/// and the dialog stays. A cancelled picker writes nothing, a failed write is said.
+#[test]
+fn the_index_of_games_is_saved_from_the_dialog() {
+    use craft::host::{Host, InlineJobs, Picked, ScriptedFiles};
+    use std::path::Path;
+    use std::sync::Arc;
+    let (csv, md, bad) = (Path::new("out/games.csv"), Path::new("out/games.MD"), Path::new("out/full.csv"));
+    let paths = |p: &Path| Picked::Paths(vec![p.to_path_buf()]);
+    let files = Arc::new(ScriptedFiles::answering([paths(csv), paths(md), Picked::Cancelled, paths(bad)]).failing_writes(bad));
+    let host = Host::builder(support::app_info()).files(files.clone()).jobs(Arc::new(InlineJobs)).build();
+    let mut h = harness_with(move || {
+        let mut app = support::test_app(Arc::new(host));
+        app.run_inline = true;
+        app
+    });
+    assert!(h.state_mut().execute(&egui::Context::default(), "chess.bookmarks"));
+    h.run_steps(2);
+    support::wait_until(&mut h, "the book read", |app| app.chess.long.is_none());
+    h.run_steps(2);
+    // The games are left out of the bookmarks, not of their index.
+    h.get_by_label("Games").click();
+    h.run_steps(2);
+    shot(&mut h, "bookmarks-dialog.png");
+    let save = |h: &mut Harness<'static, PdfCraftApp>| {
+        h.get_by_label("Save the index of games…").click();
+        h.run_steps(4);
+        h.state().said().unwrap_or_default().to_owned()
+    };
+    let said = save(&mut h);
+    assert!(said.contains("Index of games saved to") && said.ends_with("games.csv: 3."), "{said}");
+    let text = String::from_utf8(files.file(csv).unwrap()).unwrap();
+    assert!(text.starts_with("\u{feff}number,white,black,"), "{text}");
+    assert!(text.contains("3,\"Carlsen, Magnus\",\"Anand, Viswanathan\",Chennai,"), "{text}");
+    assert_eq!(files.requests()[0].file_name.as_deref(), Some("book.games.csv"));
+    save(&mut h);
+    let text = String::from_utf8(files.file(md).unwrap()).unwrap();
+    assert!(text.starts_with("# Index of games: book\n") && text.contains("| 3 | Carlsen, Magnus | Anand, Viswanathan |"), "{text}");
+    save(&mut h);
+    assert_eq!(files.written().len(), 2, "a cancelled picker writes nothing");
+    save(&mut h);
+    assert!(files.file(bad).is_none());
+    assert!(h.query_all_by_label_contains("Couldn't write").count() > 0, "a failed write is said");
+    h.get_by_label("Title of the bookmark");
+    let (_, id) = h.state().active_ids().unwrap();
+    assert_eq!(h.state().session.get(id).unwrap().can_undo(), None, "the document is not changed");
 }
 
 /// Plan A9-G3c with N6: reading the book for its bookmarks keeps what the reading taught of the

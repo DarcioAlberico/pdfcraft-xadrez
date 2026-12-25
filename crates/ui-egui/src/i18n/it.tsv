@@ -1337,6 +1337,8 @@ the move's comment	Move comment	Commento della mossa
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Segnalibri aggiunti sotto «{title}»: {n}. Annulla li toglie.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Segnalibri ricreati sotto «{title}»: {n}. Annulla ripristina i precedenti.
 	Replace the chess bookmarks made before	Sostituisci i segnalibri di scacchi creati prima
+	Save the index of games…	Salva l’indice delle partite…
+	Index of games saved to {path}: {n}.	Indice delle partite salvato in {path}: {n}.
 	More board actions	Altre azioni della scacchiera
 	Back to the moves	Torna alle mosse
 	Back to the moves (Esc)	Torna alle mosse (Esc)

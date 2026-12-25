@@ -1351,6 +1351,8 @@ the move's comment	Move comment	Жүріс түсініктемесі
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	«{title}» астына бетбелгілер қосылды: {n}. Болдырмау оларды алып тастайды.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	«{title}» астында бетбелгілер қайта жасалды: {n}. Болдырмау бұрынғыларын қайтарады.
 	Replace the chess bookmarks made before	Бұрын жасалған шахмат бетбелгілерін ауыстыру
+	Save the index of games…	Партиялар көрсеткішін сақтау…
+	Index of games saved to {path}: {n}.	Партиялар көрсеткіші {path} ішіне сақталды: {n}.
 	More board actions	Тақтаның басқа әрекеттері
 	Back to the moves	Жүрістерге оралу
 	Back to the moves (Esc)	Жүрістерге оралу (Esc)

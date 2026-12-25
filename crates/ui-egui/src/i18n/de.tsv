@@ -1339,6 +1339,8 @@ the move's comment	Move comment	Kommentar des Zugs
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Lesezeichen unter „{title}“ hinzugefügt: {n}. Rückgängig entfernt sie.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Lesezeichen unter „{title}“ neu erstellt: {n}. Rückgängig holt die früheren zurück.
 	Replace the chess bookmarks made before	Früher erstellte Schach-Lesezeichen ersetzen
+	Save the index of games…	Partienverzeichnis speichern…
+	Index of games saved to {path}: {n}.	Partienverzeichnis gespeichert in {path}: {n}.
 	More board actions	Weitere Brett-Aktionen
 	Back to the moves	Zurück zu den Zügen
 	Back to the moves (Esc)	Zurück zu den Zügen (Esc)
