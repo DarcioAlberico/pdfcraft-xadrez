@@ -575,7 +575,9 @@ impl PdfCraftApp {
         let Some(view) = self.views.get(vi) else { return };
         let id = view.id;
         let Some((page, selected)) = view.selection_glyphs() else { return };
-        let Some(text) = view.texts.get(&page).cloned() else { return };
+        let Some(text) = view.session.texts.get(&page).cloned() else { return };
+        // Glyphs are read page by page: a selection across pages gives its first page's.
+        let across = view.selection_across_pages();
         let snapped = snap_to_tokens(&text, &selected);
         if snapped.iter().all(|&i| text.glyphs.get(i).is_none_or(|g| g.text.trim().is_empty())) {
             return;
@@ -583,6 +585,9 @@ impl PdfCraftApp {
         // Capturing reads the document's content: its copy permission applies.
         if !self.may_copy(id) {
             return;
+        }
+        if across {
+            self.inform(tl!("The selection covers more than one page: only the text on its first page was captured."));
         }
         let geometry = self.session.get(id).and_then(|d| d.info.pages.get(page)).and_then(pdfcraft_engine::chess::geometry);
         let glyphs: Vec<TextGlyph> = snapped.iter().filter_map(|&i| text.glyphs.get(i).cloned()).collect();
@@ -890,6 +895,11 @@ pub(crate) fn page_overlay(
     generation: u64,
 ) -> Option<(Option<usize>, bool)> {
     let ctx = ui.ctx().clone();
+    // A measuring run of the page area takes its size only: areas shown and keys read here are the
+    // window's, and would be so twice a frame (a letter typed twice in the correction).
+    if craft::ui::runtime::measure::active(&ctx) {
+        return None;
+    }
     // A preview of a selection on a page that has changed since shows a state that is gone.
     if chess.capture.pending.as_ref().is_some_and(|p| p.request.doc == Some(view.id) && p.request.generation.is_some_and(|g| g != generation)) {
         chess.capture.pending = None;
@@ -900,23 +910,18 @@ pub(crate) fn page_overlay(
     let reading_area = crate::chess_ocr_area::reading(chess);
     let busy = chess.capture.job.is_some() || reading_area;
     let waiting = chess.capture.pending.is_some();
+    // Esc comes before this ([`take_escape`]).
     if !armed && !busy && !waiting {
         return None;
     }
     let free = !ctx.text_edit_focused() && !egui::Popup::is_any_open(&ctx);
-    if (armed || waiting || reading_area) && free && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        if !escape_preview(chess) {
-            chess.tools.tool = PgnTool::Navigate;
-        }
-        return None;
-    }
     let t = Tokens::get(&ctx);
     let mut apply = None;
     if waiting && (std::mem::take(&mut chess.capture.enter) || (free && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)))) {
         apply = chess.capture.pending.as_ref().map(|p| (p.choice, false));
     }
     if armed || busy {
-        egui::Area::new(egui::Id::new("chess-capture-chip"))
+        egui::Area::new(egui::Id::unique("chess-capture-chip"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::RIGHT_TOP)
             .fixed_pos(pos2(area.right() - 16.0, area.top() + 10.0))
@@ -1031,7 +1036,7 @@ fn preview_area(ctx: &egui::Context, t: &Tokens, area: Rect, chess: &mut ChessSt
     let action = chess.capture.pending.as_mut().and_then(|p| {
         let (pivot, at) = preview_place(area, p, view);
         let mut action = None;
-        egui::Area::new(egui::Id::new("chess-capture-preview")).order(egui::Order::Foreground).pivot(pivot).fixed_pos(at).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("chess-capture-preview")).order(egui::Order::Foreground).pivot(pivot).fixed_pos(at).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_max_width(440.0);
                 action = preview(ui, t, p, &mut typing);
@@ -1053,7 +1058,7 @@ fn preview(ui: &mut egui::Ui, t: &Tokens, p: &mut Pending, typing: &mut crate::c
         if p.plan.places().nth(1).is_some() {
             let label = ui.label(RichText::new(tl!("Insert in")).small().color(t.text_muted));
             let shown = c.map(|c| headline(c, captured_by(c, p.request.mode))).unwrap_or_default();
-            let combo = egui::ComboBox::from_id_salt("chess-capture-fit").selected_text(shown).show_ui(ui, |ui| {
+            let combo = crate::widgets::combo("chess-capture-fit").selected_text(shown).show_ui(ui, |ui| {
                 for (i, other) in p.plan.places() {
                     let moves = crate::i18n::fmt(tl!("moves: {n}"), &[("n", &other.played.to_string())]);
                     let label = format!("{} · {moves}", headline(other, captured_by(other, p.request.mode)));
@@ -1069,13 +1074,13 @@ fn preview(ui: &mut egui::Ui, t: &Tokens, p: &mut Pending, typing: &mut crate::c
             let on = p.renumbering();
             let back = p.place.filter(|_| on);
             let r = ui.add_enabled_ui(!on || back.is_some(), |ui| ui.selectable_label(on, tl!("Renumber"))).inner;
-            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, tl!("Renumber")));
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tl!("Renumber")));
             if r.clicked() {
                 action = Some(PreviewAction::Choose(if on { back.unwrap_or(renumber) } else { renumber }));
             }
         }
         let label = ui.label(RichText::new(tl!("Piece letters")).small().color(t.text_muted));
-        let combo = egui::ComboBox::from_id_salt("chess-capture-lang").selected_text(endonym(p.request.lang)).show_ui(ui, |ui| {
+        let combo = crate::widgets::combo("chess-capture-lang").selected_text(endonym(p.request.lang)).show_ui(ui, |ui| {
             for lang in Lang::ALL {
                 if ui.selectable_label(lang == p.request.lang, endonym(lang)).clicked() && lang != p.request.lang {
                     action = Some(PreviewAction::Lang(lang));
@@ -1282,6 +1287,23 @@ pub(crate) fn take_enter(chess: &mut ChessState, events: &mut Vec<egui::Event>, 
     });
 }
 
+/// Take Esc out of the main window's raw `events` while a capture tool is armed, a capture waits
+/// for the user or an area is being read: it drops the area or closes the preview, or else puts the
+/// tool away. Before the page's own tool, which would let go of the selection on it. Nothing is
+/// taken when `skip` (a dialog, a menu or a text field has the keyboard, or a button is held on the
+/// page, whose drag Esc cancels).
+pub(crate) fn take_escape(chess: &mut ChessState, events: &mut Vec<egui::Event>, skip: bool) {
+    let armed = mode_of(chess.tools.tool).is_some();
+    if skip || !(armed || chess.capture.pending.is_some() || crate::chess_ocr_area::reading(chess)) {
+        return;
+    }
+    let before = events.len();
+    events.retain(|e| !matches!(e, egui::Event::Key { key: Key::Escape, pressed: true, modifiers, .. } if modifiers.is_none()));
+    if events.len() != before && !escape_preview(chess) {
+        chess.tools.tool = PgnTool::Navigate;
+    }
+}
+
 // ─── Text already captured (§4.3.5) ──────────────────────────────────────────────────────────
 
 /// The text already captured, as boxes: page, and box in user space.
@@ -1374,7 +1396,7 @@ pub(crate) fn popup_settings(ui: &mut egui::Ui, chess: &mut ChessState) {
         }
     });
     // Named by its words, without the submenu's arrow.
-    paste.response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Paste as")));
+    paste.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Paste as")));
     ui.add(crate::widgets::checkbox(&mut chess.capture.show_captured, tl!("Underline captured text on the page")));
 }
 
@@ -1437,7 +1459,7 @@ impl crate::canvas::DocView {
     /// The glyph ranges of page `page` whose text is `needle` (case-insensitive), for tests and
     /// automation that aim a selection; empty while the page's text layer is not loaded.
     pub fn text_matches(&self, page: usize, needle: &str) -> Vec<std::ops::Range<usize>> {
-        self.texts.get(&page).map(|t| t.find(needle)).unwrap_or_default()
+        self.session.texts.get(&page).map(|t| t.find(needle)).unwrap_or_default()
     }
 }
 

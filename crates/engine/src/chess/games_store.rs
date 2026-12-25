@@ -758,7 +758,12 @@ pub fn instance_alive(dir: &std::path::Path, name: &str) -> bool {
 /// Version 1, `<cid>.games` (PGN toolbar spec §4.7, D10, kept until plan A9-G3b): read, to bring
 /// its games in, never written.
 pub mod v1 {
-    use super::*;
+    use serde::Deserialize;
+    use serde_json::{Map, Value};
+
+    use super::{FORMAT, GameRecord, GamesFile, MAX_RECORDS, MAX_TRASHED, MAX_TRASHED_PGN, MoveComments, MoveSource, Trashed};
+    use crate::chess::corrections::{DocRecord, hash_hex};
+    use crate::chess::pdfcraft_chessvision::doc::DiagramAt;
 
     /// Longest first line read.
     pub const MAX_HEADER_BYTES: usize = 64 << 10;

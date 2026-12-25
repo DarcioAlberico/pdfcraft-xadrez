@@ -350,7 +350,7 @@ impl PdfCraftApp {
             if self.chess_window.tab == ChessWindowTab::Board {
                 self.chess_window.tab = ChessWindowTab::Diagrams;
             }
-        } else if self.right != Some(RightPanel::Chess) {
+        } else if self.right() != Some(RightPanel::Chess) {
             self.choose_right_panel(Some(RightPanel::Chess));
         }
     }
@@ -412,10 +412,10 @@ impl PdfCraftApp {
             return;
         }
         // Whether the column showed the board as it left (plan A9-I0a), for docking back.
-        self.chess_window.docked_front = self.right == Some(RightPanel::Chess) && self.chess.tab == ChessTab::Board;
+        self.chess_window.docked_front = self.right() == Some(RightPanel::Chess) && self.chess.tab == ChessTab::Board;
         // The window opens on what the column showed (plan A9-I0c: the whole column moves), the
         // Board tab being the moves beside the board in a wide one.
-        if self.right == Some(RightPanel::Chess) {
+        if self.right() == Some(RightPanel::Chess) {
             self.chess_window.tab = match self.chess.tab {
                 ChessTab::Diagrams => ChessWindowTab::Diagrams,
                 ChessTab::Text => ChessWindowTab::Text,
@@ -516,7 +516,7 @@ pub(crate) fn frame(app: &mut PdfCraftApp, ctx: &egui::Context) {
     }
     // The app commands the PGN tool rails asked for in the last frame (the Own window tool).
     for id in app.chess.tools.take_commands() {
-        app.execute(id);
+        app.execute(ctx, id);
     }
     if let Some(detach) = app.chess_window.request.take() {
         if detach {
@@ -692,7 +692,7 @@ fn embedded(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let wanted = w.size;
     let opened = *w.opened.get_or_insert_with(|| Opened::new(wanted, None));
     let chrome = w.chrome.unwrap_or_else(|| chrome_estimate(ctx));
-    let id = egui::Id::new(("pdfcraft-chess-window", w.generation));
+    let id = egui::Id::unique(("pdfcraft-chess-window", w.generation));
     if std::mem::take(&mut w.raise) {
         ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
     }
@@ -800,7 +800,7 @@ fn contents(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     // What the chess panel shows of the book's PGN, which the session holds (plan A9-I1b).
     let mut pgn = app.active_ids().map(|(_, id)| app.book_pgn_view(id));
     let open = app.active_ids().and_then(|(vi, id)| {
-        let page = app.views.get(vi)?.current;
+        let page = app.views.get(vi)?.current();
         let doc = app.session.get(id)?;
         let pgn = pgn.take().unwrap_or_default();
         Some(OpenDoc { id, info: &doc.info, stamp: app.session.chess_stamp(id), origin: app.session.chess_origin(id), page, editor_here, pgn })
@@ -952,7 +952,9 @@ fn side_tab(
 /// After a window's pass whose texture changes were never uploaded: install the fonts again (a
 /// new font atlas, uploaded whole) and load the board's pictures and the icons again.
 fn recover_textures(app: &mut PdfCraftApp, ctx: &egui::Context) {
-    let mut fonts = crate::theme::installed_font_definitions(app.fonts_cjk);
+    // The faces egui lays out with now, the ones found on demand among them.
+    let mut fonts = ctx.fonts(|f| f.definitions().clone());
+    fonts.font_data.remove("pdfcraft-atlas-refresh");
     // `set_fonts` ignores definitions equal to the current ones: a face no family uses makes
     // these differ (each refresh flips it), so the atlas is built and uploaded anew.
     if let Some(data) = fonts.font_data.values().next().cloned() {
@@ -1040,7 +1042,7 @@ mod tests {
         let place_fields = ["outer", "scale", "monitor"];
         let monitors = [Monitor::new(0.0, 0.0, 1920.0, 1080.0, 1.0).unwrap(), place().monitor.unwrap()];
         let main = MainWindow { outer: Rect::from_min_size(Pos2::new(100.0, 50.0), vec2(1200.0, 900.0)), scale: 1.0 };
-        let mut app = PdfCraftApp::new();
+        let mut app = PdfCraftApp::for_unit_tests();
         for round in 0..2000 {
             let v = if round % 2 == 0 {
                 random_value(&mut rng, 3)
@@ -1105,10 +1107,10 @@ mod tests {
     fn a_window_without_a_surface_docks_back_once_with_a_notice() {
         let ctx = egui::Context::default();
         ctx.set_embed_viewports(false);
-        crate::theme::install_fonts(&ctx);
+        ctx.set_fonts(crate::theme::font_definitions());
         ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+        let mut app = PdfCraftApp::for_unit_tests();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
         app.ctx = Some(ctx.clone());
         app.show_chess_board();
         let asked = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -1122,7 +1124,7 @@ mod tests {
         pass(&ctx, &mut app);
         assert_eq!(asked.get(), 1, "asked right after the window's pass");
         assert!(!app.chess_window_detached(), "docked back");
-        assert_eq!((app.right, app.chess.tab), (Some(RightPanel::Chess), ChessTab::Board), "the column's Board tab, as it was");
+        assert_eq!((app.right(), app.chess.tab), (Some(RightPanel::Chess), ChessTab::Board), "the column's Board tab, as it was");
         let notice = app.take_said().unwrap_or_default();
         assert!(notice.contains("couldn't open in its own window"), "{notice}");
         // No second try in this session: the command is refused and says why.
@@ -1139,10 +1141,10 @@ mod tests {
     fn another_windows_surface_failure_leaves_the_board_out() {
         let ctx = egui::Context::default();
         ctx.set_embed_viewports(false);
-        crate::theme::install_fonts(&ctx);
+        ctx.set_fonts(crate::theme::font_definitions());
         ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
+        let mut app = PdfCraftApp::for_unit_tests();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
         app.ctx = Some(ctx.clone());
         app.watch_surface_failures(Box::new(|| vec![ViewportId::from_hash_of("another window")]));
         app.toggle_chess_window();

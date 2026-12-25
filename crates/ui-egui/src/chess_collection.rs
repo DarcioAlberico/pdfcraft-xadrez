@@ -1464,7 +1464,7 @@ impl ChessGames {
     /// the recovery folder's `chess/games`, bringing in the `<id>.games` files of before kept beside
     /// it; then take back the games kept for no document.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn autosave_to_files(&mut self, recovery: &crate::RecoveryStore) {
+    pub(crate) fn autosave_to_files(&mut self, recovery: &crate::ChessInstances) {
         let dir = match self.games_dir.clone() {
             Some(dir) => dir,
             None => {
@@ -1476,11 +1476,6 @@ impl ChessGames {
         self.store = Store::Files(chess_autosave::FileStore::new(dir, recovery.clone()));
         self.take_back_no_document();
     }
-
-    /// The web build has no folders: its games are kept in eframe's `Storage`
-    /// ([`Self::autosave_to_storage`]).
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn autosave_to_files(&mut self, _recovery: &crate::RecoveryStore) {}
 
     /// Keep the games in the folder `dir` (plan A9-G3b: the app's data folder's `chess/games`),
     /// after bringing in the `<id>.games` files earlier builds kept in `earlier`, which are only
@@ -2340,7 +2335,7 @@ pub(crate) fn games_list(ui: &mut egui::Ui, t: &Tokens, games: &mut ChessGames) 
                 let mut r = ui.small_button(save_shown.as_str());
                 if save_shown != save_all {
                     r = r.on_hover_text(save_all);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, save_all));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, save_all));
                 }
                 list.see(&r);
                 if r.clicked() {
@@ -2360,7 +2355,7 @@ pub(crate) fn games_list(ui: &mut egui::Ui, t: &Tokens, games: &mut ChessGames) 
                 list.see(&r);
                 let what = tl!("The games of the list as a book, a page each, with their diagrams.");
                 let r = r.on_hover_text(if book_shown == as_book { what.to_owned() } else { format!("{as_book}\n{what}") });
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, as_book));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, as_book));
                 if let Some(format) = picked.and_then(|p| p.inner) {
                     action = Some(GamesAction::ExportBook(format));
                 }
@@ -2369,7 +2364,7 @@ pub(crate) fn games_list(ui: &mut egui::Ui, t: &Tokens, games: &mut ChessGames) 
         list.reveal = None;
         // At least the rows' height (as the last frame measured it), up to the list's own: the
         // panel's notation takes the height left, which would otherwise leave the list a row.
-        let tall_id = ui.id().with("chess-games-list-height");
+        let tall_id = ui.scope_id().with("chess-games-list-height");
         let tall = ui.ctx().data(|d| d.get_temp::<f32>(tall_id)).filter(|h| h.is_finite()).unwrap_or(0.0).clamp(0.0, LIST_HEIGHT);
         let shown = egui::ScrollArea::vertical()
             .id_salt("chess-games-list")
@@ -2431,7 +2426,7 @@ fn game_row(ui: &mut egui::Ui, list: &mut ListState, c: &ChessCollection, i: usi
     let text = if active && !selected { egui::RichText::new(name.as_str()).strong() } else { egui::RichText::new(name.as_str()) };
     // The row's buttons show while the pointer is on the row (as the last frame left it) or the
     // keyboard is on the row or its buttons.
-    let lit_id = ui.id().with("chess-game-row");
+    let lit_id = ui.scope_id().with("chess-game-row");
     let lit = ui.ctx().data(|d| d.get_temp::<bool>(lit_id)).unwrap_or(false);
     let mut chosen = None;
     let mut focused = false;
@@ -2727,7 +2722,7 @@ fn with_note(message: String, note: Option<String>) -> String {
 /// Ask for a new game from the position of move `node` of the game shown (a move's menu in the
 /// notation): the app makes it at the next frame.
 pub(crate) fn ask_new_game_from(ctx: &egui::Context, node: NodeId) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(NEW_GAME_FROM), node));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(NEW_GAME_FROM), node));
     ctx.request_repaint();
 }
 
@@ -2773,7 +2768,7 @@ impl PdfCraftApp {
         let now = self.ctx.as_ref().map_or(0.0, |c| c.input(|i| i.time));
         self.sync_chess_docs();
         // "New game from this position" in a move's menu.
-        let asked = self.ctx.as_ref().and_then(|c| c.data_mut(|d| d.remove_temp::<NodeId>(egui::Id::new(NEW_GAME_FROM))));
+        let asked = self.ctx.as_ref().and_then(|c| c.data_mut(|d| d.remove_temp::<NodeId>(egui::Id::unique(NEW_GAME_FROM))));
         if let Some(node) = asked {
             self.chess_games_action(GamesAction::NewFrom(Some(node)));
         }
@@ -3197,8 +3192,8 @@ impl PdfCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let image_dir = options.image_dir.clone();
-            let dialog = rfd::AsyncFileDialog::new().add_filter(format.name(), &[format.extension()]).set_file_name(&name);
-            self.ask_one(crate::pickers::Ask::Save(dialog), None, move |app, dest| {
+            let dialog = craft::host::PickRequest::save("chess-games").filter(format.name(), &[format.extension()]).file_name(&name);
+            self.pick_first(dialog, None, move |app, _, dest| {
                 let shown = dest.file_name().map_or_else(|| name.clone(), |n| n.to_string_lossy().into_owned());
                 if !book.images.is_empty() {
                     let dir = dest.with_file_name(&image_dir);
@@ -3212,7 +3207,7 @@ impl PdfCraftApp {
                     for (rel, png) in &book.images {
                         let Some(file) = std::path::Path::new(rel).file_name() else { continue };
                         let target = dir.join(file);
-                        if let Err(e) = crate::editing::write_atomically(&target.to_string_lossy(), png) {
+                        if let Err(e) = craft::atomic::atomic_write(&target, png) {
                             return app.post_error_fmt_for(
                                 "games-pgn",
                                 "Couldn't write {name}: {e}",
@@ -3221,7 +3216,7 @@ impl PdfCraftApp {
                         }
                     }
                 }
-                match crate::editing::write_atomically(&dest.to_string_lossy(), &book.bytes) {
+                match craft::atomic::atomic_write(&dest, &book.bytes) {
                     Ok(()) => {
                         app.games_saved(with_note(crate::i18n::fmt(tl!("Exported to {path}"), &[("path", &dest.display().to_string())]), left_out))
                     }
@@ -3231,7 +3226,7 @@ impl PdfCraftApp {
         }
         // On the web the file is downloaded (Markdown without its diagram images).
         #[cfg(target_arch = "wasm32")]
-        match crate::editing::download(&name, &book.bytes) {
+        match self.download(&name, &book.bytes) {
             Ok(()) => self.games_saved(with_note(crate::i18n::fmt(tl!("Exported to {path}"), &[("path", &name)]), left_out)),
             Err(e) => self.post_error_fmt_for("games-pgn", "Couldn't save {name}: {e}", &[("name", &name), ("e", &e.to_string())]),
         }
@@ -3360,10 +3355,10 @@ impl PdfCraftApp {
         let bytes = pgn::encode(&text, self.chess.games.pgn_bom);
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = rfd::AsyncFileDialog::new().add_filter("PGN", &["pgn"]).set_file_name(&name);
-            self.ask_one(crate::pickers::Ask::Save(dialog), None, move |app, dest| {
+            let dialog = craft::host::PickRequest::save("chess-games").filter("PGN", &["pgn"]).file_name(&name);
+            self.pick_first(dialog, None, move |app, _, dest| {
                 let shown = dest.file_name().map_or_else(|| name.clone(), |n| n.to_string_lossy().into_owned());
-                match crate::editing::write_atomically(&dest.to_string_lossy(), &bytes) {
+                match craft::atomic::atomic_write(&dest, &bytes) {
                     Ok(()) => {
                         if let Some((cid, fp)) = whole {
                             app.chess.games.left.insert(cid, fp);
@@ -3375,7 +3370,7 @@ impl PdfCraftApp {
             });
         }
         #[cfg(target_arch = "wasm32")]
-        match crate::editing::download(&name, &bytes) {
+        match self.download(&name, &bytes) {
             Ok(()) => {
                 if let Some((cid, fp)) = whole {
                     self.chess.games.left.insert(cid, fp);
@@ -3390,8 +3385,8 @@ impl PdfCraftApp {
     pub fn open_chess_pgn(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = rfd::AsyncFileDialog::new().add_filter("PGN", &["pgn", "txt"]);
-            self.ask(crate::pickers::Ask::Files(dialog), None, |app, paths| {
+            let dialog = craft::host::PickRequest::open_many("chess-games").filter("PGN", &["pgn", "txt"]);
+            self.pick_paths(dialog, None, |app, _, paths| {
                 for path in paths {
                     let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
                     match read_capped(&path) {
@@ -3968,9 +3963,9 @@ mod tests {
     fn app_with_store(tag: &str) -> (crate::PdfCraftApp, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("pdfcraft-chess-g8-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let mut app = crate::PdfCraftApp::new();
-        app.enable_recovery(crate::RecoveryStore::new(dir.clone()));
-        app.open_bytes("book.pdf", None, include_bytes!("../tests/data/form.pdf").to_vec()).unwrap();
+        let mut app = crate::PdfCraftApp::for_unit_tests();
+        app.enable_chess_autosave(crate::ChessInstances::new(dir.clone()));
+        app.open_bytes(&egui::Context::default(), "book.pdf", None, include_bytes!("../tests/data/form.pdf").to_vec()).unwrap();
         app.sync_chess_docs();
         (app, dir)
     }
@@ -3996,12 +3991,11 @@ mod tests {
         app.settle_chess_games();
         let ctx = egui::Context::default();
         assert!(!app.request_quit(&ctx), "Quit asks first");
-        assert!(!app.allow_quit);
         let p = app.chess.games_prompt.clone().expect("the question");
         assert_eq!((p.unsaved.doc, p.unsaved.games, p.then), (Some(doc), chess_autosave::MAX_GAMES + 1, AfterGames::Quit));
         assert_eq!(app.chess.games.why_not_kept(&p.unsaved.cid), Some("Too many games to autosave here: save them as PGN."));
         app.answer_chess_games(GamesAnswer::Cancel);
-        assert!(app.chess.games_prompt.is_none() && !app.allow_quit, "Cancel: nothing closes");
+        assert!(app.chess.games_prompt.is_none(), "Cancel: nothing closes");
         // Left as it is: not asked again until it changes.
         assert!(app.ask_chess_games(AfterGames::Quit));
         app.answer_chess_games(GamesAnswer::Leave);
@@ -4009,7 +4003,7 @@ mod tests {
         play(app.chess.games.collection_mut(), "e7e5");
         assert!(app.ask_chess_games(AfterGames::Quit), "changed since: asked again");
         app.answer_chess_games(GamesAnswer::Cancel);
-        app.request_close_tab(0);
+        app.request_close_tab(&egui::Context::default(), 0);
         assert_eq!(app.views.len(), 1, "closing asks first");
         assert_eq!(app.chess.games_prompt.as_ref().map(|p| p.then), Some(AfterGames::CloseTab(doc)));
         app.answer_chess_games(GamesAnswer::Leave);
@@ -4163,6 +4157,19 @@ mod tests {
         assert_eq!(games.history_step(false).as_deref(), Some("Delete game"));
         assert_eq!(names(games.collection()), ["1. e4", "1. d4 d5"]);
         assert!(!games.can_step(false));
+    }
+
+    /// Wave 10 U2: deleting the game shown, moving one and deleting them all are taken back too.
+    #[test]
+    fn undo_takes_back_the_shown_games_delete_a_move_and_the_last_delete() {
+        let mut games = ChessGames::default();
+        let c = games.collection_mut();
+        for m in ["e2e4", "d2d4"] {
+            c.add(GameEntry::new(board_with(&[m])));
+        }
+        assert!(c.switch_to(1));
+        play(c, "d7d5");
+        assert_eq!(names(c), ["1. e4", "1. d4 d5"]);
         // The game shown deleted: the one after it is shown; Undo shows it again, with its history.
         let c = games.collection_mut();
         assert!(c.switch_to(1) && c.delete(1));

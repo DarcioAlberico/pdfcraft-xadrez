@@ -57,7 +57,7 @@ fn hash_sizes(settable: Option<&Settable>) -> Vec<u32> {
 fn number_row(ui: &mut egui::Ui, name: &str, id: &str, value: &mut Option<u32>, values: &[u32], text: impl Fn(u32) -> String) {
     let label = ui.label(name);
     let shown = value.map_or_else(|| tl!("Engine's default").to_owned(), &text);
-    egui::ComboBox::from_id_salt(id)
+    crate::widgets::combo(id)
         .selected_text(shown)
         .show_ui(ui, |ui| {
             ui.selectable_value(value, None, tl!("Engine's default"));
@@ -128,10 +128,10 @@ pub(crate) fn section(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) {
 
 impl PdfCraftApp {
     /// Preferences ▸ Chess engine ▸ Choose folder…: the folder of the user's endgame tables (the
-    /// picker answers on a later frame; `pick_override` stands in for it in tests).
+    /// picker answers on a later frame).
     pub(crate) fn choose_chess_tables(&mut self) {
-        let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Endgame tables (Syzygy)"));
-        self.ask_one(crate::pickers::Ask::Folder(dialog), None, |app, path| {
+        let dialog = craft::host::PickRequest::folder("chess-tables").title(tl!("Endgame tables (Syzygy)"));
+        self.pick_first(dialog, None, |app, _, path| {
             let path = path.to_string_lossy().into_owned();
             // A folder whose name the engine could not be given as one command is refused there;
             // here it is not kept.

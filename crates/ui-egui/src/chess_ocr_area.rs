@@ -270,7 +270,7 @@ impl PdfCraftApp {
             return;
         }
         let Some((vi, id)) = self.active_ids() else { return };
-        let Some(page) = self.views.get(vi).map(|v| v.current) else { return };
+        let Some(page) = self.views.get(vi).map(crate::DocView::current) else { return };
         let Some(generation) = self.session.get(id).map(pdfcraft_engine::Document::edit_generation) else { return };
         let key = (id, page, generation);
         if self.chess.capture.area.decided == Some(key) {
@@ -298,7 +298,7 @@ impl PdfCraftApp {
         if let Some(t) = self.chess.text_of(id).filter(|t| t.page == page && Some(t.stamp) == stamp) {
             return Some(t.ocr || t.needs_ocr.is_some());
         }
-        let text = self.views.get(vi)?.texts.get(&page)?.clone();
+        let text = self.views.get(vi)?.session.texts.get(&page)?.clone();
         let quality = self.session.chess_layer_quality(id, page, &text)?;
         Some(quality != TextQuality::Good)
     }

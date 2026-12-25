@@ -3,7 +3,8 @@
 
 use serde_json::{Value, json};
 
-use crate::{CliError, OptionSpec, automation, flag, page_list, print_output, stdout_line, validate_options};
+use crate::commands::page_list;
+use crate::{CliError, OptionSpec, automation, flag, print_output, stdout_line, validate_options};
 
 const OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--root", takes_value: true },

@@ -37,6 +37,7 @@ pub fn drawn_char(glyph: &PieceGlyph) -> Option<char> {
 /// A TrueType font named `family` with a glyph for each of `chars`, mapped by a Unicode cmap, or
 /// by a symbol one at U+F000 + code when `symbol` (as the chess fonts of the 1990s are). Its
 /// OS/2 table says `fs_type`.
+#[allow(clippy::cognitive_complexity)]
 pub fn font(family: &str, chars: &str, symbol: bool, fs_type: u16) -> Vec<u8> {
     let mut chars: Vec<char> = chars.chars().filter(|c| !symbol || u32::from(*c) < 0x100).collect();
     chars.sort_unstable();

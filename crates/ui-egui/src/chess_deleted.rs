@@ -108,7 +108,7 @@ impl DeleteWatch {
                     ui.add(icons::image("trash-2", 14.0, t.text_muted));
                     ui.label(text);
                     let r = ui.button(tl!("Undo"));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Bring the deleted moves back")));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Bring the deleted moves back")));
                     undo = r.clicked();
                     dismiss = icons::button(ui, "x", 22.0, false, tl!("Dismiss")).clicked();
                 });

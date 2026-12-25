@@ -363,7 +363,7 @@ fn board_style(a: &Args) -> Result<BoardStyle> {
 
 impl Automation {
     /// A model's state for a reply; the reason names files relative to the root when confined.
-    fn model_json<T>(&self, state: &ModelState<T>) -> Value {
+    fn chess_model_json<T>(&self, state: &ModelState<T>) -> Value {
         let (word, reason) = chess::model_state(state);
         json!({ "state": word, "reason": reason.map(|r| self.shown_text(r)) })
     }
@@ -455,7 +455,7 @@ impl Automation {
         let models = chess::models(settings.models_dir.as_deref());
         let pages = self.chess_pages(a, &settings, true)?;
         let readings = || pages.iter().flat_map(|p| p.readings.iter().flatten());
-        let mut model = self.model_json(&models.pieces);
+        let mut model = self.chess_model_json(&models.pieces);
         if let Some(o) = model.as_object_mut() {
             o.insert("folder".into(), models.folder.as_ref().map(|f| self.path_json(f)).into());
             if models.folder.as_ref().is_some_and(|f| self.shown_path(f).1) {
@@ -1361,8 +1361,8 @@ impl Automation {
             .map(|p| self.path_json(p))
             .collect();
         Ok(json!({
-            "pieces": self.model_json(&models.pieces),
-            "glyphs": self.model_json(&models.glyphs),
+            "pieces": self.chess_model_json(&models.pieces),
+            "glyphs": self.chess_model_json(&models.glyphs),
             "piece_leftovers": leftovers,
             "folder": models.folder.as_ref().map(|f| self.path_json(f)),
             "outside_root": models.folder.as_ref().is_some_and(|f| self.shown_path(f).1),

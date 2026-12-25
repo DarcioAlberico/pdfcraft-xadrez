@@ -151,10 +151,23 @@ pub fn ago(at: u64) -> String {
     if at == 0 {
         return String::new();
     }
-    crate::combine_ui::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at))
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()).saturating_sub(at);
+    let (mins, hours, days) = (since / 60, since / 3600, since / 86_400);
+    let filled = |template: &str, n: u64| crate::i18n::fmt(template, &[("n", &n.to_string())]);
+    match () {
+        () if mins == 0 => tl!("just now").to_owned(),
+        () if hours == 0 => filled(tl!("{n} min ago"), mins),
+        () if days == 0 => filled(tl!("{n} h ago"), hours),
+        () if days == 1 => tl!("yesterday").to_owned(),
+        () if days < 7 => filled(tl!("{n} days ago"), days),
+        () => {
+            let (y, m, d) = pdfcraft_engine::civil_from_days(i64::try_from(at / 86_400).unwrap_or(0));
+            format!("{y:04}-{m:02}-{d:02}")
+        }
+    }
 }
 
-/// On the web the list says no time (the clock `combine_ui::ago` reads is the desktop's).
+/// On the web the list says no time (the clock read is the desktop's).
 #[cfg(target_arch = "wasm32")]
 pub fn ago(_at: u64) -> String {
     String::new()

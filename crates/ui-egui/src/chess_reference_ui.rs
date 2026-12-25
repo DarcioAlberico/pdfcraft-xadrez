@@ -562,8 +562,8 @@ impl PdfCraftApp {
         let Some((_, id)) = self.active_ids() else { return };
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = rfd::AsyncFileDialog::new().add_filter("PGN", &["pgn", "txt"]);
-            self.ask(crate::pickers::Ask::File(dialog), None, move |app, paths| {
+            let dialog = craft::host::PickRequest::open("chess-reference").filter("PGN", &["pgn", "txt"]);
+            self.pick_paths(dialog, None, move |app, _, paths| {
                 let Some(path) = paths.into_iter().next() else { return };
                 let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
                 match read_pgn(&path) {
@@ -906,7 +906,8 @@ impl PdfCraftApp {
             ));
         }
         let Some(page) = self.chess.editor.as_ref().filter(|e| e.doc == id).map(|e| e.page) else { return };
-        if self.views.get(vi).map(|v| v.current) != Some(page) || self.chess.reading.is_some() || self.session.chess_book_pgn(id).is_none() {
+        if self.views.get(vi).map(crate::DocView::current) != Some(page) || self.chess.reading.is_some() || self.session.chess_book_pgn(id).is_none()
+        {
             return;
         }
         let stamp = self.session.chess_stamp(id);

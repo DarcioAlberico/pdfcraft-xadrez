@@ -399,7 +399,7 @@ pub(crate) fn castling_fields(ui: &mut egui::Ui, c: &mut Castling) {
         for ((right, name), word) in rights.into_iter().zip([tl_ctx!("castling", "short"), tl_ctx!("castling", "long")]) {
             let r = ui.add(crate::widgets::checkbox(right, word)).on_hover_text(name);
             let on = *right;
-            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, name));
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, name));
         }
     }
 }
@@ -448,7 +448,7 @@ fn palette_button(ui: &mut egui::Ui, sprites: Option<&TextureHandle>, piece: Pie
         }
         None => ui.selectable_label(on, egui::RichText::new(piece_letter(piece)).monospace().strong()),
     };
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
     response.on_hover_text(name)
 }
 
@@ -568,6 +568,9 @@ pub(crate) fn board_view(
     };
     let (_, rect) = ui.allocate_space(egui::vec2(side, side));
     let response = ui.interact(rect, id, egui::Sense::click());
+    // The arrows walk the squares: egui does not move the keyboard with one it sees (an agent's).
+    let arrows = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+    ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
     ui.painter().image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
     if std::mem::take(&mut ed.focus) {
         response.request_focus();
@@ -586,7 +589,7 @@ pub(crate) fn board_view(
     if focused {
         crate::widgets::own_ring(ui.ctx(), id);
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, name));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, name));
     let here = crate::chess_diagram_keys::square_text(ed, ed.cursor);
     let frame = ed.frame(rect);
     // Not `id.with(n)`: egui names the board's tooltip `id.with(0)`.

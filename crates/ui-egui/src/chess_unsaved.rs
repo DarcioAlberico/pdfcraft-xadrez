@@ -80,13 +80,14 @@ impl PdfCraftApp {
             }
             GamesAnswer::Leave => {
                 self.chess.games.leave(&unsaved.cid);
+                let ctx = self.ctx.clone().unwrap_or_default();
                 match then {
                     AfterGames::CloseTab(id) => {
                         if let Some(i) = self.views.iter().position(|v| v.id == id) {
-                            self.request_close_tab(i);
+                            self.request_close_tab(&ctx, i);
                         }
                     }
-                    AfterGames::CloseAll => self.close_all(),
+                    AfterGames::CloseAll => self.close_all(&ctx),
                     AfterGames::Quit => {
                         if let Some(ctx) = self.ctx.clone() {
                             self.request_quit(&ctx);

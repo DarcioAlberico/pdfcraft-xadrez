@@ -103,8 +103,14 @@ pub struct ToolState {
     pub tool: PgnTool,
     /// The keys taken from this frame's input for the panel, in order.
     keys: Vec<(Key, Modifiers)>,
+    /// A key pressed with Alt held was taken for the panel, and Alt may still be down: letting it
+    /// go must not open the menu bar ([`keep_alt_from_the_menus`]).
+    pub(crate) alt_taken: bool,
     /// A rail was drawn since the last frame's input was read: only then are keys taken.
     rail_shown: bool,
+    /// Whether it was at this pass's raw input, for the keys an agent injected in it
+    /// ([`take_injected_keys`]).
+    rail_before: bool,
     /// The member each group shows (the last used), by group id.
     shown: Vec<(&'static str, usize)>,
     /// The group button held long enough to open its tools: its click when let go is not an action.
@@ -747,14 +753,83 @@ pub(crate) fn take_scope_keys(chess: &mut ChessState, ctx: &egui::Context, raw: 
     chess.tools.keys.clear();
     chess.games.drop_list_keys();
     let shown = std::mem::take(&mut chess.tools.rail_shown);
+    chess.tools.rail_before = shown;
+    chess.diagram_keys.tab_before = chess.diagram_keys.tab.take();
     // No panel since the last frame: nothing will take a request for the Move field (plan A9-N7a2).
     if !shown {
         chess.move_field.focus = false;
     }
+    take_shown_keys(chess, ctx, raw, blocked, shown);
+}
+
+/// The chess keys among the input the control channel injected for this pass, which joins it after
+/// [`take_scope_keys`] ran: an injected key reaches the chess keyboard as a pressed one does (plan
+/// A9-Q5, finding A6-19).
+pub(crate) fn take_injected_keys(chess: &mut ChessState, ctx: &egui::Context, blocked: bool) {
+    let mut events = ctx.input_mut(|i| std::mem::take(&mut i.events));
+    // The runtime has taken the arrows, Home, End, Page Up and Page Down off the pass for whoever has
+    // the keyboard: they are offered first here, and it keeps those the chess does not take.
+    let arrow = |e: &Event| matches!(e, Event::Key { key, pressed: true, .. } if window_move(*key).is_some());
+    let routed: Vec<Event> =
+        craft::ui::runtime::keys::pass_events(ctx).into_iter().map(|(_, e)| e).filter(|e| arrow(e) && !events.contains(e)).collect();
+    events.extend(routed.iter().cloned());
+    let mut raw = egui::RawInput { events, ..Default::default() };
+    let shown = chess.tools.rail_before;
+    take_shown_keys(chess, ctx, &mut raw, blocked, shown);
+    for event in routed {
+        if let Some(at) = raw.events.iter().position(|e| *e == event) {
+            raw.events.remove(at);
+        } else if let Event::Key { key, .. } = event
+            && let Some(step) = window_move(key)
+        {
+            // Taken: the page must not move too.
+            craft::ui::runtime::keys::with_window_intents(ctx, false, |window| window.take_move_where(|m, _| m == step).is_some());
+        }
+    }
+    ctx.input_mut(|i| i.events = raw.events);
+}
+
+/// How many of `events` are keys pressed with Alt held.
+pub(crate) fn alt_presses(events: &[Event]) -> usize {
+    events.iter().filter(|e| matches!(e, Event::Key { pressed: true, modifiers, .. } if modifiers.alt)).count()
+}
+
+/// The runtime never saw the key the chess took with Alt held (Alt+↑ moves a variation), so it
+/// would read the Alt let go afterwards as Alt on its own, which puts the keyboard on the menu
+/// bar: that Alt is claimed here, while it is down.
+pub(crate) fn keep_alt_from_the_menus(chess: &mut ChessState, ctx: &egui::Context) {
+    if !chess.tools.alt_taken {
+        return;
+    }
+    craft::ui::runtime::keys::claim_alt_tap(ctx, egui::Id::unique("pdfcraft-chess-alt"));
+    chess.tools.alt_taken = ctx.input(|i| i.modifiers.alt);
+}
+
+/// The move the framework's runtime makes of `key`, if it takes it off the pass.
+fn window_move(key: Key) -> Option<craft::behavior::NavMove> {
+    use craft::behavior::NavMove;
+    Some(match key {
+        Key::ArrowUp => NavMove::Up,
+        Key::ArrowDown => NavMove::Down,
+        Key::ArrowLeft => NavMove::Back,
+        Key::ArrowRight => NavMove::Forward,
+        Key::Home => NavMove::Start,
+        Key::End => NavMove::End,
+        Key::PageUp => NavMove::PageUp,
+        Key::PageDown => NavMove::PageDown,
+        _ => return None,
+    })
+}
+
+/// [`take_scope_keys`]'s keys, with the rail on screen in the last frame or not (`shown`).
+fn take_shown_keys(chess: &mut ChessState, ctx: &egui::Context, raw: &mut egui::RawInput, blocked: bool, shown: bool) {
     // Enter applies a capture waiting for the user, before anything else can use it (T7b).
     crate::chess_capture::take_enter(chess, &mut raw.events, blocked || ctx.text_edit_focused());
     let free = !blocked && !ctx.text_edit_focused() && !egui::Popup::is_any_open(ctx);
+    crate::chess_capture::take_escape(chess, &mut raw.events, !free || ctx.input(|i| i.pointer.any_down()));
+    // The position a move with the keyboard shows closes before the rail's own Esc (WCAG 1.4.13).
     if free {
+        crate::chess_board_ui::take_preview_escape(ctx, &mut raw.events);
         take_f6(chess, ctx, &mut raw.events);
     }
     // The diagram editor's board and the Diagram tab, while they have the keyboard (plan A8, P3c).
@@ -1418,7 +1493,7 @@ fn menu_tool(ui: &mut egui::Ui, t: &Tokens, chess: &ChessState, tool: &Tool, mar
         let color = ui.style().interact(&b).fg_stroke.color;
         chess_annotate::paint_icon(ui.painter(), egui::Rect::from_center_size(at, egui::vec2(13.0, 13.0)), color, icon);
     }
-    b.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, b.enabled(), marked, &label));
+    b.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, b.enabled(), marked, &label));
     let mut chosen = None;
     if b.clicked() {
         chosen = Some(Target::Current);
@@ -1500,7 +1575,7 @@ fn head_choices(ui: &mut egui::Ui, t: &Tokens, game: &Game, tool: &Tool, label: 
             let mv = move_name(game, *head);
             let h = ui.small_button(&mv);
             let full = format!("{label}: {mv}");
-            h.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &full));
+            h.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &full));
             if h.clicked() {
                 chosen = Some(*head);
             }
@@ -1963,7 +2038,7 @@ mod tests {
     fn move_comment_names_the_moves_comment_in_every_language() {
         use crate::i18n::{self, Lang};
         let board = BoardState::default();
-        for lang in Lang::all().filter(|l| l.code() != "en") {
+        for lang in i18n::chess_tests::fork_languages() {
             i18n::set_current(lang);
             assert_ne!((COMMENT.label)(&board), i18n::tr(lang, "Move comment"), "{}", lang.code());
         }
@@ -2130,7 +2205,11 @@ mod tests {
         // Copying a line goes to the clipboard, which only the app reaches: its commands are the app's.
         for spec in COMMANDS.iter().filter(|c| rail(c.id) && !c.id.starts_with("chess.moves.copy_")) {
             assert!(is_tool_command(spec.id), "{} runs no rail tool", spec.id);
-            assert!(spec.shortcut.is_none(), "{}: the chess keys are the panel's, not the registry's", spec.id);
+            assert!(
+                spec.shortcut_for(false).is_none() && spec.shortcut_for(true).is_none(),
+                "{}: the chess keys are the panel's, not the registry's",
+                spec.id
+            );
         }
         assert!(!is_tool_command("edit.undo"), "the app's Undo is not the rail's to run");
         assert!(!is_tool_command("chess.window.detach"), "the app runs the chess window's command");

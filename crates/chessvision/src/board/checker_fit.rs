@@ -29,7 +29,7 @@ pub mod consts {
     pub const FINE_RADIUS: usize = 2;
 }
 
-use consts::*;
+use consts::{COARSE_STEP, FINE_RADIUS, FIT_SIDE};
 
 /// Summed-area table of a plane: the sum of any box in four lookups.
 struct Integral {

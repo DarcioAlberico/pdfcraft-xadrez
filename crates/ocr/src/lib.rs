@@ -1,41 +1,59 @@
 //! pdfcraft-ocr — Scan & OCR ▸ Recognize text (L4).
 //!
-//! Recognition runs the ocrs engine (MIT/Apache-2.0) with its pre-trained models (CC-BY-SA-4.0,
-//! fetched by `cargo xtask models`; see ATTRIBUTION.toml). The caller renders a page to pixels;
-//! [`Ocr::recognize`] finds the words in them, and [`write_text_layer`] turns words placed in user
-//! space into page content: invisible text (rendering mode 3) over each word, so the page becomes a
-//! searchable image (Acrobat's "Searchable Image (Exact)": the image is left untouched). The text
-//! is Helvetica when WinAnsiEncoding holds it, else a Type0 font with `ToUnicode` from craft-fonts
-//! (chess figurines and signs included); a build without craft-fonts writes figurines as SAN
-//! letters and reports it ([`TextLayer::degraded`]).
+//! The caller renders a page to pixels ([`OcrImage`]) and hands it to a [`Recognizer`]. Two
+//! engines exist: the pure-Rust `OcrsRecognizer` (ocrs, MIT/Apache-2.0, with its pre-trained
+//! models, CC-BY-SA-4.0, fetched by `cargo xtask models`; see ATTRIBUTION.toml) and — off the
+//! web — `tesseract::TesseractCli`, which drives an installed `tesseract` binary as an external
+//! process. `merge` combines two engines' readings (ROVER), `preprocess` cleans the raster up
+//! between rendering and recognition, and [`text_layer`] turns words placed in user space into
+//! page content: invisible text (rendering mode 3) over each word, so the page becomes a
+//! searchable image (Acrobat's "Searchable Image (Exact)": the image is left untouched).
 //!
-//! The models read the Latin alphabet (English and other languages written without accents).
+//! Visible editable output uses [`pdfcraft_fonts::TextPlan`] and optional craft-fonts glyph
+//! outlines; unsupported visible characters become `?` and are counted. The engine's invisible
+//! searchable layer uses empty Type3 programs and ToUnicode maps, preserving Unicode without
+//! display fonts. WinAnsi-only invisible text keeps the standard Helvetica layout here.
+//!
+//! The ocrs models read the Latin alphabet (English and other languages written without
+//! accents); Tesseract (the `tesseract` module, off the web build) reads whatever its installed
+//! language packs cover.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+pub mod addon_manifest;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod addons;
+pub mod confidence;
+pub mod languages;
+pub mod merge;
+mod ocrs;
+mod pitch;
+pub mod preprocess;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod tesseract;
+mod tiles;
 
-use pdfcraft_cos::{Dict, Document};
-use pdfcraft_fonts::embedding;
+pub use confidence::{ConfidenceBand, band_for, is_suspect, low_confidence};
+pub use merge::{MergeStrategy, StrategyOutcome, mean_confidence, recognize_with_strategy, rover_merge};
+pub use ocrs::{
+    ALPHABET, DETECTION_MODEL, DETECTION_MODEL_SHA256, LANGUAGES, MODEL_PAIRS, Models, Ocr, OcrsRecognizer, RECOGNITION_MODEL,
+    RECOGNITION_MODEL_SHA256,
+};
+
+pub use pdfcraft_fonts::TextPlan;
 pub use pdfcraft_fonts::helvetica_width;
 
-/// The model files, as named in ATTRIBUTION.toml.
-pub const DETECTION_MODEL: &str = "text-detection.rten";
-pub const RECOGNITION_MODEL: &str = "text-recognition.rten";
+/// Hard cap on either side of an image any code in this crate will touch, in pixels; larger
+/// images are rejected with [`OcrError::ImageTooLarge`] instead of being processed.
+pub const MAX_SIDE: u32 = 10_000;
 
-/// The recognition model's alphabet, as it was trained (ocrs-models' `DEFAULT_ALPHABET`): its
-/// output classes follow this order. The ocrs crate's own copy has an `E` where the training had
-/// `€`, which made a scanned "€250" read as "E250".
-pub const ALPHABET: &str = " 0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~€ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-
-/// The languages the models read (ISO 639-1); all use the Latin alphabet without accents.
-pub const LANGUAGES: &[(&str, &str)] = &[("en", "English")];
+/// Hard cap on an image's TOTAL area, in pixels (64 MP): sides under [`MAX_SIDE`] can still
+/// multiply out to a raster no engine should have to read; larger images are rejected with
+/// [`OcrError::ImageTooLarge`] instead of being processed.
+pub const MAX_PIXELS: u32 = 64_000_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum OcrError {
-    /// Shown to end users (release packages ship the models; a source build fetches them with
-    /// `cargo xtask models`). The UI catalogs key this exact text.
     #[error("the text recognition models are not installed (reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them)")]
     NoModels,
     #[error("loading {0}: {1}")]
@@ -44,53 +62,112 @@ pub enum OcrError {
     Recognize(String),
     #[error("the image is empty")]
     EmptyImage,
-    /// The text layer's font could not be written.
-    #[error("writing the text layer's font: {0}")]
-    Font(String),
+    #[error("the image is larger than the {MAX_SIDE}-pixel side or {MAX_PIXELS}-pixel limit")]
+    ImageTooLarge,
+    #[error("the image buffer holds {got} bytes, expected {want} for {width}x{height} RGBA")]
+    ImageSize { got: usize, want: usize, width: u32, height: u32 },
+    #[error("the tesseract program is not available: {0}")]
+    NoTesseract(String),
+    #[error("tesseract did not finish within {0} seconds")]
+    Timeout(u64),
+    #[error("tesseract produced more than {0} bytes of output")]
+    OutputTooLarge(u64),
+    #[error("tesseract failed: {0}")]
+    Process(String),
 }
 
-/// Where the two model files are.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Models {
-    pub detection: PathBuf,
-    pub recognition: PathBuf,
+/// An RGBA8 raster, row-major, top-left origin: what the engines read. The fields are private
+/// so the invariants (non-zero, capped, exactly `width * height * 4` bytes) hold by
+/// construction: an [`OcrImage`] in hand has always been validated, whatever produced it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OcrImage {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
 }
 
-impl Models {
-    /// The models in `dir`, if both files are there.
-    pub fn in_dir(dir: &Path) -> Option<Models> {
-        let m = Models { detection: dir.join(DETECTION_MODEL), recognition: dir.join(RECOGNITION_MODEL) };
-        (m.detection.is_file() && m.recognition.is_file()).then_some(m)
-    }
-
-    /// Look for the models: `$PDFCRAFT_MODELS`, then where the release packages install them
-    /// beside the executable ([`Models::dirs_beside_exe`]), then the source tree's `assets/models/`.
-    pub fn find() -> Option<Models> {
-        Self::search_dirs().iter().find_map(|d| Self::in_dir(d))
-    }
-
-    /// The directories [`Models::find`] looks in, in order.
-    pub fn search_dirs() -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        if let Some(d) = std::env::var_os("PDFCRAFT_MODELS") {
-            dirs.push(PathBuf::from(d));
+impl OcrImage {
+    /// Validate the sides ([`MAX_SIDE`]) and total area ([`MAX_PIXELS`]) and that `rgba` holds
+    /// exactly `width * height * 4` bytes (checked arithmetic; the counts come from documents,
+    /// so they are untrusted).
+    pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Result<OcrImage, OcrError> {
+        if width == 0 || height == 0 {
+            return Err(OcrError::EmptyImage);
         }
-        if let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
-            dirs.extend(Self::dirs_beside_exe(&exe));
+        if width > MAX_SIDE || height > MAX_SIDE {
+            return Err(OcrError::ImageTooLarge);
         }
-        dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/models"));
-        dirs
+        let pixels = (width as usize).checked_mul(height as usize).ok_or(OcrError::ImageTooLarge)?;
+        if pixels > MAX_PIXELS as usize {
+            return Err(OcrError::ImageTooLarge);
+        }
+        match pixels.checked_mul(4) {
+            Some(want) if rgba.len() == want => Ok(OcrImage { width, height, rgba }),
+            Some(want) => Err(OcrError::ImageSize { got: rgba.len(), want, width, height }),
+            None => Err(OcrError::ImageTooLarge),
+        }
     }
 
-    /// Where the release packages put the models, relative to the directory holding the
-    /// executable (packaging/*):
-    /// - `models/` beside it: the Windows MSI and portable zip;
-    /// - `../Resources/models`: the macOS app bundle (`Contents/MacOS` → `Contents/Resources`);
-    /// - `../share/pdfcraft/models`: the FHS-style trees (`bin/` → `share/`) of the Linux
-    ///   deb/rpm/tar.gz/AppImage/Flatpak and the FreeBSD tarball, wherever they are installed.
-    pub fn dirs_beside_exe(exe_dir: &Path) -> Vec<PathBuf> {
-        vec![exe_dir.join("models"), exe_dir.join("../Resources/models"), exe_dir.join("../share/pdfcraft/models")]
+    /// The image's width, in pixels.
+    pub fn width(&self) -> u32 {
+        self.width
     }
+
+    /// The image's height, in pixels.
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The RGBA bytes, row-major, exactly `width * height * 4` of them.
+    pub fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+
+    /// The smallest side, in pixels.
+    pub fn min_side(&self) -> u32 {
+        self.width.min(self.height)
+    }
+
+    /// One RGBA byte at integer pixel (`x`, `y`), edges clamped; 255 (white) outside. Only
+    /// whole-pixel positions and channel 0–3 make sense; anything else reads clamped.
+    pub fn byte(&self, x: f64, y: f64, ch: usize) -> u8 {
+        let stride = self.width as usize * 4;
+        if stride == 0 || self.height == 0 || ch > 3 {
+            return 255;
+        }
+        let xi = (x.round().max(0.0) as usize).min(self.width as usize - 1);
+        let yi = (y.round().max(0.0) as usize).min(self.height as usize - 1);
+        self.rgba.get(yi * stride + xi * 4 + ch).copied().unwrap_or(255)
+    }
+
+    /// The grayscale value of the pixel at (`x`, `y`), 0 (ink) … 255 (paper), with the borders
+    /// clamped (edges replicate). `None` only when the image is empty.
+    pub fn gray(&self, x: i64, y: i64) -> Option<u8> {
+        let x = x.clamp(0, self.width as i64 - 1);
+        let y = y.clamp(0, self.height as i64 - 1);
+        let row = y as usize * self.width as usize * 4;
+        let o = row + x as usize * 4;
+        let px = self.rgba.get(o..o + 4)?;
+        Some(((299 * px[0] as u32 + 587 * px[1] as u32 + 114 * px[2] as u32) / 1000) as u8)
+    }
+}
+
+/// How a word's glyphs are turned in the image it was recognised in. A box alone cannot say:
+/// a word turned a quarter has its baseline along one of the box's side edges. The reading
+/// order along the baseline follows from the script; the orders below are those of
+/// left-to-right text, and a right-to-left word turned the same way reads the opposite way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WordDirection {
+    /// Upright, the letters' tops up: left-to-right text reads left to right along the box's
+    /// bottom edge.
+    #[default]
+    Across,
+    /// Turned a quarter clockwise, the letters' tops toward the right: left-to-right text reads
+    /// top to bottom along the box's left edge.
+    Down,
+    /// Turned a quarter counter-clockwise, the letters' tops toward the left: left-to-right
+    /// text reads bottom to top along the box's right edge.
+    Up,
 }
 
 /// A recognised word: its text and its box in image pixels `[left, top, right, bottom]`.
@@ -98,6 +175,34 @@ impl Models {
 pub struct Word {
     pub text: String,
     pub rect: [f32; 4],
+    /// How the word is turned inside `rect` (upright unless the engine says otherwise).
+    pub direction: WordDirection,
+    /// How sure the engine is, 0–100, when it reports a confidence at all (`None`: the ocrs
+    /// engine does not).
+    pub confidence: Option<f32>,
+    /// Which engine read this word: the recogniser's [`Recognizer::id`], or `"ROVER"` when two
+    /// engines were merged and the surviving text is the merged choice.
+    pub source: String,
+}
+
+impl Word {
+    pub fn new(text: impl Into<String>, rect: [f32; 4], source: &str) -> Word {
+        Word { text: text.into(), rect, direction: WordDirection::Across, confidence: None, source: source.into() }
+    }
+
+    /// Set the reading direction (builder style).
+    pub fn with_direction(mut self, direction: WordDirection) -> Word {
+        self.direction = direction;
+        self
+    }
+
+    /// Set the confidence (builder style), clamped to the documented 0–100 scale (a negative
+    /// value is 0, anything over 100 is 100). NaN means no confidence was reported (`None`),
+    /// the same unknown the engines that report nothing carry.
+    pub fn with_confidence(mut self, confidence: f32) -> Word {
+        self.confidence = if confidence.is_nan() { None } else { Some(confidence.clamp(0.0, 100.0)) };
+        self
+    }
 }
 
 /// A recognised line of words, in reading order.
@@ -112,84 +217,77 @@ impl Line {
     }
 }
 
-/// A loaded recogniser. Loading takes a moment; keep one and reuse it.
-pub struct Ocr {
-    engine: ocrs::OcrEngine,
+/// What a recogniser needs to know beyond the pixels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecognizeOptions {
+    /// Language code from [`LANGUAGES`] (`"en"`, `"de"`, …). Engines map it to their own codes
+    /// (Tesseract: `tesseract::language_code`, allow-listed before anything reaches a process);
+    /// unknown codes fall back to the engine's default.
+    pub language: String,
 }
 
-impl Ocr {
-    pub fn load(models: &Models) -> Result<Ocr, OcrError> {
-        let load = |p: &Path| rten::Model::load_file(p).map_err(|e| OcrError::Load(p.display().to_string(), e.to_string()));
-        let params = ocrs::OcrEngineParams {
-            detection_model: Some(load(&models.detection)?),
-            recognition_model: Some(load(&models.recognition)?),
-            alphabet: Some(ALPHABET.into()),
-            ..Default::default()
-        };
-        let engine = ocrs::OcrEngine::new(params).map_err(|e| OcrError::Load("ocr engine".into(), e.to_string()))?;
-        Ok(Ocr { engine })
-    }
-
-    /// Load the models found by [`Models::find`].
-    pub fn find() -> Result<Ocr, OcrError> {
-        Self::load(&Models::find().ok_or(OcrError::NoModels)?)
-    }
-
-    /// Recognise the text in an RGBA (or RGB, or grey) image, `width` × `height` pixels.
-    pub fn recognize(&self, pixels: &[u8], width: u32, height: u32) -> Result<Vec<Line>, OcrError> {
-        if width == 0 || height == 0 || pixels.is_empty() {
-            return Err(OcrError::EmptyImage);
-        }
-        // ocrs wants 1 or 3 channels.
-        let rgb: std::borrow::Cow<[u8]> = if pixels.len() == (width * height * 4) as usize {
-            pixels.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect::<Vec<u8>>().into()
-        } else {
-            pixels.into()
-        };
-        let err = |e: &dyn std::fmt::Display| OcrError::Recognize(e.to_string());
-        let source = ocrs::ImageSource::from_bytes(&rgb, (width, height)).map_err(|e| err(&e))?;
-        let input = self.engine.prepare_input(source).map_err(|e| err(&e))?;
-        let found = self.engine.detect_words(&input).map_err(|e| err(&e))?;
-        let lines = self.engine.find_text_lines(&input, &found);
-        let read = self.engine.recognize_text(&input, &lines).map_err(|e| err(&e))?;
-        use ocrs::TextItem;
-        Ok(read
-            .into_iter()
-            .flatten()
-            .map(|line| Line {
-                words: line
-                    .words()
-                    .map(|w| {
-                        let r = w.bounding_rect();
-                        Word { text: w.to_string(), rect: [r.left() as f32, r.top() as f32, r.right() as f32, r.bottom() as f32] }
-                    })
-                    .filter(|w| !w.text.trim().is_empty())
-                    .collect(),
-            })
-            .filter(|l| !l.words.is_empty())
-            .collect())
+impl Default for RecognizeOptions {
+    fn default() -> Self {
+        RecognizeOptions { language: "en".into() }
     }
 }
 
-/// A word placed on a page, in PDF user space: the bottom-left corner of its box, and the
-/// vectors along its bottom edge (`across`, left → right as read) and its left edge (`up`).
+/// One text-recognition engine. Implementations are shared across threads
+/// (`Arc<dyn Recognizer>`); `available` and `recognize` may spawn processes only off the web
+/// build (see the `tesseract` module).
+pub trait Recognizer: Send + Sync {
+    /// The engine's short name (`"ocrs"`, `"tesseract"`): what [`Word::source`] carries and
+    /// what settings and tools name it by.
+    fn id(&self) -> &'static str;
+    /// Whether this engine can run right now (models installed, binary found).
+    fn available(&self) -> bool;
+    /// The languages it reads, as `(code, name)` pairs (`"en"`, `"English"`).
+    fn languages(&self) -> Vec<(String, String)>;
+    /// Read the words in `image`, in reading order.
+    fn recognize(&self, image: &OcrImage, options: &RecognizeOptions) -> Result<Vec<Line>, OcrError>;
+}
+
+/// A word placed on a page, in PDF user space: where its baseline starts (`origin`), the
+/// vector along the baseline (`across`) and the vector to the letters' tops (`up`). The last
+/// two span the word's box, whichever way the word is turned ([`WordDirection`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedWord {
     pub text: String,
+    /// The corner of the box where the baseline starts.
     pub origin: [f64; 2],
+    /// From `origin` along the baseline to the box's next corner.
     pub across: [f64; 2],
+    /// From `origin` toward the letters' tops, to the box's other neighbouring corner.
     pub up: [f64; 2],
+    /// Confidence 0–100, when the engine reported one.
+    pub confidence: Option<f32>,
+    /// Which engine read this word (see [`Word::source`]).
+    pub source: String,
 }
 
 impl PlacedWord {
     /// Place a pixel-space word with `to_user`, which maps an image pixel (x right, y down) to
-    /// user space.
+    /// user space. The word's [`WordDirection`] picks the corner its baseline starts at and
+    /// the edge it runs along, so a word read sideways stays sideways (#7254).
     pub fn place(word: &Word, to_user: impl Fn(f32, f32) -> [f64; 2]) -> PlacedWord {
         let [l, t, r, b] = word.rect;
-        let o = to_user(l, b);
-        let br = to_user(r, b);
-        let tl = to_user(l, t);
-        PlacedWord { text: word.text.clone(), origin: o, across: [br[0] - o[0], br[1] - o[1]], up: [tl[0] - o[0], tl[1] - o[1]] }
+        // The baseline's start and end, and the top of the first letter, in pixels.
+        let (start, end, top) = match word.direction {
+            WordDirection::Across => ((l, b), (r, b), (l, t)),
+            WordDirection::Down => ((l, t), (l, b), (r, t)),
+            WordDirection::Up => ((r, b), (r, t), (l, b)),
+        };
+        let o = to_user(start.0, start.1);
+        let end = to_user(end.0, end.1);
+        let top = to_user(top.0, top.1);
+        PlacedWord {
+            text: word.text.clone(),
+            origin: o,
+            across: [end[0] - o[0], end[1] - o[1]],
+            up: [top[0] - o[0], top[1] - o[1]],
+            confidence: word.confidence,
+            source: word.source.clone(),
+        }
     }
 }
 
@@ -220,232 +318,253 @@ fn num(v: f64) -> String {
     if s == "-0" { "0".into() } else { s.into() }
 }
 
-/// The text matrix that fits text `width` em wide (at size 1) to `w`'s box, or `None` for a box
-/// that can't hold text (no height, or a corner that is not a finite number).
-fn fit(w: &PlacedWord, width: f64) -> Option<[f64; 6]> {
-    let height = w.up[0].hypot(w.up[1]);
-    if height.is_nan() || height <= 0.0 {
+/// One run of a word's planned characters in one Type3 font: the resource name, the codes to
+/// show (one byte per character), and the run's start as an offset in em units from the word's
+/// origin (the accumulated advances of the runs before it).
+struct PlannedRun {
+    font: String,
+    codes: Vec<u8>,
+    start: f64,
+}
+
+/// The planned runs of word `i` (the same index [`pdfcraft_fonts::TextPlan::for_words`] planned
+/// the words with), or `None` when the word is drawn in Helvetica: every character has a
+/// WinAnsi code, or nothing could be planned/registered for it (the pre-Unicode output).
+fn planned_runs(plan: &pdfcraft_fonts::TextPlan, word: usize) -> Option<(Vec<PlannedRun>, f64)> {
+    let enc = plan.encoding(word);
+    if enc.is_empty() || !plan.registered(enc) {
         return None;
     }
-    // Characters without an advance (combining marks alone) are still written, unstretched.
-    let width = if width > 0.0 && width.is_finite() { width } else { 1.0 };
-    // The em square: the word's own ink (cap height or x-height, descenders or not) spans the
-    // box, so the text is as tall as the scanned word; its width is stretched to fit the word.
-    let (top, bottom) = ink_extent(&w.text);
-    let em = [w.up[0] / (top - bottom), w.up[1] / (top - bottom)];
-    let ax = [w.across[0] / width, w.across[1] / width];
-    let o = [w.origin[0] - em[0] * bottom, w.origin[1] - em[1] * bottom];
-    let m = [ax[0], ax[1], em[0], em[1], o[0], o[1]];
-    m.iter().all(|v| v.is_finite()).then_some(m)
-}
-
-/// One word of the layer: its matrix, then the string that shows it.
-fn show(out: &mut Vec<u8>, m: [f64; 6], string: &[u8]) {
-    let nums: Vec<String> = m.iter().map(|v| num(*v)).collect();
-    out.extend_from_slice(nums.join(" ").as_bytes());
-    out.extend_from_slice(b" Tm ");
-    out.extend_from_slice(string);
-    out.extend_from_slice(b" Tj\n");
-}
-
-/// A character the text layer could not write as recognised, and what it wrote instead.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Degraded {
-    pub ch: char,
-    pub written: String,
-}
-
-impl std::fmt::Display for Degraded {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "\"{}\" (U+{:04X}) was written as \"{}\"", self.ch.escape_debug(), u32::from(self.ch), self.written)
+    let mut runs: Vec<PlannedRun> = Vec::new();
+    let mut total = 0.0;
+    for &(f, code) in enc {
+        let font = plan.fonts[f].name.as_str();
+        match runs.last_mut() {
+            Some(last) if last.font == font => last.codes.push(code),
+            _ => runs.push(PlannedRun { font: font.to_string(), codes: vec![code], start: total }),
+        }
+        total += plan.advance(f, code);
     }
+    (total.is_finite() && total > 0.0).then_some((runs, total))
 }
 
-/// What the Helvetica layer writes for characters WinAnsiEncoding lacks: a chess figurine
-/// becomes its piece letter, as in SAN, and an evaluation sign the ASCII form chess books use
-/// (which `pdfcraft-chess` reads back as the sign). Anything else becomes `?`.
-const WIN_ANSI_FORMS: &[(char, &str)] = &[
-    ('♔', "K"),
-    ('♕', "Q"),
-    ('♖', "R"),
-    ('♗', "B"),
-    ('♘', "N"),
-    ('♙', "P"),
-    ('♚', "K"),
-    ('♛', "Q"),
-    ('♜', "R"),
-    ('♝', "B"),
-    ('♞', "N"),
-    ('♟', "P"),
-    ('⩲', "+/="),
-    ('⩱', "=/+"),
-    ('∓', "-/+"),
-    ('−', "-"),
-];
+/// Page content that writes `words` as VISIBLE text at their original boxes: the
+/// editable-text output's page content. WinAnsi words are set in `/PCHelv` (standard
+/// Helvetica); words with characters beyond WinAnsi are set in the plan's Type3 fonts, one run
+/// per font. Each word fills its box — the font size comes from the box's extent across the
+/// baseline (the length of `up`: its height for an upright word, its width for a sideways one),
+/// and the horizontal scaling is computed from the real advances of the font that draws the
+/// word (Helvetica's approximated, the Type3 faces' exact) and emitted as an explicit `Tz`
+/// percentage. Words whose box is empty (or whose text has no measurable width) are skipped; a
+/// page that ends up with nothing simply shows nothing.
+pub fn visible_text_layer(words: &[PlacedWord], plan: &pdfcraft_fonts::TextPlan) -> Vec<u8> {
+    visible_text_layer_at(words, plan, 0)
+}
 
-/// `text` with every character WinAnsiEncoding lacks replaced (see [`WIN_ANSI_FORMS`]); each
-/// replacement is recorded once in `degraded`.
-fn win_ansi_form(text: &str, degraded: &mut std::collections::BTreeMap<char, &'static str>) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if pdfcraft_fonts::win_ansi_encodable(c) {
-            out.push(c);
+/// Visible text for words starting at `word_offset` in a shared document plan.
+pub fn visible_text_layer_at(words: &[PlacedWord], plan: &pdfcraft_fonts::TextPlan, word_offset: usize) -> Vec<u8> {
+    // The rendering mode and the font are graphics state, which `ET` doesn't reset: without
+    // `q … Q` they would stay set for every later content stream on the page, so text added
+    // after OCR (a header or footer) drew invisibly (#3029).
+    let mut out = b"/OCR BMC\nq\nBT\n0 Tr\n/PCHelv 1 Tf\n".to_vec();
+    // The font and size the text state is set in, so a Tf is written only when they change.
+    // (The header's size-1 Helvetica covers layers of WinAnsi words only.)
+    let mut current: Option<(String, f64)> = Some(("PCHelv".to_string(), 1.0));
+    for (i, w) in words.iter().enumerate() {
+        let height = w.up[0].hypot(w.up[1]);
+        let across = w.across[0].hypot(w.across[1]);
+        let (ux, uy) = (w.across[0] / across, w.across[1] / across);
+        let (vx, vy) = (w.up[0] / height, w.up[1] / height);
+        if !across.is_finite()
+            || !height.is_finite()
+            || across <= 0.0
+            || height <= 0.0
+            || !ux.is_finite()
+            || !vx.is_finite()
+            || !w.origin.iter().all(|v| v.is_finite())
+        {
             continue;
         }
-        let written = WIN_ANSI_FORMS.iter().find(|(f, _)| *f == c).map_or("?", |(_, w)| *w);
-        out.push_str(written);
-        degraded.entry(c).or_insert(written);
+        let size = height / BOX_EM;
+        let runs = planned_runs(plan, word_offset.saturating_add(i));
+        // The word's natural advance at this size: Helvetica's approximation, or the exact sum
+        // of the planned glyphs' widths.
+        let natural = runs.as_ref().map_or_else(|| helvetica_width(&w.text, size), |(_, total)| total * size);
+        if natural.is_nan() || natural <= 0.0 {
+            continue;
+        }
+        // Horizontal scaling as a percentage of the natural advance at this size, so the word
+        // lands exactly on its box (100 = no scaling; a long box on a short word stretches it).
+        let tz = (across / natural * 100.0).max(1.0);
+        // The baseline sits the descender depth in from the box's edge below the letters,
+        // toward their tops.
+        let o = [w.origin[0] + vx * DESCENT * size, w.origin[1] + vy * DESCENT * size];
+        out.extend_from_slice(format!("{} Tz ", num(tz)).as_bytes());
+        match &runs {
+            None => {
+                if current.as_ref().is_some_and(|(f, s)| f != "PCHelv" || *s != size) {
+                    out.extend_from_slice(format!("/PCHelv {} Tf ", num(size)).as_bytes());
+                    current = Some(("PCHelv".to_string(), size));
+                }
+                out.extend_from_slice(format!("{} {} {} {} {} {} Tm ", num(ux), num(uy), num(vx), num(vy), num(o[0]), num(o[1])).as_bytes());
+                out.extend(pdfcraft_fonts::literal(&pdfcraft_fonts::win_ansi(&w.text)));
+                out.extend_from_slice(b" Tj\n");
+            }
+            Some((planned, total)) => {
+                for run in planned {
+                    if current.as_ref().is_some_and(|(f, s)| *f != run.font || *s != size) {
+                        out.extend_from_slice(format!("/{} {} Tf ", run.font, num(size)).as_bytes());
+                        current = Some((run.font.clone(), size));
+                    }
+                    // The run's origin: the word's baseline plus the across vector scaled by
+                    // the advances before this run (the stretch applies to runs alike).
+                    let frac = run.start / total;
+                    out.extend_from_slice(
+                        format!(
+                            "{} {} {} {} {} {} Tm ",
+                            num(ux),
+                            num(uy),
+                            num(vx),
+                            num(vy),
+                            num(o[0] + w.across[0] * frac),
+                            num(o[1] + w.across[1] * frac)
+                        )
+                        .as_bytes(),
+                    );
+                    out.extend(pdfcraft_fonts::literal(&run.codes));
+                    out.extend_from_slice(b" Tj\n");
+                }
+            }
+        }
     }
+    out.extend_from_slice(b"ET\nQ\nEMC\n");
     out
 }
 
-/// Recognised text and the content that writes it on a page.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TextLayer {
-    pub content: Vec<u8>,
-    /// What the layer could not write as recognised (empty when the text is written in full).
-    pub degraded: Vec<Degraded>,
-}
-
-/// Page content that writes `words` as invisible text in `/PCHelv` (standard Helvetica,
-/// WinAnsiEncoding), each word stretched to its box so selection and search highlight the
-/// right place. Marked content `/OCR` so it can be told apart from the page's own text.
-/// Characters the encoding lacks are replaced and listed in [`TextLayer::degraded`]: chess
-/// figurines become SAN letters (♘ → N); [`write_text_layer`] keeps them when it can.
-pub fn text_layer(words: &[PlacedWord]) -> TextLayer {
-    let mut degraded = std::collections::BTreeMap::new();
+/// Page content that writes `words` as invisible text (rendering mode 3), each word stretched
+/// to its box so selection and search highlight the right place. WinAnsi words are set in
+/// `/PCHelv` (standard Helvetica); words with characters beyond WinAnsi are set in the plan's
+/// Type3 fonts, one run per font, with the same exact box fit. Marked content `/OCR` so it can
+/// be told apart from the page's own text.
+pub fn text_layer(words: &[PlacedWord], plan: &pdfcraft_fonts::TextPlan) -> Vec<u8> {
     // `3 Tr` and the font are graphics state, which `ET` doesn't reset: without `q … Q` they
     // would stay set for every later content stream on the page, so text added after OCR (a
     // header or footer) drew invisibly (#3029).
     let mut out = b"/OCR BMC\nq\nBT\n3 Tr\n/PCHelv 1 Tf\n".to_vec();
-    for w in words {
-        let text = win_ansi_form(&w.text, &mut degraded);
-        if text.is_empty() {
+    let mut current: Option<(String, f64)> = Some(("PCHelv".to_string(), 1.0));
+    for (i, w) in words.iter().enumerate() {
+        let runs = planned_runs(plan, i);
+        let width = runs.as_ref().map_or_else(|| helvetica_width(&w.text, 1.0), |(_, total)| *total);
+        let height = w.up[0].hypot(w.up[1]);
+        let across = w.across[0].hypot(w.across[1]);
+        // Only positive, finite geometry reaches the content stream: a zero-sized box cannot
+        // be drawn, and a NaN or infinite one would put non-finite numbers on the page. (NaN
+        // fails every comparison, so the positivity checks already refuse it; the finiteness
+        // checks keep that property explicit.)
+        if width <= 0.0 || !(height > 0.0 && height.is_finite()) || !(across > 0.0 && across.is_finite()) || !w.origin.iter().all(|v| v.is_finite()) {
             continue;
         }
-        if let Some(m) = fit(w, helvetica_width(&text, 1.0)) {
-            show(&mut out, m, &pdfcraft_fonts::literal(&pdfcraft_fonts::win_ansi(&text)));
+        // The em square. Helvetica words: the word's own ink (cap height or x-height,
+        // descenders or not) spans the box, so the text is as tall as the scanned word. Planned
+        // (Type3) words: those Helvetica letter heights do not describe the face, so the box spans
+        // the ascender-descender height. Either way the width is stretched to fit the word.
+        let (top, bottom) = if runs.is_some() { (BOX_EM - DESCENT, -DESCENT) } else { ink_extent(&w.text) };
+        let em = [w.up[0] / (top - bottom), w.up[1] / (top - bottom)];
+        let o = [w.origin[0] - em[0] * bottom, w.origin[1] - em[1] * bottom];
+        match &runs {
+            None => {
+                let ax = [w.across[0] / width, w.across[1] / width];
+                if current.as_ref().is_some_and(|(f, s)| f != "PCHelv" || *s != 1.0) {
+                    out.extend_from_slice(b"/PCHelv 1 Tf ");
+                    current = Some(("PCHelv".to_string(), 1.0));
+                }
+                let m = [ax[0], ax[1], em[0], em[1], o[0], o[1]];
+                let nums: Vec<String> = m.iter().map(|v| num(*v)).collect();
+                out.extend_from_slice(nums.join(" ").as_bytes());
+                out.extend_from_slice(b" Tm ");
+                out.extend(pdfcraft_fonts::literal(&pdfcraft_fonts::win_ansi(&w.text)));
+                out.extend_from_slice(b" Tj\n");
+            }
+            Some((planned, total)) => {
+                for run in planned {
+                    if current.as_ref().is_some_and(|(f, s)| *f != run.font || *s != 1.0) {
+                        out.extend_from_slice(format!("/{} 1 Tf ", run.font).as_bytes());
+                        current = Some((run.font.clone(), 1.0));
+                    }
+                    let m = [
+                        w.across[0] / total,
+                        w.across[1] / total,
+                        em[0],
+                        em[1],
+                        o[0] + w.across[0] * run.start / total,
+                        o[1] + w.across[1] * run.start / total,
+                    ];
+                    let nums: Vec<String> = m.iter().map(|v| num(*v)).collect();
+                    out.extend_from_slice(nums.join(" ").as_bytes());
+                    out.extend_from_slice(b" Tm ");
+                    out.extend(pdfcraft_fonts::literal(&run.codes));
+                    out.extend_from_slice(b" Tj\n");
+                }
+            }
         }
     }
     out.extend_from_slice(b"ET\nQ\nEMC\n");
-    TextLayer { content: out, degraded: degraded.into_iter().map(|(ch, w)| Degraded { ch, written: w.into() }).collect() }
+    out
 }
 
-/// What [`write_text_layer`] would write differently from `words` in this build: nothing when
-/// the Unicode layer's face is there or the text fits WinAnsiEncoding, else the replacements
-/// [`text_layer`] makes.
-pub fn degraded(words: &[PlacedWord]) -> Vec<Degraded> {
-    if !needs_unicode(words) || layer_face().is_some() {
-        return Vec::new();
-    }
-    let mut degraded = std::collections::BTreeMap::new();
-    for w in words {
-        win_ansi_form(&w.text, &mut degraded);
-    }
-    degraded.into_iter().map(|(ch, w)| Degraded { ch, written: w.into() }).collect()
-}
-
-fn needs_unicode(words: &[PlacedWord]) -> bool {
-    words.iter().any(|w| w.text.chars().any(|c| !pdfcraft_fonts::win_ansi_encodable(c)))
-}
-
-/// Characters a chess book's text uses beyond Latin: the faces are ranked by how many of them
-/// they have (the layer is invisible, so this only gives these characters their own widths).
-const CHESS_SIGNS: &str = "♔♕♖♗♘♙♚♛♜♝♞♟⩲⩱±∓∞−→↑⇆⨀⨁⟳∆△□⌓∇≤©";
-
-/// The craft-fonts face the Unicode layer is written in, if this build has one: a static face
-/// with every printable ASCII character (so Latin text gets proportional widths), Regular first,
-/// then the one with most [`CHESS_SIGNS`], then the smallest program. With the craft-fonts of
-/// 2026-10 that is BIZ UDPGothic Regular, which is also in the web build. No face has the
-/// figurines; the layer is invisible, so they are written with a stand-in glyph and their own
-/// code, which `ToUnicode` maps back to them.
-pub fn layer_face() -> Option<&'static pdfcraft_fonts::CraftFont> {
-    static FACE: std::sync::OnceLock<Option<&'static pdfcraft_fonts::CraftFont>> = std::sync::OnceLock::new();
-    *FACE.get_or_init(|| {
-        let ascii: String = (' '..='~').collect();
-        let signs = |f: &pdfcraft_fonts::CraftFont| CHESS_SIGNS.chars().filter(|c| embedding::covers(f.bytes, &c.to_string())).count();
-        pdfcraft_fonts::CRAFT_FONTS
-            .iter()
-            .filter(|f| embedding::validate(f.bytes).is_ok() && embedding::covers(f.bytes, &ascii))
-            .min_by_key(|f| (f.style != "Regular", std::cmp::Reverse(signs(f)), f.bytes.len()))
-    })
-}
-
-/// Write `words` as the page's invisible text layer. Text WinAnsiEncoding can hold is written in
-/// Helvetica ([`text_layer`]), as before. Text with other characters (chess figurines, ⩲, CJK) is
-/// written in full with [`unicode_text_layer`] in the [`layer_face`]; a build without one writes
-/// the Helvetica layer and lists what it replaced in [`TextLayer::degraded`]. Fonts are added to
-/// `fonts`, the page's font resources, and their programs to `doc`.
-pub fn write_text_layer(doc: &mut Document, fonts: &mut Dict, words: &[PlacedWord]) -> Result<TextLayer, OcrError> {
-    match layer_face().filter(|_| needs_unicode(words)) {
-        Some(face) => Ok(TextLayer { content: unicode_text_layer(doc, fonts, words, face.bytes, face.family)?, degraded: Vec::new() }),
-        None => Ok(text_layer(words)),
-    }
-}
-
-/// Glyphs written for characters the face lacks, first one it has: the layer is invisible, so
-/// the glyph only lends its width; the character itself comes back through `ToUnicode`.
-const STAND_INS: [char; 3] = ['□', '?', 'x'];
-
-/// At most this many different characters in one layer: a CID for each, from 1 (Identity-H
-/// codes are two bytes; `embed_mapping` keeps one more for itself).
-const MAX_CODES: usize = 65_534;
-
-/// Page content that writes `words` as invisible text in a Type0 font (CIDFontType2, Identity-H)
-/// made from `face`, added to `fonts`: one code per distinct character, with a `ToUnicode` entry
-/// for each, so search, selection and copy give back exactly the recognised text, figurines,
-/// signs, combining marks and characters beyond U+FFFF included. Characters `face` lacks are
-/// drawn with a stand-in glyph (never `.notdef`, which PDF/A forbids even for invisible text).
-/// Each word is stretched to its box as in [`text_layer`]. The program is embedded whole, once
-/// per document (`pdfcraft_fonts::embedding::embed_mapping`).
-pub fn unicode_text_layer(doc: &mut Document, fonts: &mut Dict, words: &[PlacedWord], face: &[u8], family: &str) -> Result<Vec<u8>, OcrError> {
-    use skrifa::{
-        FontRef, MetadataProvider,
-        instance::{LocationRef, Size},
+/// The recognised lines as JSON, `[[["word", left, top, right, bottom], …], …]`, with the
+/// word's confidence as a sixth item when it has one: how the web build's OCR workers send what
+/// they found back to the page.
+///
+/// The format carries upright words only: [`Word::direction`] is not written, and
+/// [`lines_from_json`] reads every word back as [`WordDirection::Across`]. A caller whose
+/// engine reports turned words would lose the turn.
+pub fn lines_to_json(lines: &[Line]) -> String {
+    let word = |w: &Word| {
+        let mut items = vec![serde_json::json!(w.text), w.rect[0].into(), w.rect[1].into(), w.rect[2].into(), w.rect[3].into()];
+        items.extend(w.confidence.map(serde_json::Value::from));
+        serde_json::Value::Array(items)
     };
-    let font = FontRef::new(face).map_err(|e| OcrError::Font(e.to_string()))?;
-    let upm = f64::from(font.metrics(Size::unscaled(), LocationRef::default()).units_per_em);
-    if upm <= 0.0 {
-        return Err(OcrError::Font("the font has no units per em".into()));
-    }
-    let advances = font.glyph_metrics(Size::unscaled(), LocationRef::default());
-    let charmap = font.charmap();
-    let glyph = |c: char| charmap.map(c).filter(|g| g.to_u32() != 0);
-    let stand_in = STAND_INS.iter().find_map(|c| glyph(*c)).ok_or_else(|| OcrError::Font("the font has no stand-in glyph".into()))?;
-    // `embed_mapping` numbers the CIDs from 1 in mapping order.
-    let mut codes: std::collections::HashMap<char, (u16, f64)> = std::collections::HashMap::new();
-    let mut mapping = Vec::new();
-    for c in words.iter().flat_map(|w| w.text.chars()) {
-        if codes.contains_key(&c) {
-            continue;
+    serde_json::Value::Array(lines.iter().map(|l| serde_json::Value::Array(l.words.iter().map(word).collect())).collect()).to_string()
+}
+
+/// At most this many words come back for one page (a dense page has a few thousand).
+const MAX_JSON_WORDS: usize = 100_000;
+
+/// [`lines_to_json`] read back, the words credited to `source` (the engine the worker ran).
+/// Anything else (a word without its box, a box or confidence that isn't a finite number, too
+/// many words) is an error rather than a guess.
+pub fn lines_from_json(json: &str, source: &str) -> Result<Vec<Line>, OcrError> {
+    let bad = |why: &str| OcrError::Recognize(format!("unreadable result: {why}"));
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|e| bad(&e.to_string()))?;
+    let lines = value.as_array().ok_or_else(|| bad("not a list of lines"))?;
+    let number = |v: &serde_json::Value| v.as_f64().map(|v| v as f32).filter(|v| v.is_finite());
+    let mut count = 0usize;
+    let mut out = Vec::with_capacity(lines.len().min(MAX_JSON_WORDS));
+    for line in lines {
+        let mut words = Vec::new();
+        for word in line.as_array().ok_or_else(|| bad("a line is not a list of words"))? {
+            count += 1;
+            if count > MAX_JSON_WORDS {
+                return Err(bad("too many words"));
+            }
+            let (text, rect, confidence) = match word.as_array().map(Vec::as_slice) {
+                Some([serde_json::Value::String(text), l, t, r, b]) => (text, [l, t, r, b], None),
+                Some([serde_json::Value::String(text), l, t, r, b, c]) => (text, [l, t, r, b], Some(c)),
+                _ => return Err(bad("a word is not [text, left, top, right, bottom, confidence?]")),
+            };
+            let mut r = [0f32; 4];
+            for (slot, v) in r.iter_mut().zip(rect) {
+                *slot = number(v).ok_or_else(|| bad("a word's box is not finite numbers"))?;
+            }
+            let mut w = Word::new(text.clone(), r, source);
+            if let Some(c) = confidence {
+                w = w.with_confidence(number(c).ok_or_else(|| bad("a word's confidence is not a finite number"))?);
+            }
+            words.push(w);
         }
-        if mapping.len() >= MAX_CODES {
-            return Err(OcrError::Font(format!("the text has more than {MAX_CODES} different characters")));
-        }
-        let cid = u16::try_from(mapping.len().saturating_add(1)).map_err(|_| OcrError::Font("too many characters".into()))?;
-        let g = glyph(c).unwrap_or(stand_in);
-        let advance = f64::from(advances.advance_width(g).unwrap_or(0.0)) / upm;
-        codes.insert(c, (cid, advance));
-        mapping.push((c.to_string(), g));
+        out.push(Line { words });
     }
-    // Inside `q … Q`, as in [`text_layer`] (#3029).
-    let mut out = b"/OCR BMC\nq\nBT\n3 Tr\n".to_vec();
-    if !mapping.is_empty() {
-        let resource = embedding::embed_mapping(doc, fonts, face, family, &mapping).map_err(OcrError::Font)?;
-        out.extend_from_slice(format!("/{resource} 1 Tf\n").as_bytes());
-    }
-    for w in words.iter().filter(|w| !w.text.is_empty()) {
-        let shown: Vec<(u16, f64)> = w.text.chars().filter_map(|c| codes.get(&c).copied()).collect();
-        let Some(m) = fit(w, shown.iter().map(|(_, a)| a).sum()) else { continue };
-        let mut hex = String::with_capacity(shown.len().saturating_mul(4).saturating_add(2));
-        hex.push('<');
-        for (cid, _) in &shown {
-            let _ = write!(hex, "{cid:04X}");
-        }
-        hex.push('>');
-        show(&mut out, m, hex.as_bytes());
-    }
-    out.extend_from_slice(b"ET\nQ\nEMC\n");
     Ok(out)
 }
 
@@ -457,24 +576,53 @@ mod tests {
     fn places_words_through_the_mapping() {
         // 2 pixels per point, page 612 × 792, y flipped.
         let to_user = |x: f32, y: f32| [x as f64 / 2.0, 792.0 - y as f64 / 2.0];
-        let w = PlacedWord::place(&Word { text: "Hello".into(), rect: [100.0, 200.0, 300.0, 240.0] }, to_user);
+        let w = PlacedWord::place(&Word::new("Hello", [100.0, 200.0, 300.0, 240.0], "ocrs"), to_user);
         assert_eq!(w.origin, [50.0, 672.0]);
         assert_eq!(w.across, [100.0, 0.0]);
         assert_eq!(w.up, [0.0, 20.0]);
+        assert_eq!(w.source, "ocrs");
+        assert_eq!(w.confidence, None);
+    }
+
+    /// Confidence and source survive placement.
+    #[test]
+    fn placed_words_carry_confidence_and_source() {
+        let to_user = |x: f32, y: f32| [x as f64, y as f64];
+        let w = Word::new("Hi", [1.0, 2.0, 3.0, 4.0], "tesseract").with_confidence(87.5);
+        let p = PlacedWord::place(&w, to_user);
+        assert_eq!(p.confidence, Some(87.5));
+        assert_eq!(p.source, "tesseract");
     }
 
     /// The text layer is Helvetica in WinAnsiEncoding: every character the model can recognise
-    /// must be one it can hold, so ordinary OCR never embeds a font. Other characters (a wider
-    /// alphabet, chess figurines) go in the Unicode layer, which needs craft-fonts.
+    /// must be one it can hold, or recognised text would be saved as `?`. A model with a wider
+    /// alphabet (Chinese, for example) needs a text layer in another font first.
     #[test]
     fn the_model_alphabet_fits_the_text_layer_font() {
         assert_eq!(pdfcraft_fonts::first_undrawable(ALPHABET), None);
     }
 
+    /// `with_confidence` is clamped to the documented 0–100 scale: negatives (and −inf) are 0,
+    /// anything over 100 (and +inf) is 100, in-scale values pass through, and NaN means no
+    /// confidence was reported — the same `None` unknown the unreporting engines carry.
+    #[test]
+    fn with_confidence_clamps_and_treats_nan_as_unknown() {
+        let c = |v: f32| Word::new("w", [0.0; 4], "ocrs").with_confidence(v).confidence;
+        assert_eq!(c(0.0), Some(0.0));
+        assert_eq!(c(50.0), Some(50.0));
+        assert_eq!(c(100.0), Some(100.0));
+        assert_eq!(c(-1.0), Some(0.0), "negatives clamp to 0");
+        assert_eq!(c(f32::NEG_INFINITY), Some(0.0));
+        assert_eq!(c(150.0), Some(100.0), "over 100 clamps to 100");
+        assert_eq!(c(f32::INFINITY), Some(100.0));
+        assert_eq!(c(f32::NAN), None, "NaN is unknown, not a confidence");
+        assert_eq!(c(f32::EPSILON), Some(f32::EPSILON), "in-scale values are untouched");
+    }
+
     #[test]
     fn text_layer_is_invisible_text_fitted_to_each_box() {
-        let w = PlacedWord { text: "Hi".into(), origin: [10.0, 20.0], across: [30.0, 0.0], up: [0.0, 9.3] };
-        let s = String::from_utf8(text_layer(&[w]).content).unwrap();
+        let w = PlacedWord { text: "Hi".into(), origin: [10.0, 20.0], across: [30.0, 0.0], up: [0.0, 9.3], confidence: None, source: "ocrs".into() };
+        let s = String::from_utf8(text_layer(&[w], &TextPlan::default())).unwrap();
         assert!(s.contains("3 Tr") && s.contains("/PCHelv 1 Tf"), "{s}");
         let width = helvetica_width("Hi", 1.0);
         // "Hi" has no descender: its box spans the cap height, from the baseline up.
@@ -487,8 +635,8 @@ mod tests {
     /// after it on the page starts from the graphics state it had before.
     #[test]
     fn the_layer_restores_the_graphics_state_it_changes() {
-        let w = PlacedWord { text: "Hi".into(), origin: [10.0, 20.0], across: [30.0, 0.0], up: [0.0, 9.3] };
-        let s = String::from_utf8(text_layer(&[w]).content).unwrap();
+        let w = PlacedWord { text: "Hi".into(), origin: [10.0, 20.0], across: [30.0, 0.0], up: [0.0, 9.3], confidence: None, source: "ocrs".into() };
+        let s = String::from_utf8(text_layer(&[w], &TextPlan::default())).unwrap();
         let mut depth = 0_i32;
         for token in s.split_ascii_whitespace() {
             match token {
@@ -513,19 +661,212 @@ mod tests {
         assert_eq!(ink_extent("Gallus.Ze@camtel.cm"), (CAP_HEIGHT, 0.0));
         assert_eq!(ink_extent("Corporation"), (CAP_HEIGHT, -DESCENT));
         assert_eq!(ink_extent("--"), (BOX_EM - DESCENT, -DESCENT));
-        let w = PlacedWord { text: "gap".into(), origin: [0.0, 100.0], across: [20.0, 0.0], up: [0.0, 7.3] };
-        let s = String::from_utf8(text_layer(&[w]).content).unwrap();
+        let w = PlacedWord { text: "gap".into(), origin: [0.0, 100.0], across: [20.0, 0.0], up: [0.0, 7.3], confidence: None, source: "ocrs".into() };
+        let s = String::from_utf8(text_layer(&[w], &TextPlan::default())).unwrap();
         let em = 7.3 / (X_HEIGHT + DESCENT);
         assert!(s.contains(&format!(" 0 0 {} 0 {} Tm (gap) Tj", num(em), num(100.0 + em * DESCENT))), "{s}");
+    }
+
+    /// A word whose box is not positive, finite geometry never reaches the content stream:
+    /// NaN, infinite and zero-sized boxes are dropped, so the layer never carries non-finite
+    /// numbers.
+    #[test]
+    fn text_layer_refuses_non_finite_and_degenerate_boxes() {
+        let word = |across: [f64; 2], up: [f64; 2], origin: [f64; 2]| PlacedWord {
+            text: "Hi".into(),
+            origin,
+            across,
+            up,
+            confidence: Some(90.0),
+            source: "tesseract".into(),
+        };
+        for (why, w) in [
+            ("NaN across", word([f64::NAN, 0.0], [0.0, 9.3], [0.0; 2])),
+            ("NaN up", word([30.0, 0.0], [f64::NAN, 1.0], [0.0; 2])),
+            ("inf up", word([30.0, 0.0], [0.0, f64::INFINITY], [0.0; 2])),
+            ("inf origin", word([30.0, 0.0], [0.0, 9.3], [0.0, f64::INFINITY])),
+            ("zero across", word([0.0, 0.0], [0.0, 9.3], [0.0; 2])),
+            ("NaN origin", word([30.0, 0.0], [0.0, 9.3], [0.0, f64::NAN])),
+        ] {
+            let s = String::from_utf8(text_layer(&[w], &TextPlan::default())).unwrap();
+            assert_eq!(s, "/OCR BMC\nq\nBT\n3 Tr\n/PCHelv 1 Tf\nET\nQ\nEMC\n", "{why}: {s}");
+            assert!(!s.contains("NaN") && !s.contains("inf"), "{why}: {s}");
+        }
+    }
+
+    /// The editable-text layer draws visible text whose horizontal scaling is an explicit
+    /// percentage computed from real Helvetica metrics: `Tz` × natural advance = box width.
+    #[test]
+    fn visible_text_layer_scales_by_a_percentage_of_real_metrics() {
+        let w = PlacedWord { text: "Hi".into(), origin: [10.0, 20.0], across: [40.0, 0.0], up: [0.0, 9.3], confidence: None, source: "ocrs".into() };
+        let s = String::from_utf8(visible_text_layer(&[w], &TextPlan::default())).unwrap();
+        assert!(s.contains("0 Tr"), "visible, not invisible: {s}");
+        let size = 9.3 / BOX_EM;
+        let natural = helvetica_width("Hi", size);
+        let tz = 40.0 / natural * 100.0;
+        assert!(s.contains(&format!("{} Tz", num(tz))), "{s}");
+        assert!(s.contains("(Hi) Tj"), "{s}");
+        assert!(s.starts_with("/OCR BMC") && s.ends_with("EMC\n"));
+    }
+
+    /// Degenerate boxes and words with no measurable width are skipped, never divide by zero.
+    #[test]
+    fn visible_text_layer_skips_degenerate_words() {
+        let word = |across: [f64; 2], up: [f64; 2], text: &str| PlacedWord {
+            text: text.into(),
+            origin: [0.0; 2],
+            across,
+            up,
+            confidence: None,
+            source: "ocrs".into(),
+        };
+        let words = vec![
+            word([0.0, 0.0], [0.0, 9.0], "flat"),
+            word([10.0, 0.0], [0.0, 0.0], "short"),
+            word([f64::NAN, 0.0], [0.0, 9.0], "nan"),
+            word([10.0, 0.0], [0.0, 9.0], ""),
+            word([10.0, 0.0], [0.0, 9.0], "Hi"),
+        ];
+        let s = String::from_utf8(visible_text_layer(&words, &TextPlan::default())).unwrap();
+        assert_eq!(s.matches("Tj").count(), 1, "only the one drawable word is written: {s}");
+    }
+
+    /// A word whose ORIGIN is not finite never reaches the visible layer either: a NaN or
+    /// infinite origin would put "NaN"/"inf" into the content stream.
+    #[test]
+    fn visible_text_layer_refuses_non_finite_origins() {
+        let word =
+            |origin: [f64; 2]| PlacedWord { text: "Hi".into(), origin, across: [10.0, 0.0], up: [0.0, 9.0], confidence: None, source: "ocrs".into() };
+        for (why, origin) in [("NaN x", [f64::NAN, 100.0]), ("inf y", [10.0, f64::INFINITY]), ("NaN both", [f64::NAN; 2])] {
+            let s = String::from_utf8(visible_text_layer(&[word(origin)], &TextPlan::default())).unwrap();
+            assert!(!s.contains("NaN") && !s.contains("inf"), "{why}: {s}");
+            assert_eq!(s.matches("Tj").count(), 0, "{why}: {s}");
+        }
+    }
+
+    /// After a Type3 word the text state goes back to Helvetica: the Latin words around a
+    /// planned word must not inherit its font.
+    #[test]
+    fn helvetica_is_restored_after_a_planned_word() {
+        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+            eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
+            return;
+        }
+        let word = |text: &str| PlacedWord {
+            text: text.into(),
+            origin: [10.0, 20.0],
+            across: [60.0, 0.0],
+            up: [0.0, 9.3],
+            confidence: None,
+            source: "ocrs".into(),
+        };
+        let words = [word("Hi"), word("日本"), word("Ho")];
+        let mut plan = TextPlan::for_words(["Hi", "日本", "Ho"]);
+        for (i, font) in plan.fonts.iter_mut().enumerate() {
+            font.name = format!("PCOcr{i}");
+        }
+        let s = String::from_utf8(text_layer(&words, &plan)).unwrap();
+        assert!(s.contains("/PCOcr0 1 Tf"), "{s}");
+        // The last Helvetica selection comes after the Type3 run, and the Latin word after it
+        // is drawn in Helvetica, not left in the planned font.
+        assert!(s.rfind("/PCOcr0 1 Tf").unwrap_or(0) < s.rfind("/PCHelv 1 Tf").unwrap_or(usize::MAX), "{s}");
+        // The `Q` closes the `q … Q` scope that keeps `3 Tr` from leaking into later content.
+        assert!(s.ends_with("Tm (Ho) Tj\nET\nQ\nEMC\n"), "{s}");
+        // The visible layer restores Helvetica with the word's size.
+        let v = String::from_utf8(visible_text_layer(&words, &plan)).unwrap();
+        assert!(v.rfind("/PCOcr0").unwrap_or(0) < v.rfind("/PCHelv").unwrap_or(usize::MAX), "{v}");
+        assert!(v.contains("(Ho) Tj"), "{v}");
+    }
+
+    /// Words with characters beyond WinAnsi draw in the plan's Type3 font, one run, with the
+    /// same exact box fit as the Helvetica words (the matrix x-axis spans across / advance).
+    #[test]
+    fn planned_words_draw_in_their_font_with_the_same_exact_fit() {
+        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+            eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
+            return;
+        }
+        let w =
+            PlacedWord { text: "日本".into(), origin: [10.0, 20.0], across: [60.0, 0.0], up: [0.0, 9.3], confidence: None, source: "ocrs".into() };
+        let mut plan = TextPlan::for_words(["日本"]);
+        // The names the registrar (pdfcraft_edit::add_type3_fonts) fills in — this crate
+        // cannot reach it, so the test sets them where it reads them.
+        for (i, font) in plan.fonts.iter_mut().enumerate() {
+            font.name = format!("PCOcr{i}");
+        }
+        let codes: Vec<u8> = plan.encoding(0).iter().map(|&(_, c)| c).collect();
+        assert_eq!(codes.len(), 2, "{codes:?}");
+        let total = plan.advance_of(plan.encoding(0));
+        let s = String::from_utf8(text_layer(std::slice::from_ref(&w), &plan)).unwrap();
+        assert!(s.contains("/PCOcr0 1 Tf"), "{s}");
+        assert!(s.contains(&format!("{} 0 0 10 10 22.1 Tm ", num(60.0 / total))), "{s}");
+        assert!(s.contains(&format!("Tm {} Tj\n", String::from_utf8_lossy(&pdfcraft_fonts::literal(&codes)))), "{s}");
+        // The visible layer: size from the box height, Tz from the Type3's own advance.
+        let v = String::from_utf8(visible_text_layer(std::slice::from_ref(&w), &plan)).unwrap();
+        let size = 9.3 / BOX_EM;
+        assert!(v.contains(&format!("/PCOcr0 {} Tf ", num(size))), "{v}");
+        assert!(v.contains(&format!("{} Tz", num(60.0 / (total * size) * 100.0))), "{v}");
+    }
+
+    /// Without planned characters (an empty plan: built without craft-fonts, or before the
+    /// fonts are registered) the WinAnsi path stands, '?' included.
+    #[test]
+    fn unplanned_words_fall_back_to_win_ansi_question_marks() {
+        let w =
+            PlacedWord { text: "日本".into(), origin: [10.0, 20.0], across: [60.0, 0.0], up: [0.0, 9.3], confidence: None, source: "ocrs".into() };
+        let s = String::from_utf8(text_layer(&[w], &TextPlan::default())).unwrap();
+        assert!(s.contains("(??) Tj"), "{s}");
+        assert!(!s.contains("PCOcr"), "{s}");
+    }
+
+    /// A character no face has a glyph for becomes the font's '?', still in the run, counted
+    /// by the plan.
+    #[test]
+    fn substitutions_are_written_as_the_font_s_question_mark() {
+        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+            eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
+            return;
+        }
+        let w = PlacedWord {
+            text: "日\u{1f4a9}語".into(),
+            origin: [0.0, 0.0],
+            across: [60.0, 0.0],
+            up: [0.0, 9.3],
+            confidence: None,
+            source: "ocrs".into(),
+        };
+        let mut plan = TextPlan::for_words(["日\u{1f4a9}語"]);
+        for (i, font) in plan.fonts.iter_mut().enumerate() {
+            font.name = format!("PCOcr{i}");
+        }
+        assert_eq!(plan.missing(), 1, "the emoji has no glyph anywhere");
+        assert_eq!(plan.encoding(0).len(), 3, "it still gets an encoding: the font's ?");
+        let codes: Vec<u8> = plan.encoding(0).iter().map(|&(_, c)| c).collect();
+        let s = String::from_utf8(text_layer(&[w], &plan)).unwrap();
+        assert!(s.contains(&format!("Tm {} Tj\n", String::from_utf8_lossy(&pdfcraft_fonts::literal(&codes)))), "{s}");
     }
 
     #[test]
     fn rotated_pages_keep_the_reading_direction() {
         // A page turned 90°: image x runs up the page.
         let to_user = |x: f32, y: f32| [y as f64, x as f64];
-        let w = PlacedWord::place(&Word { text: "Up".into(), rect: [0.0, 0.0, 50.0, 10.0] }, to_user);
+        let w = PlacedWord::place(&Word::new("Up", [0.0, 0.0, 50.0, 10.0], "ocrs"), to_user);
         assert_eq!(w.across, [0.0, 50.0]);
         assert_eq!(w.up, [-10.0, 0.0]);
+    }
+
+    /// #7254: a word read sideways runs along its box's long edge, its letters' tops on the
+    /// side the turn puts them; an upright word is placed as before.
+    #[test]
+    fn sideways_words_run_along_their_long_edge() {
+        let to_user = |x: f32, y: f32| [x as f64, y as f64];
+        let down = Word::new("ALPHA", [10.0, 20.0, 22.0, 100.0], "tesseract").with_direction(WordDirection::Down);
+        let w = PlacedWord::place(&down, to_user);
+        assert_eq!((w.origin, w.across, w.up), ([10.0, 20.0], [0.0, 80.0], [12.0, 0.0]));
+        let w = PlacedWord::place(&down.with_direction(WordDirection::Up), to_user);
+        assert_eq!((w.origin, w.across, w.up), ([22.0, 100.0], [0.0, -80.0], [-12.0, 0.0]));
+        let w = PlacedWord::place(&Word::new("ALPHA", [10.0, 20.0, 90.0, 32.0], "ocrs"), to_user);
+        assert_eq!((w.origin, w.across, w.up), ([10.0, 32.0], [80.0, 0.0], [0.0, -12.0]));
     }
 
     /// #103: every release package's layout puts the models where the installed app looks.
@@ -590,181 +931,173 @@ mod tests {
         assert!(word.rect[0] >= 10.0 && word.rect[0] < 60.0, "{word:?}");
     }
 
-    fn word(text: &str, x: f64) -> PlacedWord {
-        PlacedWord { text: text.into(), origin: [x, 100.0], across: [30.0, 0.0], up: [0.0, 9.0] }
-    }
-
-    /// Without the Unicode layer's face, figurines are written as SAN letters and signs in their
-    /// ASCII forms, and every replacement is reported: nothing is lost silently.
+    /// A large page with small print: shrunk whole to the detector's input, its letters are too
+    /// small to find; in tiles they are found. The words come back in page pixels, once each,
+    /// also where they lie in the overlap of two tiles or across a cut.
     #[test]
-    fn the_helvetica_layer_writes_figurines_as_san_letters_and_says_so() {
-        let words = [word("1.♘f3", 10.0), word("♞c6", 50.0), word("⩲", 90.0), word("日", 120.0), word("€250", 150.0)];
-        let layer = text_layer(&words);
-        let s = String::from_utf8_lossy(&layer.content);
-        for shown in ["(1.Nf3) Tj", "(Nc6) Tj", "(+/=) Tj", "(?) Tj"] {
-            assert!(s.contains(shown), "{shown} in {s}");
-        }
-        let written: Vec<(char, &str)> = layer.degraded.iter().map(|d| (d.ch, d.written.as_str())).collect();
-        assert_eq!(written, [('♘', "N"), ('♞', "N"), ('⩲', "+/="), ('日', "?")]);
-        assert_eq!(layer.degraded[0].to_string(), "\"♘\" (U+2658) was written as \"N\"");
-        assert!(text_layer(&[word("Nf3+", 0.0)]).degraded.is_empty(), "WinAnsi text is written as it is");
-        // `degraded` predicts what this build writes: the replacements, unless it has a face.
-        let predicted = degraded(&words);
-        assert_eq!(predicted.is_empty(), layer_face().is_some(), "{predicted:?}");
-        assert!(degraded(&[word("Nf3", 0.0)]).is_empty());
-    }
-
-    /// The shown strings of a text layer's content, in order (`<hex> Tj` or `(literal) Tj`).
-    fn shown_hex(content: &[u8]) -> Vec<Vec<u8>> {
-        content
-            .split(|b| *b == b'\n')
-            .filter_map(|line| line.strip_suffix(b" Tj"))
-            .filter_map(|line| {
-                let start = line.iter().rposition(|b| *b == b'<')?;
-                let hex = line.get(start + 1..line.len() - 1)?;
-                hex.chunks(2).map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok()).collect()
-            })
-            .collect()
-    }
-
-    const PAGE: pdfcraft_cos::ObjRef = pdfcraft_cos::ObjRef::new(3, 0);
-
-    /// A one-page file, the Unicode layer written on its page in Inter, saved incrementally and
-    /// opened again: the reopened file and the font dictionary its page names.
-    fn saved_layer(words: &[PlacedWord]) -> (Document, Dict, Vec<u8>) {
-        use pdfcraft_cos::{Object, Stream};
-        let original = pdfcraft_testkit::Pdf::new()
-            .obj("<< /Type /Catalog /Pages 2 0 R >>")
-            .obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-            .obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] >>")
-            .build();
-        let mut doc = Document::open(std::sync::Arc::new(original.clone())).unwrap();
-        let mut fonts = Dict::new();
-        let content = unicode_text_layer(&mut doc, &mut fonts, words, pdfcraft_fonts::INTER_REGULAR, "Inter").unwrap();
-        let stream = doc.add(Object::Stream(Stream::from_raw(Dict::new(), content)));
-        let mut resources = Dict::new();
-        resources.set(b"Font".to_vec(), Object::Dict(fonts));
-        doc.update_dict(PAGE, |d| {
-            d.set(b"Resources".to_vec(), Object::Dict(resources));
-            d.set(b"Contents".to_vec(), Object::Ref(stream));
-        })
-        .unwrap();
-        let saved = pdfcraft_cos::write_incremental(&doc, &pdfcraft_cos::SaveOptions::default()).unwrap();
-        assert!(saved.starts_with(&original), "the save is incremental");
-        let reopened = Document::open(std::sync::Arc::new(saved)).unwrap();
-        let page = reopened.dict(&Object::Ref(PAGE)).unwrap();
-        let resources = reopened.dict(page.get(b"Resources").unwrap()).unwrap();
-        let fonts = reopened.dict(resources.get(b"Font").unwrap()).unwrap();
-        let font = fonts.iter().find(|(k, _)| k.starts_with(b"PCFull")).map(|(_, f)| reopened.dict(f).unwrap()).unwrap_or_default();
-        let content = match reopened.resolve(page.get(b"Contents").unwrap()).as_ref() {
-            Object::Stream(s) => s.decoded().unwrap(),
-            other => panic!("{other:?}"),
-        };
-        (reopened, font, content)
-    }
-
-    /// The Unicode layer (any face; Inter here, so the test runs without craft-fonts): a Type0
-    /// font, Identity-H, a `ToUnicode` entry per character, still invisible, and every word's
-    /// text read back exactly after a save and reopen, figurines included.
-    #[test]
-    fn the_unicode_layer_gives_back_figurines_and_signs_after_a_save() {
-        let words = [word("1.♘f3", 10.0), word("⩲", 50.0), word("♔♕♖♗♙♚♛♜♝♞♟", 90.0), word("e4!?", 150.0)];
-        let (doc, font, content) = saved_layer(&words);
-        let s = String::from_utf8_lossy(&content);
-        assert!(s.starts_with("/OCR BMC\nq\nBT\n3 Tr\n/PCFull0 1 Tf\n") && s.ends_with("ET\nQ\nEMC\n"), "{s}");
-        assert_eq!(font.name(b"Subtype"), Some(&b"Type0"[..]));
-        assert_eq!(font.name(b"Encoding"), Some(&b"Identity-H"[..]));
-        assert!(font.get(b"ToUnicode").is_some());
-        let cid = doc.dict(doc.resolve(font.get(b"DescendantFonts").unwrap()).as_array().unwrap().first().unwrap()).unwrap();
-        assert_eq!(cid.name(b"Subtype"), Some(&b"CIDFontType2"[..]));
-        let m = pdfcraft_fonts::pdf::Metrics::from_dict(&doc, &font);
-        let read: Vec<String> = shown_hex(&content).iter().map(|h| m.decode(h)).collect();
-        assert_eq!(read, words.iter().map(|w| w.text.clone()).collect::<Vec<_>>());
-        // Each word is stretched to its box: its codes' advances times the matrix's x scale.
-        for (w, h) in words.iter().zip(shown_hex(&content)) {
-            let width: f64 = m.codes(&h).iter().map(|(c, _)| m.width(*c)).sum();
-            assert!(width > 0.0, "{}: the stand-in glyph has an advance", w.text);
-        }
-    }
-
-    /// The face is chosen from craft-fonts when the build has them, and its absence is no error.
-    #[test]
-    fn the_layer_face_is_a_static_face_with_latin_when_there_is_one() {
-        let Some(face) = layer_face() else {
-            eprintln!("skipped: built without craft-fonts (CRAFT_FONTS_DIR)");
+    fn finds_small_print_on_a_large_page() {
+        let Some(models) = Models::find() else {
+            eprintln!("skipped: OCR models not installed");
             return;
         };
-        assert!(embedding::validate(face.bytes).is_ok() && embedding::covers(face.bytes, "Nf3 +/= e4!?"));
-        assert_eq!(face.style, "Regular");
+        let ocr = Ocr::load(&models).unwrap();
+        assert_eq!(ocr.detector_input, Some((600, 800)), "the tiling rule assumes the ocrs detector");
+        let (w, h, dot) = (2480u32, 3508u32, DOT);
+        // An A4 page at 300 dpi is cut at x = 1240 and y = 1754, its tiles overlapping by 99 and
+        // 140 pixels around the cuts. The lines lie: in one tile only; across the vertical cut;
+        // half in the overlap left of it; across the horizontal cut.
+        let at = [(300, 400), (1170, 1000), (1100, 2500), (300, 1748)];
+        let px = test_image::hello_on(w, h, dot, &at);
+        let lines = ocr.recognize(&px, w, h).unwrap();
+        let words: Vec<&Word> = lines.iter().flat_map(|l| &l.words).collect();
+        // Two words per line, each once: none lost, none doubled where tiles overlap. The letters
+        // are tiny and blocky, so the text itself may be a letter off ("HFLLO").
+        assert_eq!(words.len(), 2 * at.len(), "{lines:?}");
+        for (x, y) in at {
+            let near = |w: &&&Word| (w.rect[0] - x as f32).abs() < 4.0 * dot as f32 && (w.rect[1] - y as f32).abs() < 4.0 * dot as f32;
+            assert_eq!(words.iter().filter(near).count(), 1, "no first word at ({x}, {y}): {lines:?}");
+        }
+        assert!(words.iter().any(|w| w.text == "HELLO"), "{lines:?}");
     }
 
-    /// Latin text keeps the Helvetica layer (no font program is embedded for it); text with a
-    /// figurine gets the Unicode layer when the build has a face, else the reported fallback.
+    /// The letter size of [`finds_small_print_on_a_large_page`], in pixels per dot of a 5×7 letter.
+    const DOT: u32 = 2;
+
+    /// The recognised words name their engine.
     #[test]
-    fn write_text_layer_embeds_a_font_only_for_text_helvetica_lacks() {
-        let mut doc = Document::new_empty();
-        let objects = doc.object_numbers().len();
-        let mut fonts = Dict::new();
-        let latin = write_text_layer(&mut doc, &mut fonts, &[word("Nf3", 0.0)]).unwrap();
-        assert!(String::from_utf8_lossy(&latin.content).contains("/PCHelv 1 Tf") && latin.degraded.is_empty());
-        assert!(fonts.iter().next().is_none() && doc.object_numbers().len() == objects, "nothing embedded for Latin text");
-        let chess = write_text_layer(&mut doc, &mut fonts, &[word("♘f3", 0.0)]).unwrap();
-        let s = String::from_utf8_lossy(&chess.content);
-        match layer_face() {
-            Some(_) => assert!(s.contains("/PCFull0 1 Tf") && chess.degraded.is_empty() && fonts.contains(b"PCFull0"), "{s}"),
-            None => assert!(s.contains("(Nf3) Tj") && chess.degraded.len() == 1 && fonts.iter().next().is_none(), "{s}"),
+    fn ocrs_recognizer_names_its_words() {
+        let Ok(rec) = OcrsRecognizer::find() else {
+            eprintln!("skipped: OCR models not installed");
+            return;
+        };
+        assert_eq!(rec.id(), "ocrs");
+        assert!(rec.languages().iter().any(|(c, n)| c == "en" && n == "English"), "{:?}", rec.languages());
+        let (w, h, px) = test_image::hello();
+        let image = OcrImage::new(w, h, px).unwrap();
+        let lines = rec.recognize(&image, &RecognizeOptions::default()).unwrap();
+        let words: Vec<&Word> = lines.iter().flat_map(|l| &l.words).collect();
+        assert!(!words.is_empty());
+        assert!(words.iter().all(|w| w.source == "ocrs"), "{words:?}");
+    }
+
+    /// Hostile images are rejected with errors, never panics: zero sides, sides over the cap,
+    /// totals over the area cap (even with legal sides), buffers that do not fit, counts that
+    /// overflow.
+    #[test]
+    fn hostile_image_dimensions_are_rejected_not_panicked_at() {
+        assert!(matches!(OcrImage::new(0, 10, vec![]), Err(OcrError::EmptyImage)));
+        assert!(matches!(OcrImage::new(10, 0, vec![]), Err(OcrError::EmptyImage)));
+        assert!(matches!(OcrImage::new(u32::MAX, u32::MAX, vec![]), Err(OcrError::ImageTooLarge)));
+        assert!(matches!(OcrImage::new(MAX_SIDE + 1, 1, vec![0; 4]), Err(OcrError::ImageTooLarge)));
+        // 10 000 × 7 000 = 70 MP: legal on both sides, over the 64 MP area cap (no allocation
+        // is needed to reject it — the buffer is never inspected).
+        assert!(matches!(OcrImage::new(MAX_SIDE, 7000, vec![]), Err(OcrError::ImageTooLarge)));
+        // 8 000 × 8 000 = exactly the area cap: accepted shape (the short buffer proves the
+        // cap check passed), while one more row is refused.
+        assert!(matches!(OcrImage::new(8000, 8000, vec![0; 16]), Err(OcrError::ImageSize { .. })));
+        assert!(matches!(OcrImage::new(8000, 8001, vec![0; 16]), Err(OcrError::ImageTooLarge)));
+        assert!(matches!(OcrImage::new(2, 2, vec![0; 15]), Err(OcrError::ImageSize { .. })));
+        let ok = OcrImage::new(2, 2, vec![255; 16]).unwrap();
+        assert_eq!((ok.width(), ok.height()), (2, 2));
+        assert_eq!(ok.rgba().len(), 16);
+        assert_eq!(ok.gray(5, 5), Some(255), "clamped reads stay inside");
+        assert_eq!(ok.gray(-1, -1), Some(255));
+    }
+
+    /// The web build loads the models from downloaded bytes; they read the same text.
+    #[test]
+    fn reads_rendered_text_with_models_from_bytes() {
+        let Some(models) = Models::find().filter(|m| m.detection.ends_with(DETECTION_MODEL)) else {
+            eprintln!("skipped: ONNX OCR models not installed");
+            return;
+        };
+        let ocr = Ocr::from_bytes(std::fs::read(&models.detection).unwrap(), std::fs::read(&models.recognition).unwrap()).unwrap();
+        let rec = OcrsRecognizer::from_ocr(ocr);
+        assert!(rec.available(), "a recogniser loaded from bytes needs no model files");
+        let (w, h, px) = test_image::hello();
+        let lines = rec.recognize(&OcrImage::new(w, h, px).unwrap(), &RecognizeOptions::default()).unwrap();
+        let text: Vec<String> = lines.iter().map(Line::text).collect();
+        assert!(text.iter().any(|t| t.contains("HELL") && t.contains("WOR")), "{text:?}");
+    }
+
+    /// The web build's workers send lines back as JSON; they arrive unchanged, credited to the
+    /// engine the worker ran.
+    #[test]
+    fn lines_survive_json() {
+        let lines = vec![
+            Line {
+                words: vec![
+                    Word::new("Total \"€250\"", [1.5, 2.0, 30.25, 12.0], "ocrs"),
+                    Word::new("due", [32.0, 2.0, 50.0, 12.0], "ocrs").with_confidence(87.5),
+                ],
+            },
+            Line::default(),
+            Line { words: vec![Word::new("日本語", [0.0, 20.0, 9.0, 30.0], "ocrs")] },
+        ];
+        assert_eq!(lines_from_json(&lines_to_json(&lines), "ocrs").unwrap(), lines);
+        assert_eq!(lines_from_json(&lines_to_json(&[]), "ocrs").unwrap(), Vec::<Line>::new());
+        let other = lines_from_json(&lines_to_json(&lines), "tesseract").unwrap();
+        assert!(other.iter().flat_map(|l| &l.words).all(|w| w.source == "tesseract"));
+    }
+
+    /// A result that isn't what a worker sends is an error, not a crash or a guess.
+    #[test]
+    fn malformed_json_lines_are_an_error() {
+        for json in [
+            "",
+            "{}",
+            "[1]",
+            "[[1]]",
+            "[[[\"a\", 1, 2, 3]]]",
+            "[[[\"a\", 1, 2, 3, 4, 5, 6]]]",
+            "[[[1, 1, 2, 3, 4]]]",
+            "[[[\"a\", \"1\", 2, 3, 4]]]",
+            "[[[\"a\", 1e999, 2, 3, 4]]]",
+            "[[[\"a\", null, 2, 3, 4]]]",
+            "[[[\"a\", 1, 2, 3, 4, null]]]",
+            "[[[\"a\", 1, 2, 3, 4, \"90\"]]]",
+        ] {
+            assert!(matches!(lines_from_json(json, "ocrs"), Err(OcrError::Recognize(_))), "{json}");
+        }
+        let many = format!("[[{}]]", vec!["[\"a\",0,0,1,1]"; MAX_JSON_WORDS + 1].join(","));
+        assert!(lines_from_json(&many, "ocrs").is_err());
+        let deep = format!("{}{}", "[".repeat(10_000), "]".repeat(10_000));
+        assert!(lines_from_json(&deep, "ocrs").is_err());
+    }
+
+    /// A download that isn't a model (an HTML error page, a truncated file) is an error, not a
+    /// crash or a hang.
+    #[test]
+    fn models_from_bad_bytes_are_an_error() {
+        for (detection, recognition) in [(Vec::new(), Vec::new()), (b"<!doctype html>".to_vec(), b"RTEN".to_vec()), (vec![0xff; 64], vec![0; 64])] {
+            assert!(matches!(Ocr::from_bytes(detection, recognition), Err(OcrError::Load(..))));
         }
     }
 
-    fn any_text() -> impl proptest::strategy::Strategy<Value = String> {
-        use proptest::prelude::*;
-        let ch = prop_oneof![
-            any::<char>(),
-            Just('\u{FFFD}'),
-            Just('\u{0301}'),
-            Just('\0'),
-            Just('\n'),
-            Just('\u{FFFF}'),
-            Just('♘'),
-            Just('⩲'),
-            Just('\u{1F600}'),
-            Just('\u{10FFFF}'),
-            Just(')'),
-            Just('\\'),
-            Just('>'),
-        ];
-        proptest::collection::vec(ch, 0..10).prop_map(|c| c.into_iter().collect())
-    }
-
-    fn any_coordinate() -> impl proptest::strategy::Strategy<Value = f64> {
-        use proptest::prelude::*;
-        prop_oneof![8 => -1e4..1e4f64, 1 => Just(f64::NAN), 1 => Just(f64::INFINITY), 1 => Just(0.0)]
-    }
-
-    proptest::proptest! {
-        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
-        /// Any recognised text, in any box: no panic, a file that saves and reopens, and every
-        /// word that has a box gives back exactly its text, controls, combining marks, U+FFFD and
-        /// characters beyond U+FFFF included. The Helvetica layer takes the same input.
-        #[test]
-        fn any_text_makes_a_layer_that_reopens(
-            words in proptest::collection::vec((any_text(), any_coordinate(), any_coordinate(), any_coordinate()), 0..6)
-        ) {
-            let words: Vec<PlacedWord> =
-                words.into_iter().map(|(text, x, w, h)| PlacedWord { text, origin: [x, 50.0], across: [w, 0.0], up: [0.0, h] }).collect();
-            let helvetica = text_layer(&words);
-            proptest::prop_assert!(helvetica.content.ends_with(b"ET\nQ\nEMC\n"));
-            let (doc, font, content) = saved_layer(&words);
-            let m = pdfcraft_fonts::pdf::Metrics::from_dict(&doc, &font);
-            let read: Vec<String> = shown_hex(&content).iter().map(|h| m.decode(h)).collect();
-            let expected: Vec<String> = words.iter().filter(|w| !w.text.is_empty() && fit(w, 1.0).is_some()).map(|w| w.text.clone()).collect();
-            proptest::prop_assert_eq!(read, expected);
+    /// The hashes [`Ocr::from_bytes`] checks are the ones `cargo xtask models` verifies.
+    #[test]
+    fn model_hashes_match_attribution() {
+        let manifest = include_str!("../../../ATTRIBUTION.toml");
+        for (file, sha256) in [(DETECTION_MODEL, DETECTION_MODEL_SHA256), (RECOGNITION_MODEL, RECOGNITION_MODEL_SHA256)] {
+            let entry = manifest
+                .split("[[fetched]]")
+                .find(|e| e.contains(&format!("file = \"{file}\"")))
+                .unwrap_or_else(|| panic!("{file} is not in ATTRIBUTION.toml"));
+            assert!(entry.lines().any(|l| l == format!("sha256 = \"{sha256}\"")), "{file}: SHA-256 differs from ATTRIBUTION.toml");
         }
     }
 
     mod test_image {
         /// "HELLO WORLD" drawn with blocky 5×7 letters, 4 pixels per dot, black on white.
         pub fn hello() -> (u32, u32, Vec<u8>) {
+            let (dot, x0, y0) = (4u32, 40u32, 40u32);
+            let (w, h) = (x0 * 2 + 11 * 6 * dot, y0 * 2 + 7 * dot);
+            (w, h, hello_on(w, h, dot, &[(x0, y0)]))
+        }
+
+        /// A white `w` × `h` page with "HELLO WORLD" at each of `at` (top left corner), `dot`
+        /// pixels per dot of the letters.
+        pub fn hello_on(w: u32, h: u32, dot: u32, at: &[(u32, u32)]) -> Vec<u8> {
             const GLYPHS: &[(char, [&str; 7])] = &[
                 ('H', ["X...X", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"]),
                 ('E', ["XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "XXXXX"]),
@@ -775,10 +1108,8 @@ mod tests {
                 ('D', ["XXXX.", "X...X", "X...X", "X...X", "X...X", "X...X", "XXXX."]),
             ];
             let text = "HELLO WORLD";
-            let (dot, x0, y0) = (4u32, 40u32, 40u32);
-            let (w, h) = (x0 * 2 + text.len() as u32 * 6 * dot, y0 * 2 + 7 * dot);
             let mut px = vec![255u8; (w * h * 4) as usize];
-            for (i, c) in text.chars().enumerate() {
+            for ((i, c), &(x0, y0)) in at.iter().flat_map(|p| text.chars().enumerate().map(move |c| (c, p))) {
                 let Some((_, rows)) = GLYPHS.iter().find(|g| g.0 == c) else { continue };
                 for (ry, row) in rows.iter().enumerate() {
                     for (rx, b) in row.bytes().enumerate() {
@@ -796,7 +1127,7 @@ mod tests {
                     }
                 }
             }
-            (w, h, px)
+            px
         }
     }
 }

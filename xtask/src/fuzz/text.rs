@@ -256,7 +256,7 @@ pub fn pdf(page: &[Line]) -> Vec<u8> {
         content.push_str("ET\n");
     }
     let stream = format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len());
-    super::pdf(
+    super::build(
         &[
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 400 500] >>",

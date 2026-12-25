@@ -112,6 +112,8 @@ impl Automation {
                             title: e.title.clone(),
                             page: usize::try_from(e.page).ok()?,
                             element: None,
+                            left: None,
+                            top: None,
                         })
                     })
                     .collect();

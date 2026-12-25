@@ -94,7 +94,7 @@ impl Item {
 
 /// A diagram row's id, the same from frame to frame (the keyboard goes to it by it).
 pub(crate) fn row_id(page: usize, index: usize) -> Id {
-    Id::new(("chess-diagram-row", page, index))
+    Id::unique(("chess-diagram-row", page, index))
 }
 
 /// Take ↑ ↓ Home End out of `events` while a row of the list has the keyboard (as the last frame
@@ -342,7 +342,7 @@ fn chip(ui: &mut egui::Ui, t: &Tokens, state: Option<DiagramState>, text: &str, 
     let icon = if on { Some(("check", t.accent_text)) } else { state.map(|s| (s.icon(), s.colour(t))) };
     let lead = if icon.is_some() { 18.0 } else { 0.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 20.0 + lead, CHIP_H), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, text));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
     let (fill, stroke) =
         if on { (t.accent_soft, Stroke::new(1.0, t.accent)) } else { (if resp.hovered() { t.hover } else { t.card }, Stroke::new(1.0, t.border)) };
     ui.painter().rect(rect, egui::CornerRadius::same(12), fill, stroke, egui::StrokeKind::Inside);
@@ -365,9 +365,9 @@ fn page_header(ui: &mut egui::Ui, t: &Tokens, rect: Rect, page: usize, info: &Do
     let head = crate::i18n::fmt(tl!("Page {label}"), &[("label", &label)]);
     let place = (label != number).then(|| crate::i18n::fmt(tl!("· {n} of {m}"), &[("n", &number), ("m", &total.to_string())]));
     let r = Rect::from_min_max(pos2(rect.min.x, rect.min.y + 4.0), rect.max);
-    let resp = ui.interact(r, Id::new(("chess-diagram-page", page)), Sense::click());
+    let resp = ui.interact(r, Id::unique(("chess-diagram-page", page)), Sense::click());
     let name = place.as_ref().map_or_else(|| head.clone(), |p| format!("{head} {p}"));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, &name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
     let font = theme::semibold(12.5);
     let galley = ui.painter().layout_no_wrap(head, font, t.accent_text);
     let width = galley.size().x;
@@ -426,7 +426,7 @@ fn row(
     let draft = drafts.contains(&key);
     let resp = ui.interact(rect, row_id(page.page, index), Sense::click());
     let name = if draft { format!("{title} · {label} · {}", tl!("Unconfirmed changes")) } else { format!("{title} · {label}") };
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &name));
     if list.focus == Some(key) {
         resp.request_focus();
         list.focus = None;

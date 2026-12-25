@@ -140,8 +140,8 @@ fn build() -> Vec<Binding> {
     for (key, action) in crate::chess_diagram_keys::TAB_KEYS {
         map.push(Binding::key(Place::Diagram, key, action.action()));
     }
-    map.push(Binding::key(Place::App, ChessKey::plain(crate::SELECT_KEY), "select-tool"));
-    map.push(Binding::key(Place::App, ChessKey::plain(crate::HAND_KEY), "hand-tool"));
+    map.push(Binding::key(Place::App, ChessKey::plain(crate::app::clipboard::SELECT_KEY), "select-tool"));
+    map.push(Binding::key(Place::App, ChessKey::plain(crate::app::clipboard::HAND_KEY), "hand-tool"));
     map
 }
 

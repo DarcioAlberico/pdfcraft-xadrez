@@ -339,7 +339,7 @@ struct KeyState {
     generation: u64,
     bytes: usize,
     /// What the document read as then: an edit's objects are told against it.
-    read: Option<pdfcraft_cos::ReadState>,
+    read: Option<pdfcraft_cos::ObjectState>,
     /// The page objects in page order; `None` until first needed, empty when the page tree can't
     /// be walked.
     pages: Option<Vec<pdfcraft_cos::ObjRef>>,
@@ -354,7 +354,7 @@ struct FingerprintState {
     /// The state (generation, size) [`FingerprintState::made`] is for.
     state: (u64, usize),
     /// What the document read as then.
-    read: Option<pdfcraft_cos::ReadState>,
+    read: Option<pdfcraft_cos::ObjectState>,
     made: Arc<corrections::Fingerprints>,
     /// Each page's fingerprint, by its object, and the objects it was made from.
     by_page: std::collections::HashMap<u32, (String, Vec<u32>)>,
@@ -503,7 +503,7 @@ impl ChessCache {
             }
             state.generation = generation;
             state.bytes = bytes;
-            state.read = Some(cos.read_state());
+            state.read = Some(pdfcraft_cos::ObjectState::new(cos));
             state.pages = None;
             state.keys.clear();
         }
@@ -2039,7 +2039,7 @@ impl Session {
         by_page.retain(|num, _| there.contains(num));
         cache.fingerprints_made = cache.fingerprints_made.saturating_add(made);
         let made = Arc::new(corrections::Fingerprints::new(prints));
-        cache.fingerprints.push(FingerprintState { doc: id, state, read: Some(cos.read_state()), made: made.clone(), by_page });
+        cache.fingerprints.push(FingerprintState { doc: id, state, read: Some(pdfcraft_cos::ObjectState::new(cos)), made: made.clone(), by_page });
         Some(made)
     }
 

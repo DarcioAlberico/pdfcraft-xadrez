@@ -443,7 +443,7 @@ fn setup_view(ui: &mut egui::Ui, t: &Tokens, setup: &mut Setup, board: &mut Boar
     if let Some(tex) = setup_texture(ui.ctx(), setup, board.flipped, pieces) {
         let response = ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(side, side)).sense(egui::Sense::click()));
         let name = crate::i18n::fmt(tl!("Board: {fen}"), &[("fen", &setup.fen())]);
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &name));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
         let r = response.rect;
         let at = |p: egui::Pos2| board.frame(r).square_at(p);
         if response.clicked()
@@ -560,7 +560,7 @@ fn eval_bar(ui: &mut egui::Ui, score: Option<Score>, flipped: bool, height: f32)
     painter.rect_stroke(rect, 2.0, Stroke::new(1.0, Color32::from_gray(120)), egui::StrokeKind::Inside);
     if let Some(score) = score {
         let text = score.text();
-        response.on_hover_text(&text).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text));
+        response.on_hover_text(&text).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
     }
 }
 
@@ -968,7 +968,7 @@ pub(crate) fn material_strip(ui: &mut egui::Ui, t: &Tokens, board: &mut BoardSta
         })
         .response;
     let r = r.on_hover_text(&said);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
 }
 
 /// The text under Clear drawings in the Board tab's menu: how the drawings are made.

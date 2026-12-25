@@ -6,3 +6,4 @@ Cada passo do plano A9 (`../plano-analise-9.md`) que muda algo visível corrige 
 
 | Passo | PR | Capítulo da ajuda | O que mudou |
 |---|---|---|---|
+| Merge do original (1.3.0) | — | Todos | A janela em volta (barras, menus, Preferências, painéis encaixáveis) mudou: refazer todas as capturas. As opções do xadrez estão em Preferências ▸ Xadrez, e o botão do Xadrez está sempre na barra lateral. |

@@ -91,7 +91,10 @@ pub mod consts {
     pub const CLAHE_CLIP: f64 = 2.0;
 }
 
-use consts::*;
+use consts::{
+    CLAHE_CLIP, CLAHE_TILES, FLAT_FIELD_PROBE_SIDE, FLAT_FIELD_SIGMA_RATIO, HATCH_BLOCKS, HATCH_EMPTY_TOLERANCE, HATCH_INSET, HATCH_MIN_TEXTURE,
+    HATCH_MIN_TEXTURE_RATIO, HATCH_SIGMA_RATIO, MAX_SKEW_DEGREES, MIN_SKEW_GAIN, SKEW_PROBE_SIDE, SKEW_STEP_DEGREES,
+};
 
 /// Which preprocessing steps run, in the fixed order deskew → flat-field → hatch → CLAHE.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

@@ -2,7 +2,7 @@
 
 **Status:** uma correção em área do upstream (`crates/cos`) feita no fork, à espera da decisão D24 do `plano-analise-9.md` (levar ou não ao `storytold/pdfcraft` na próxima sincronização). Nada aqui foi enviado ao upstream.
 
-**Histórico de revisões:** 2026-11-11 — primeira versão, com o `/ID` dos documentos novos (plano A9, G1).
+**Histórico de revisões:** 2026-12-24 — sincronização com o upstream `e8577e80` (0.23.1). 2026-11-11 — primeira versão, com o `/ID` dos documentos novos (plano A9, G1).
 
 Cada nota diz o defeito, a correção no fork, o teste e o que o upstream veria de diferente. O fork não abre PR no upstream (o `upstream` tem push desativado, `blueprint.md` D3); a nota é o material para quem decidir levar.
 
@@ -17,3 +17,16 @@ Cada nota diz o defeito, a correção no fork, o teste e o que o upstream veria 
 
 - O `/ID[1]` nunca muda numa regravação; a ISO 32000-2 §14.4 pede que mude a cada atualização.
 - O "Automático" do Tamanho da interface ignora o Tamanho do texto do Windows (`apps/pdfcraft/src/text_scale.rs` lê só o GNOME; achado R5-10).
+
+## Sincronização de 2026-12-24 (`ec0a9650` → `e8577e80`, 0.23.1)
+
+O fork fez merge de tudo o que o upstream publicou de 2026-10-19 a 2026-12-24. O que ficou decidido, para a próxima vez:
+
+- **Versões duplicadas:** onde os dois lados tinham a mesma coisa (grade do Combinar, painéis encaixáveis, barra de modos, catálogos de idiomas, Preferências, menus), ficou a do upstream. As telas de xadrez passaram a usar o encaixe dele: `PanelId::Chess` e `PanelId::Moves` em `crates/ui-egui/src/panels/side_panels.rs`, a página "Chess" em `dialogs/preferences.rs`.
+- **Ficou do fork:** o xadrez inteiro, a borracha e a faca, `crates/ui-egui/src/widgets.rs` e `theme.rs` (só as telas de xadrez os usam), `EDITION` e o `BUILD`, o `/ID` acima, `vendor/hayro-interpret` (`vendor/README.md`) e `vendor/egui-wgpu`, que o `Cargo.toml` da raiz também aplica ao egui do `storytold/egui`.
+- **Traduções:** os catálogos vêm do repositório `craft-i18n` (`CRAFT_I18N_DIR`); os `src/i18n/*.tsv` do fork têm só as frases do xadrez, da borracha e da faca, somadas por `crates/ui-egui/build.rs`.
+- **Não entrou:** os logos do ArtCraft (`docs/brand/`) e a consulta de versões novas: o comando diz de onde vêm as versões do fork, e a preferência de consultar ao abrir não aparece (`updates::FORK`).
+- **Corrigido em área do upstream:** os botões que só mostram um ícone (Salvar, Imprimir, Próxima página, a coluna de zoom) diziam o nome do comando em inglês em qualquer idioma; agora dizem o da linha do menu (`commands/catalog.rs`, `state_of`). O upstream tem o mesmo defeito.
+- **Leitura dos livros comparada:** 16 páginas do meio de cada um dos 38 livros do `bench38`, na 1.2.0 e na 1.3.0 (`chess_document`): 21.012 lances válidos, 485 marcados e 854 diagramas nas duas. Mudam os parágrafos (8.614 → 8.691: os itens de uma lista saem separados), as ligaduras ("ﬁnally" → "finally"), um cavalo preto antes lido como branco, e notas soltas como "(1 ponto)", que ficam no texto e não entram mais como comentário da partida.
+- **Automações do GitHub:** os workflows novos do upstream (`nightly*`, `fuzz`, `cache-prune`, `house-rules`, `notify-services`, `sonarcloud`) ficaram de fora: o fork não tem CI, os antigos estão desativados no GitHub e os novos nasceriam ligados.
+- **Testes:** os do upstream e os do fork ficam em um binário por crate, `tests/it/`.

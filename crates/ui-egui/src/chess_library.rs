@@ -596,8 +596,8 @@ impl PdfCraftApp {
 
     /// Add a folder: the app's folder picker, then the catalog.
     fn pick_library_folder(&mut self) {
-        let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Choose a folder of chess books"));
-        self.ask_one(crate::pickers::Ask::Folder(dialog), None, |app, dir| {
+        let dialog = craft::host::PickRequest::folder("chess-library").title(tl!("Choose a folder of chess books"));
+        self.pick_first(dialog, None, |app, _, dir| {
             app.chess.library.open = true;
             app.add_library_folder(dir);
         });
@@ -1280,11 +1280,11 @@ fn books_view(ui: &mut egui::Ui, t: &Tokens, lib: &mut LibraryUi, used: usize, a
                 let shown = crate::widgets::fit_line(dir, w, |s| crate::widgets::text_width(ui, s, &font));
                 let (rect, r) = ui.allocate_exact_size(vec2(w, ui.spacing().interact_size.y), egui::Sense::hover());
                 ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, &shown, font, t.text);
-                r.on_hover_text(dir.as_str()).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, dir.as_str()));
+                r.on_hover_text(dir.as_str()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, dir.as_str()));
                 let remove = ui.add_enabled(!busy, egui::Button::new(tl!("Remove")).min_size(vec2(24.0, 24.0)));
                 // Its label, then the folder it removes.
                 let name = format!("{} {dir}", tl!("Remove"));
-                remove.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, &name));
+                remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !busy, &name));
                 if remove.on_hover_text(tl!("Its books leave the Library; the files stay where they are.")).clicked() {
                     acts.push(Act::RemoveFolder(dir.clone()));
                 }
@@ -1423,7 +1423,7 @@ fn book_row(ui: &mut egui::Ui, t: &Tokens, b: &CatalogBook, allowed: bool, busy:
                 if let (Some((label, yes)), Some(hash)) = (button, b.hash.as_ref()) {
                     let r = ui.add_enabled(!busy, egui::Button::new(label).min_size(vec2(24.0, 22.0)));
                     let spoken = format!("{label}, {name}, {said}");
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, &spoken));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !busy, &spoken));
                     if r.clicked() {
                         acts.push(Act::Allow(hash.clone(), yes));
                     }
@@ -1573,7 +1573,7 @@ fn results(ui: &mut egui::Ui, t: &Tokens, lib: &mut LibraryUi, acts: &mut Vec<Ac
                 .push_id(("chess-library-hit", bi, *item), |ui| {
                     let r = ui.add(egui::Button::new(RichText::new(title)).truncate().min_size(vec2(ui.available_width(), 24.0)));
                     let r = r.on_hover_text(title.as_str());
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, spoken));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, spoken));
                     if r.gained_focus() {
                         r.scroll_to_me(None);
                     }
@@ -1646,7 +1646,7 @@ pub(crate) fn building_card(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let width = (area.width() - 32.0).clamp(160.0, 360.0);
     let mut stop = false;
     let mut open = false;
-    egui::Area::new(egui::Id::new("chess-library-building"))
+    egui::Area::new(egui::Id::unique("chess-library-building"))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::RIGHT_BOTTOM)
         .fixed_pos(area.right_bottom() - vec2(16.0, 16.0))
@@ -1774,7 +1774,7 @@ mod tests {
     /// The Library's item is desktop only: the web's menus and palette leave it out.
     #[test]
     fn the_library_is_desktop_only() {
-        assert!(crate::commands::DESKTOP_ONLY.contains(&"chess.library"));
+        assert!(crate::menus::DESKTOP_ONLY.contains(&"chess.library"));
     }
 
     /// A PDF of `n` blank 600 × 800 pt pages.
@@ -1805,10 +1805,10 @@ mod tests {
     /// outline up, said, and is left there; so does a wait past [`OUTLINE_WAIT`].
     #[test]
     fn waiting_for_a_reading_never_pins_the_view() {
-        let mut app = PdfCraftApp::new();
+        let mut app = PdfCraftApp::for_unit_tests();
         app.run_inline = true;
-        app.open_bytes("a.pdf", Some("library-pin-a.pdf".into()), blank_pages(3)).unwrap();
-        app.open_bytes("b.pdf", None, blank_pages(1)).unwrap();
+        app.open_bytes(&egui::Context::default(), "a.pdf", Some("library-pin-a.pdf".into()), blank_pages(3)).unwrap();
+        app.open_bytes(&egui::Context::default(), "b.pdf", None, blank_pages(1)).unwrap();
         let a = app.views[0].id;
         let stamp = app.session.chess_stamp(a).unwrap();
         let opening = || Opening {

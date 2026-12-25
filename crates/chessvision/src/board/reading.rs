@@ -75,7 +75,7 @@ pub mod consts {
     pub const MAX_MODEL_BOARDS_PER_PAGE: usize = 64;
 }
 
-use consts::*;
+use consts::{CELL_SIZE, MAX_MODEL_BOARDS_PER_PAGE, SQUARE_VALUES, SQUARES_PER_BOARD};
 
 /// Something that classifies board squares: the piece model, or a stand-in in tests.
 pub trait SquareClassifier {

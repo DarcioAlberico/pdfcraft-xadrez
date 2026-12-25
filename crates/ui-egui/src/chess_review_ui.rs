@@ -83,8 +83,7 @@ impl PdfCraftApp {
         }
     }
 
-    /// Chess ▸ Export the book's review…: ask where (`save_override` in tests; a download on the
-    /// web), then write the active document's review pack there.
+    /// Chess ▸ Export the book's review…: ask where (a download on the web), then write the active document's review pack there.
     pub fn export_chess_review(&mut self) {
         let Some((_, id)) = self.active_ids() else { return };
         if !self.chess_review_allowed(id) {
@@ -93,22 +92,17 @@ impl PdfCraftApp {
         let Some(name) = self.session.get(id).map(|d| file_name(&d.name)) else { return };
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let write = move |app: &mut Self, path: std::path::PathBuf| app.export_chess_review_to(id, &path);
-            match self.save_override.clone() {
-                Some(p) => write(self, p.into()),
-                None => {
-                    let dialog = rfd::AsyncFileDialog::new()
-                        .set_title(tl!("Export the book's review…").to_string())
-                        .add_filter("JSON", &["json"])
-                        .set_file_name(name);
-                    self.ask_one(crate::pickers::Ask::Save(dialog), None, write);
-                }
-            }
+            let write = move |app: &mut Self, _: &egui::Context, path: std::path::PathBuf| app.export_chess_review_to(id, &path);
+            let dialog = craft::host::PickRequest::save("chess-review")
+                .title(tl!("Export the book's review…").to_string())
+                .filter("JSON", &["json"])
+                .file_name(name);
+            self.pick_first(dialog, None, write);
         }
         #[cfg(target_arch = "wasm32")]
         {
             let Some((pack, bytes)) = self.chess_review_bytes(id) else { return };
-            match crate::editing::download(&name, &bytes) {
+            match self.download(&name, &bytes) {
                 Ok(()) => self.say_chess_review_exported(&pack, &name),
                 Err(e) => self.post_error(e.to_string()),
             }
@@ -123,7 +117,7 @@ impl PdfCraftApp {
         }
         let Some((pack, bytes)) = self.chess_review_bytes(id) else { return };
         let shown = path.display().to_string();
-        match crate::editing::write_atomically(&path.to_string_lossy(), &bytes) {
+        match craft::atomic::atomic_write(path, &bytes) {
             Ok(()) => self.say_chess_review_exported(&pack, &shown),
             Err(e) => self.post_error_fmt("Couldn't write {name}: {e}", &[("name", &shown), ("e", &e.to_string())]),
         }
@@ -187,8 +181,8 @@ impl PdfCraftApp {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Import a book's review…").to_string()).add_filter("JSON", &["json"]);
-            self.ask(crate::pickers::Ask::File(dialog), None, move |app, paths| {
+            let dialog = craft::host::PickRequest::open("chess-review").title(tl!("Import a book's review…").to_string()).filter("JSON", &["json"]);
+            self.pick_paths(dialog, None, move |app, _, paths| {
                 let Some(path) = paths.into_iter().next() else { return };
                 let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
                 match pdfcraft_engine::chess::corrections::read_capped(&path, MAX_PACK_BYTES) {

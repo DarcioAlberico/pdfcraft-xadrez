@@ -18,7 +18,7 @@ use crate::theme::Tokens;
 
 /// Where the context holds the theme's index in [`THEMES`].
 fn key() -> egui::Id {
-    egui::Id::new("chess-board-theme")
+    egui::Id::unique("chess-board-theme")
 }
 
 /// Where the board's coordinates go.
@@ -259,7 +259,7 @@ pub(crate) fn paint_frame(ui: &egui::Ui, t: &Tokens, look: BoardLook, board: egu
 }
 
 fn look_key() -> egui::Id {
-    egui::Id::new("chess-board-look")
+    egui::Id::unique("chess-board-look")
 }
 
 /// How the boards are laid out now.
@@ -501,12 +501,13 @@ fn look_options(ui: &mut egui::Ui, look: &mut BoardLook) {
             };
             // egui keeps one popup open at a time: in the board's menu a combo box would close the
             // menu on opening, so the list is a submenu there.
-            let list = if egui::containers::menu::is_in_menu(ui) {
-                ui.menu_button(look.last_move.label(), |ui| marks(ui, look)).response
+            // Named by the mark chosen, which a label's name would take the place of.
+            if egui::containers::menu::is_in_menu(ui) {
+                ui.menu_button(look.last_move.label(), |ui| marks(ui, look));
             } else {
-                egui::ComboBox::from_id_salt("chess-last-move").selected_text(look.last_move.label()).show_ui(ui, |ui| marks(ui, look)).response
-            };
-            list.labelled_by(label.id);
+                let list = crate::widgets::combo("chess-last-move").selected_text(look.last_move.label()).show_ui(ui, |ui| marks(ui, look));
+                list.response.labelled_by(label.id);
+            }
         });
         ui.end_row();
         let label = ui.label(tl!("Strength"));
@@ -627,7 +628,7 @@ fn tile(ui: &mut egui::Ui, t: &Tokens, theme: &BoardTheme, look: BoardLook, sele
             painter.text(bottom, egui::Align2::CENTER_BOTTOM, first, font, t.text);
         }
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, selected, name));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, name));
     response
 }
 

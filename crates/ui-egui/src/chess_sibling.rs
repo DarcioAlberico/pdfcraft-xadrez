@@ -147,7 +147,7 @@ impl PdfCraftApp {
     }
 
     /// Take what the searches for the PGNs beside the PDFs found (plan A9-I7b): offered while
-    /// the document keeps none, and the document looks like a chess book (the rail's hint).
+    /// the document keeps none, and the document looks like a chess book.
     pub(crate) fn poll_sibling_pgns(&mut self) {
         let mut running = false;
         let mut found: Vec<(DocId, PathBuf)> = Vec::new();
@@ -167,11 +167,7 @@ impl PdfCraftApp {
             if self.session.chess_book_pgn(id).is_some() {
                 continue;
             }
-            let view = self.chess.doc_mut(id);
-            view.pgn_sibling = Some(path);
-            if view.chess_hint == Some(false) {
-                view.chess_hint = Some(true);
-            }
+            self.chess.doc_mut(id).pgn_sibling = Some(path);
         }
         if running && let Some(ctx) = &self.ctx {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
@@ -306,11 +302,11 @@ mod tests {
 
     /// Plan A9-I7b: the offer comes when the search ends, and no frame waits for the folder:
     /// polled while the search is held, every poll returns at once and nothing is offered; once
-    /// it ends, the next poll offers what it found and turns the rail's hint on.
+    /// it ends, the next poll offers what it found.
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_offer_comes_when_the_search_ends_and_no_poll_waits() {
-        let mut app = PdfCraftApp::new();
+        let mut app = PdfCraftApp::for_unit_tests();
         let id = DocId(7);
         let (go, gate) = std::sync::mpsc::channel::<()>();
         let found = PathBuf::from("games.pgn");
@@ -320,7 +316,6 @@ mod tests {
         });
         let view = app.chess.doc_mut(id);
         view.pgn_look = Look { job: Some(job), started: true };
-        view.chess_hint = Some(false);
         // A net against a poll that waits: the search is let go after 20 s whatever happens.
         let net = std::thread::spawn({
             let go = go.clone();
@@ -335,14 +330,13 @@ mod tests {
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "a poll waited {:?}", started.elapsed());
         assert!(app.sibling_pgn_looking(id), "still looking");
-        assert!(app.chess.doc(id).is_some_and(|d| d.pgn_sibling.is_none() && d.chess_hint == Some(false)), "nothing yet");
+        assert!(app.chess.doc(id).is_some_and(|d| d.pgn_sibling.is_none()), "nothing yet");
         go.send(()).unwrap();
         assert!(app.wait_sibling_pgn_looks(std::time::Duration::from_secs(60)), "the search ended");
         app.poll_sibling_pgns();
         assert!(!app.sibling_pgn_looking(id), "taken");
         let view = app.chess.doc(id).unwrap();
         assert_eq!(view.pgn_sibling.as_deref(), Some(found.as_path()));
-        assert_eq!(view.chess_hint, Some(true), "the rail's hint turns on");
         drop(net);
     }
 }

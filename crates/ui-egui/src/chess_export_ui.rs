@@ -621,7 +621,7 @@ impl PdfCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         if self.ctx.is_some()
             && !self.run_inline
-            && let Err(e) = crate::tab_context::reveal(&path)
+            && let Err(e) = craft::platform::open::reveal(&path)
         {
             self.post_error(e.to_string());
         }
@@ -786,7 +786,7 @@ fn fields(ui: &mut egui::Ui, d: &mut ExportDialog, book_pgn: bool) {
             None => tl!("As the book's text says").to_owned(),
         };
         let shown = d.lang.map_or_else(|| as_book.clone(), |l| crate::chess_capture::endonym(l).to_owned());
-        let combo = egui::ComboBox::from_id_salt("chess-export-lang").selected_text(shown).show_ui(ui, |ui| {
+        let combo = crate::widgets::combo("chess-export-lang").selected_text(shown).show_ui(ui, |ui| {
             ui.selectable_value(&mut d.lang, None, as_book);
             for lang in Lang::ALL {
                 ui.selectable_value(&mut d.lang, Some(lang), crate::chess_capture::endonym(lang));
@@ -836,7 +836,7 @@ fn fields(ui: &mut egui::Ui, d: &mut ExportDialog, book_pgn: bool) {
             let choices =
                 [(PgnPositions::Unused, tl!("Only those not in a game")), (PgnPositions::All, tl!("All of them")), (PgnPositions::None, tl!("None"))];
             let shown = choices.iter().find(|(p, _)| *p == d.choices.positions).map_or("", |(_, n)| *n);
-            let combo = egui::ComboBox::from_id_salt("chess-export-positions").selected_text(shown).show_ui(ui, |ui| {
+            let combo = crate::widgets::combo("chess-export-positions").selected_text(shown).show_ui(ui, |ui| {
                 for (p, name) in choices {
                     ui.selectable_value(&mut d.choices.positions, p, name);
                 }
@@ -849,7 +849,7 @@ fn fields(ui: &mut egui::Ui, d: &mut ExportDialog, book_pgn: bool) {
             row(ui, tl!("PGN games from"), |ui, label| {
                 let choices = [(PgnSource::Book, tl!("The book's PGN, with the book's text")), (PgnSource::Text, tl!("The text read from the PDF"))];
                 let shown = choices.iter().find(|(s, _)| *s == d.choices.source).map_or("", |(_, n)| *n);
-                let combo = egui::ComboBox::from_id_salt("chess-export-source").selected_text(shown).show_ui(ui, |ui| {
+                let combo = crate::widgets::combo("chess-export-source").selected_text(shown).show_ui(ui, |ui| {
                     for (s, name) in choices {
                         ui.selectable_value(&mut d.choices.source, s, name);
                     }
@@ -871,7 +871,7 @@ fn dialect_row(ui: &mut egui::Ui, d: &mut ExportDialog) {
             PgnDialect::Lichess => "Lichess",
             PgnDialect::ChessBase => "ChessBase",
         };
-        let combo = egui::ComboBox::from_id_salt("chess-export-dialect").selected_text(name(d.choices.dialect)).show_ui(ui, |ui| {
+        let combo = crate::widgets::combo("chess-export-dialect").selected_text(name(d.choices.dialect)).show_ui(ui, |ui| {
             for dialect in PgnDialect::ALL {
                 ui.selectable_value(&mut d.choices.dialect, dialect, name(dialect));
             }
@@ -1063,7 +1063,7 @@ mod tests {
     /// at its foot, was looked at by the count too; otherwise the export says whether there is one.
     #[test]
     fn the_sheet_is_refused_only_when_the_page_before_was_looked_at() {
-        let app = PdfCraftApp::new();
+        let app = PdfCraftApp::for_unit_tests();
         let mut d = sheet_dialog(DocId(9));
         let pages = d.pages.key(d.page_count);
         let none = SheetCount { pages_counted: 1, ..SheetCount::default() };
@@ -1078,7 +1078,7 @@ mod tests {
     /// ever).
     #[test]
     fn a_document_that_cannot_be_counted_is_left_to_the_export() {
-        let mut app = PdfCraftApp::new();
+        let mut app = PdfCraftApp::for_unit_tests();
         app.run_inline = true;
         let mut d = sheet_dialog(DocId(9));
         app.count_sheet(&mut d);
@@ -1095,9 +1095,9 @@ mod tests {
     fn a_count_of_pages_since_changed_is_not_taken_for_the_new_ones() {
         let (none, _) = pdfcraft_engine::chess::pdfcraft_chessvision::models::ChessModels::from_files(Vec::new());
         pdfcraft_engine::chess::install_models(Some(none));
-        let mut app = PdfCraftApp::new();
+        let mut app = PdfCraftApp::for_unit_tests();
         app.run_inline = true;
-        app.open_bytes("book.pdf", None, blank_pdf(3)).expect("opens");
+        app.open_bytes(&egui::Context::default(), "book.pdf", None, blank_pdf(3)).expect("opens");
         let doc = app.views[0].id;
         let mut d = sheet_dialog(doc);
         let started_for = d.pages.key(d.page_count);

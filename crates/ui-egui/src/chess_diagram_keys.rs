@@ -38,6 +38,8 @@ pub struct DiagramKeys {
     /// The Diagram tab's rectangle, as the last pass drew it with an editor (taken by every hook:
     /// none when the tab was not drawn).
     pub(crate) tab: Option<egui::Rect>,
+    /// `tab` as this frame's hook found it: the keys an agent injects join the frame after it.
+    pub(crate) tab_before: Option<egui::Rect>,
     /// A widget of the tab had the keyboard at the end of the last pass.
     pub(crate) focus_in_tab: bool,
     /// The board that has the keyboard, and the keys taken for it this frame.
@@ -50,7 +52,7 @@ pub struct DiagramKeys {
 
 /// The board's id: the Diagram tab's (`tab`) or the classic editor's.
 pub(crate) fn board_id(tab: bool) -> Id {
-    Id::new(if tab { "chess-diagram-board" } else { "chess-editor-board" })
+    Id::unique(if tab { "chess-diagram-board" } else { "chess-editor-board" })
 }
 
 /// Take this frame's keys for the board that has the keyboard and for the Diagram tab out of
@@ -62,7 +64,7 @@ pub(crate) fn take_keys(chess: &mut ChessState, ctx: &egui::Context, events: &mu
     let paging = events.iter().any(|e| matches!(e, Event::Key { key: Key::PageUp | Key::PageDown, pressed: true, .. }));
     let queue = paging && chess.editor.as_ref().is_some_and(|e| !chess.walk(e.doc).is_empty());
     let keys = &mut chess.diagram_keys;
-    let tab = keys.tab.take();
+    let tab = keys.tab_before;
     keys.board = None;
     keys.tab_keys.clear();
     if chess.editor.is_none() || !free {

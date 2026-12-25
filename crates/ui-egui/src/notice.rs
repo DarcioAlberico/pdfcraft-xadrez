@@ -28,6 +28,12 @@ use pdfcraft_engine::DocId;
 use crate::PdfCraftApp;
 use crate::theme::Tokens;
 
+/// The height left under the notices for each toast shown at the window's foot.
+const TOAST_ROOM: f32 = 64.0;
+
+/// Past this many toasts the notices stay where they are, over the oldest.
+const MAX_TOASTS_CLEARED: usize = 3;
+
 /// How long a notice without an action stays, in seconds.
 pub const PLAIN_SECONDS: f64 = 5.0;
 
@@ -173,7 +179,7 @@ impl Notice {
 
     /// The area it is drawn in.
     fn id(&self) -> egui::Id {
-        egui::Id::new(("notice", self.serial))
+        egui::Id::unique(("notice", self.serial))
     }
 }
 
@@ -199,7 +205,7 @@ impl PdfCraftApp {
             _ => {}
         }
         self.notice = Some(notice);
-        self.toast = None;
+        self.posted_notices.clear();
     }
 
     /// Show the information `text`, with no button (plan A9-I17: every chess notice but an
@@ -269,18 +275,23 @@ impl PdfCraftApp {
         }
     }
 
+    /// The words of the toast posted last, while a toast is shown or waits to be.
+    fn toast_text(&self) -> Option<&str> {
+        self.toast_said.as_deref()
+    }
+
     /// What the app says now: the error shown, else the toast, else the notice (the control
     /// channel's `notice`, and what the tests read). The toast comes before the notice: a notice
     /// with a button stays until the next action, and a toast said after it is the newer.
     pub fn said(&self) -> Option<&str> {
-        self.alert.as_ref().map(|n| n.text.as_str()).or(self.toast.as_ref().map(|t| t.0.as_str())).or(self.notice.as_ref().map(|n| n.text.as_str()))
+        self.alert.as_ref().map(|n| n.text.as_str()).or(self.toast_text()).or(self.notice.as_ref().map(|n| n.text.as_str()))
     }
 
     /// The texts of the error, the toast and the notice, those shown: what a test means by "not
     /// said" looks at all three, never only at the first [`Self::said`] gives.
     pub fn all_said(&self) -> impl Iterator<Item = &str> {
         let alert = self.alert.as_ref().map(|n| n.text.as_str());
-        let toast = self.toast.as_ref().map(|t| t.0.as_str());
+        let toast = self.toast_text();
         let notice = self.notice.as_ref().map(|n| n.text.as_str());
         [alert, toast, notice].into_iter().flatten()
     }
@@ -289,7 +300,9 @@ impl PdfCraftApp {
     /// [`Self::said`] does (a test starts afresh with it).
     pub fn take_said(&mut self) -> Option<String> {
         let said = self.said().map(str::to_owned);
-        (self.alert, self.notice, self.toast) = (None, None, None);
+        (self.alert, self.notice) = (None, None);
+        self.posted_notices.clear();
+        self.toast_said = None;
         said
     }
 
@@ -297,7 +310,7 @@ impl PdfCraftApp {
     fn notice_action(&mut self, action: NoticeAction) {
         match action {
             NoticeAction::UndoCorrection { doc, seq } => self.undo_chess_fix_at(doc, seq),
-            NoticeAction::ReopenTools => self.left_open = true,
+            NoticeAction::ReopenTools => self.set_left_open(true),
             NoticeAction::ReviewNow { doc } => {
                 if self.active_ids().map(|(_, id)| id) == Some(doc) {
                     self.review_chess_now();
@@ -306,8 +319,11 @@ impl PdfCraftApp {
             NoticeAction::UndoCapture { game, revision } => self.undo_capture_at(game, revision),
             NoticeAction::UndoEdit { doc, generation } => {
                 let last = self.session.get(doc).is_some_and(|d| d.edit_generation() == generation);
-                if last && self.active_ids().map(|(_, id)| id) == Some(doc) {
-                    self.history_step(true);
+                if last
+                    && self.active_ids().map(|(_, id)| id) == Some(doc)
+                    && let Some(ctx) = self.ctx.clone()
+                {
+                    self.history_step(&ctx, true);
                 }
             }
             NoticeAction::UndoBookPgn { doc } => self.undo_book_pgn(doc),
@@ -326,7 +342,7 @@ struct Announcement {
 
 /// Where the announcement is kept, in egui's memory.
 fn announcement_id() -> egui::Id {
-    egui::Id::new("pdfcraft-announcement")
+    egui::Id::unique("pdfcraft-announcement")
 }
 
 /// Say `text` to screen readers, at `level`, with nothing drawn: a live node of its own (a new
@@ -350,7 +366,7 @@ fn say(ctx: &egui::Context) {
     // A point at the window's corner: a node with no place is one assistive technology and the
     // tests' walks over the tree can't place.
     let corner = egui::Rect::from_min_size(ctx.content_rect().min, vec2(1.0, 1.0));
-    ctx.accesskit_node_builder(egui::Id::new(("announcement", said.serial)), |node| {
+    ctx.accesskit_node_builder(egui::Id::unique(("announcement", said.serial)), |node| {
         node.set_role(role);
         node.set_live(live);
         node.set_label(said.text);
@@ -512,7 +528,7 @@ fn draw(ctx: &egui::Context, t: &Tokens, n: &Notice, area: egui::Rect, bottom: f
                             let button = ui.add(egui::Button::new(label.as_str()).min_size(vec2(0.0, crate::widgets::MIN_TARGET)));
                             // Its name says what it takes back, its label first (WCAG 2.5.3).
                             let name = format!("{label}: {}", n.about);
-                            button.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+                            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                             if button.clicked() {
                                 pressed = Some(Pressed::Action(*action));
                             }
@@ -521,7 +537,7 @@ fn draw(ctx: &egui::Context, t: &Tokens, n: &Notice, area: egui::Rect, bottom: f
                             let label = tl!("Dismiss");
                             let button = crate::icons::button(ui, "x", crate::widgets::MIN_TARGET, false, label);
                             let name = format!("{label}: {}", n.text);
-                            button.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+                            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                             if button.clicked() {
                                 pressed = Some(Pressed::Dismiss);
                             }
@@ -563,14 +579,8 @@ pub(crate) fn show(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let area = app.active.and_then(|i| app.views.get(i)).map(|v| v.viewport_rect()).filter(|r| r.is_positive()).unwrap_or_else(|| ctx.content_rect());
     // Above the toast and the progress notice, which stand at the window's foot.
     let mut bottom = area.bottom() - 16.0;
-    for (shown, other) in [(app.toast.is_some(), "toast"), (app.progress_notice.is_some(), "progress-notice")] {
-        if let Some(r) = ctx.memory(|m| m.area_rect(egui::Id::new(other))).filter(|_| shown)
-            && r.top() < bottom
-            && r.x_range().intersects(area.x_range())
-        {
-            bottom = bottom.min(r.top() - 8.0);
-        }
-    }
+    let toasts = craft::ui::runtime::toast::cards(ctx, &craft::ui::runtime::env::WindowKey::main()).len();
+    bottom -= TOAST_ROOM * toasts.min(MAX_TOASTS_CLEARED) as f32;
     let t = Tokens::get(ctx);
     if let Some(error) = app.alert.clone() {
         let (pressed, rect) = draw(ctx, &t, &error, area, bottom);
@@ -625,7 +635,7 @@ mod tests {
     /// rest is too long to keep as a comment…" before its summary with Undo).
     #[test]
     fn a_notice_with_a_button_after_a_plain_one_keeps_its_words() {
-        let mut app = crate::PdfCraftApp::default();
+        let mut app = crate::PdfCraftApp::for_unit_tests();
         app.inform("The rest is too long to keep as a comment; it is still on the page.");
         app.post_notice("Diagram 2, page 1: Captured".to_owned(), Some(("Undo".to_owned(), super::NoticeAction::ReopenTools)));
         let n = app.notice.as_ref().expect("a notice");
@@ -633,7 +643,7 @@ mod tests {
         assert_eq!(n.action.as_ref().map(|(label, _)| label.as_str()), Some("Undo"));
         assert_eq!(n.about, "Diagram 2, page 1: Captured", "the button says what it takes back");
         // The other way round, as before: the plain one joins the waiting one with a button.
-        let mut app = crate::PdfCraftApp::default();
+        let mut app = crate::PdfCraftApp::for_unit_tests();
         app.post_notice("Diagram 2, page 1: Captured".to_owned(), Some(("Undo".to_owned(), super::NoticeAction::ReopenTools)));
         app.inform("Review done");
         assert_eq!(app.notice.as_ref().map(|n| n.text.as_str()), Some("Review done · Diagram 2, page 1: Captured"));
@@ -643,7 +653,7 @@ mod tests {
     /// is bounded, in count and in each one's length, the count of the rest exact.
     #[test]
     fn errors_joined_in_one_pass_are_bounded() {
-        let mut app = crate::PdfCraftApp::default();
+        let mut app = crate::PdfCraftApp::for_unit_tests();
         let long = "x".repeat(10 * super::MAX_ERROR_CHARS);
         for _ in 0..1000 {
             app.post_error(long.clone());

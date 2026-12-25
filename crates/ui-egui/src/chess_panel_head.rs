@@ -74,7 +74,7 @@ pub(crate) fn header(ui: &mut egui::Ui, t: &Tokens, busy: bool, pages: usize, ru
         } else {
             icons::button(ui, "grid-3x3", BUTTON, false, tl!("Chess board"))
         };
-        board.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Chess board")));
+        board.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Chess board")));
         if board.clicked() {
             action = Some(PanelAction::ShowBoard);
         }

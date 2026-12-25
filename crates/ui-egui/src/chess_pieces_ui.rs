@@ -246,13 +246,14 @@ impl PdfCraftApp {
     pub(crate) fn choose_pieces_to_import(&mut self, folder: bool) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let then = |app: &mut PdfCraftApp, path: PathBuf| app.import_pieces(path);
+            let then = |app: &mut PdfCraftApp, _: &egui::Context, path: PathBuf| app.import_pieces(path);
             if folder {
-                let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Choose a folder of piece images"));
-                self.ask_one(crate::pickers::Ask::Folder(dialog), None, then);
+                let dialog = craft::host::PickRequest::folder("chess-pieces").title(tl!("Choose a folder of piece images"));
+                self.pick_first(dialog, None, then);
             } else {
-                let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Choose a saved web page")).add_filter(tl!("Web pages"), &["html", "htm"]);
-                self.ask_one(crate::pickers::Ask::File(dialog), None, then);
+                let dialog =
+                    craft::host::PickRequest::open("chess-pieces").title(tl!("Choose a saved web page")).filter(tl!("Web pages"), &["html", "htm"]);
+                self.pick_first(dialog, None, then);
             }
         }
         #[cfg(target_arch = "wasm32")]
@@ -263,8 +264,8 @@ impl PdfCraftApp {
     pub(crate) fn choose_fonts_to_import(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Choose chess fonts")).add_filter(tl!("Fonts"), &["ttf", "otf"]);
-            self.ask(crate::pickers::Ask::Files(dialog), None, |app, paths| app.import_fonts(paths));
+            let dialog = craft::host::PickRequest::open_many("chess-pieces").title(tl!("Choose chess fonts")).filter(tl!("Fonts"), &["ttf", "otf"]);
+            self.pick_paths(dialog, None, |app, _, paths| app.import_fonts(paths));
         }
     }
 
@@ -475,7 +476,7 @@ fn tile(ui: &mut egui::Ui, t: &Tokens, c: &Candidate, picture: Option<&TextureHa
     let hover = missing.clone().unwrap_or_else(|| about(c));
     let response = if hover.is_empty() { response } else { response.on_hover_text(hover) };
     let spoken = missing.map_or_else(|| name.clone(), |m| format!("{name}. {m}"));
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, usable, selected, &spoken));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, usable, selected, &spoken));
     response
 }
 

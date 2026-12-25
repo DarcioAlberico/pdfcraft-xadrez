@@ -407,6 +407,7 @@ impl Session {
     /// scanned (plan A9-N12b, the export dialog's count of the exercises). Also whether every page
     /// before that the reading with `look_before` would look at was looked at (always with it):
     /// only then is no caption carried that this reading missed (plan A9-N12b2).
+    #[allow(clippy::cognitive_complexity)]
     pub(super) fn chess_document_of(
         &mut self,
         id: DocId,

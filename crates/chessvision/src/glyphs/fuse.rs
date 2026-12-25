@@ -167,7 +167,7 @@ fn text_glyph(text: &str, rect: PixelRect, dpi: f32) -> Option<TextGlyph> {
 /// gaps and gutters against glyph height, so ink boxes would make every word gap a gutter.
 /// Nothing converts for a DPI that is not finite and positive.
 pub fn to_page_text(lines: &[FusedLine], dpi: f32) -> PageText {
-    let mut text = PageText { glyphs: Vec::new(), line_of: Vec::new(), space_before: Vec::new() };
+    let mut text = PageText::default();
     for (li, line) in lines.iter().enumerate() {
         let li = u32::try_from(li).unwrap_or(u32::MAX);
         let (top, bottom) = (line.rect.y0, line.rect.y1);

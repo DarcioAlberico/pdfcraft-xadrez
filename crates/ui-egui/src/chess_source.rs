@@ -181,7 +181,7 @@ impl PdfCraftApp {
             let top = rect[1].max(rect[3]) + ROOM_ABOVE;
             view.go_to_dest(page, DestView::Xyz { left: None, top: Some(top), zoom: None }, &doc.info);
         }
-        view.flash = Some((page, rect, 0.0));
+        view.session.flash = Some((page, rect, 0.0));
         self.chess.source.shown = Some(Shown { page, rect, scrolled: !on_screen });
         true
     }

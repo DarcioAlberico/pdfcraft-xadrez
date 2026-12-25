@@ -233,7 +233,7 @@ pub fn page_label(doc: &crate::Document, index: u32) -> PageLabel {
 
 /// [`page_label`] of a document's `info`, page `index` (0-based; a page past `u32::MAX`, which no
 /// document has, as `u32::MAX`).
-pub fn page_label_of(info: &crate::DocInfo, index: usize) -> PageLabel {
+pub fn page_label_of(info: &pdfcraft_render::DocInfo, index: usize) -> PageLabel {
     PageLabel::new(info.pages.get(index).map(|p| p.label.as_str()), u32::try_from(index).unwrap_or(u32::MAX))
 }
 

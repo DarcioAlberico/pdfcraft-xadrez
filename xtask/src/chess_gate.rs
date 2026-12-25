@@ -14,8 +14,8 @@
 //!    the wasm32 check of `pdfcraft-chess` and `pdfcraft-chessvision` when they changed.
 //! 3. **Engine and up** (when L6+, an app or the CLI changed): `cargo check` of the CLI and the
 //!    app, wasm32 of the engine and automation, clippy of the changed crates, and the tests:
-//!    the engine's `chess` ones, automation's all, ui-egui's `chess*` test targets (among them
-//!    the golden journey, `chess_golden.rs`).
+//!    the engine's `chess` ones, automation's all, ui-egui's `chess*` integration tests, targets
+//!    of their own or modules of `tests/it` (among them the golden journey, `chess_golden.rs`).
 //! 4. **Benches by the truth** (when the walker or the vision changed: `crates/chess`,
 //!    `crates/chessvision`; plan A9-Q2): `walk_bench` on the gate's documents and
 //!    `reference_bench` on those with a book PGN, against the baselines `--baseline` made from
@@ -405,15 +405,18 @@ impl Gate {
             if !self.record(3, &format!("clippy {package}"), t, result) {
                 return false;
             }
-            let (targets, filter): (Vec<String>, Vec<String>) = match dir.as_str() {
-                "engine" => (vec!["--lib".into()], vec!["chess".into()]),
-                "ui-egui" => (chess_test_targets(&self.root), Vec::new()),
-                _ => (Vec::new(), Vec::new()),
+            let runs: Vec<TestArgs> = match dir.as_str() {
+                "engine" => vec![(vec!["--lib".into()], vec!["chess".into()])],
+                "ui-egui" => chess_test_runs(&self.root),
+                _ => vec![(Vec::new(), Vec::new())],
             };
-            let t = Instant::now();
-            let result = self.tests(package, &targets, &filter);
-            if !self.record(3, &format!("tests {package}"), t, result) {
-                return false;
+            for (targets, filter) in &runs {
+                let t = Instant::now();
+                let result = self.tests(package, targets, filter);
+                let which = if runs.len() > 1 && !filter.is_empty() { " (it)" } else { "" };
+                if !self.record(3, &format!("tests {package}{which}"), t, result) {
+                    return false;
+                }
             }
         }
         true
@@ -610,19 +613,40 @@ fn crlf_files(root: &Path, changed: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The file-access scan over `crates/automation/src/`.
-fn file_access(root: &Path) -> Result<String, String> {
-    let dir = root.join("crates/automation/src");
-    let mut offenders = Vec::new();
-    let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if !file_access_scan::scanned(&name) {
-            continue;
+/// Every file of `dir` and its folders whose name `wanted` accepts, sorted. A folder whose name
+/// starts with `tests` is left out: it holds a module's tests.
+fn source_files(dir: &Path, wanted: fn(&str) -> bool) -> Result<Vec<PathBuf>, String> {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(folder) = stack.pop() {
+        let entries = std::fs::read_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if !name.starts_with("tests") {
+                    stack.push(path);
+                }
+            } else if wanted(&name) {
+                found.push(path);
+            }
         }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// `path` as the messages name it: relative to `root`, with `/`.
+fn shown_path(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+}
+
+/// The file-access scan over `crates/automation/src/` and its folders.
+fn file_access(root: &Path) -> Result<String, String> {
+    let mut offenders = Vec::new();
+    for path in source_files(&root.join("crates/automation/src"), file_access_scan::scanned)? {
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        offenders.extend(file_access_scan::offenders(&format!("crates/automation/src/{name}"), &text));
+        offenders.extend(file_access_scan::offenders(&shown_path(root, &path), &text));
     }
     if offenders.is_empty() { Ok(String::new()) } else { Err(format!("resolve the path with `self.resolve` first:\n{}", offenders.join("\n"))) }
 }
@@ -634,7 +658,7 @@ const EXECUTABLE_BELOW_L7: &[(&str, &str)] =
 /// Plan A9-T3 (R3-07): where the app is gets decided once, in `platform::app_dirs` (L7), and is
 /// passed down as a parameter; no crate below L7 calls `current_exe` (bar
 /// [`EXECUTABLE_BELOW_L7`]). Test code is left out: files named `tests*.rs`, folders named
-/// `tests`, and a file's test module (from its first `#[cfg(test)]` on).
+/// `tests*`, and a file's test module (from its first `#[cfg(test)]` on).
 fn executable_below_l7(root: &Path) -> Result<String, String> {
     let crates = root.join("crates");
     let entries = std::fs::read_dir(&crates).map_err(|e| format!("{}: {e}", crates.display()))?;
@@ -647,25 +671,9 @@ fn executable_below_l7(root: &Path) -> Result<String, String> {
         if !below || EXECUTABLE_BELOW_L7.iter().any(|(d, _)| *d == dir) {
             continue;
         }
-        let mut stack = vec![crates.join(&dir).join("src")];
-        while let Some(folder) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&folder) else { continue };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if path.is_dir() {
-                    if name != "tests" {
-                        stack.push(path);
-                    }
-                    continue;
-                }
-                if !name.ends_with(".rs") || name.starts_with("tests") {
-                    continue;
-                }
-                let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-                let shown = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-                offenders.extend(asks_for_executable(&shown, &text));
-            }
+        for path in source_files(&crates.join(&dir).join("src"), |name| name.ends_with(".rs") && !name.starts_with("tests"))? {
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            offenders.extend(asks_for_executable(&shown_path(root, &path), &text));
         }
     }
     offenders.sort();
@@ -711,6 +719,10 @@ fn chess_catalogues(root: &Path) -> Result<String, String> {
             catalogues.push((code, std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?));
         }
     }
+    if catalogues.is_empty() {
+        // Nothing to compare with is not a pass: the scan would say nothing for ever.
+        return Err(format!("{}: no catalogue (*.tsv) to look the {} chess texts up in", i18n.display(), texts.len()));
+    }
     let missing = chess_i18n_scan::missing(&texts, &catalogues);
     if missing.is_empty() {
         Ok(format!("{} chess texts", texts.len()))
@@ -745,21 +757,35 @@ fn toml10(path: &Path) -> Result<String, String> {
     if bad.is_empty() { Ok(String::new()) } else { Err(bad.join("\n")) }
 }
 
-/// ui-egui's integration test targets whose file name starts with `chess`, as `--test` args.
-fn chess_test_targets(root: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(root.join("crates/ui-egui/tests"))
-        .map(|d| {
-            d.flatten()
-                .filter_map(|e| {
-                    let name = e.file_name().to_string_lossy().into_owned();
-                    name.strip_prefix("chess").is_some().then_some(())?;
-                    name.strip_suffix(".rs").map(str::to_owned)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    names.sort();
-    names.into_iter().flat_map(|n| ["--test".to_owned(), n]).collect()
+/// One `cargo test` run: its target arguments and its test name filter.
+type TestArgs = (Vec<String>, Vec<String>);
+
+/// ui-egui's chess integration tests: the targets whose file name starts with `chess`, and the
+/// chess modules of the crate's one shared target (`tests/it/chess*`), which are named by a
+/// filter; a filter would drop tests of the first kind, so the two run apart. A crate with
+/// neither runs all its tests.
+fn chess_test_runs(root: &Path) -> Vec<TestArgs> {
+    let chess_modules = |dir: PathBuf| -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("chess")).collect())
+            .unwrap_or_default();
+        names.sort();
+        names
+    };
+    let tests = root.join("crates/ui-egui/tests");
+    let targets: Vec<String> =
+        chess_modules(tests.clone()).iter().filter_map(|n| n.strip_suffix(".rs")).flat_map(|n| ["--test".to_owned(), n.to_owned()]).collect();
+    let mut runs = Vec::new();
+    if !targets.is_empty() {
+        runs.push((targets, Vec::new()));
+    }
+    if !chess_modules(tests.join("it")).is_empty() {
+        runs.push((strings(&["--test", "it"]), strings(&["chess"])));
+    }
+    if runs.is_empty() {
+        runs.push((Vec::new(), Vec::new()));
+    }
+    runs
 }
 
 /// What one `cargo test` printed: each test's name and whether it passed, and the targets whose
@@ -912,6 +938,42 @@ mod tests {
     fn a_call_for_the_executable_is_found_in_code_only() {
         let text = "fn a() {}\n// std::env::current_exe() in a comment\nfn b() { let e = std::env::current_exe(); }\n#[cfg(test)]\nmod tests { fn c() { std::env::current_exe(); } }\n";
         assert_eq!(asks_for_executable("x.rs", text), vec!["x.rs:3: fn b() { let e = std::env::current_exe(); }".to_owned()]);
+    }
+
+    /// The tools' source sits in folders too, and a module's tests in `tests/` or `tests_x/`.
+    #[test]
+    fn the_source_walk_reads_folders_and_leaves_tests_out() {
+        let dir = std::env::temp_dir().join(format!("chess-gate-walk-{}", std::process::id()));
+        for (file, text) in [
+            ("crates/automation/src/a.rs", "fn ok() {}\n"),
+            ("crates/automation/src/deep/er/b.rs", "fn tool() {\n    std::fs::read(\"x\");\n}\n"),
+            ("crates/automation/src/deep/tests/c.rs", "fn t() {\n    std::fs::read(\"x\");\n}\n"),
+            ("crates/automation/src/tests_deep/d.rs", "fn t() {\n    std::fs::read(\"x\");\n}\n"),
+        ] {
+            let path = dir.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let err = file_access(&dir).unwrap_err();
+        assert!(err.contains("crates/automation/src/deep/er/b.rs:2"), "{err}");
+        assert_eq!(err.lines().count(), 2, "only the tool's own line: {err}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn chess_ui_tests_are_found_as_targets_and_as_modules_of_the_shared_one() {
+        let dir = std::env::temp_dir().join(format!("chess-gate-targets-{}", std::process::id()));
+        let tests = dir.join("crates/ui-egui/tests");
+        std::fs::create_dir_all(tests.join("it")).unwrap();
+        assert_eq!(chess_test_runs(&dir), [(Vec::new(), Vec::new())], "no chess test: the whole crate");
+        std::fs::write(tests.join("it/main.rs"), "").unwrap();
+        std::fs::write(tests.join("it/chess_golden.rs"), "").unwrap();
+        let shared = (strings(&["--test", "it"]), strings(&["chess"]));
+        assert_eq!(chess_test_runs(&dir), std::slice::from_ref(&shared));
+        std::fs::write(tests.join("chess.rs"), "").unwrap();
+        std::fs::write(tests.join("other.rs"), "").unwrap();
+        assert_eq!(chess_test_runs(&dir), [(strings(&["--test", "chess"]), Vec::new()), shared]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

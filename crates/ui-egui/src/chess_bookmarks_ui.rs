@@ -62,7 +62,14 @@ impl PdfCraftApp {
             .entries
             .iter()
             .filter_map(|e| {
-                Some(pdfcraft_engine::OutlineEntry { level: e.level, title: e.title.clone(), page: usize::try_from(e.page).ok()?, element: None })
+                Some(pdfcraft_engine::OutlineEntry {
+                    level: e.level,
+                    title: e.title.clone(),
+                    page: usize::try_from(e.page).ok()?,
+                    element: None,
+                    left: None,
+                    top: None,
+                })
             })
             .collect();
         let n = entries.len();
@@ -71,7 +78,8 @@ impl PdfCraftApp {
         let edit = pdfcraft_engine::Edit::AddBookmarkTree { title: title.clone(), entries };
         // On the document it was read from, shown or not.
         let applied = if self.active_ids().map(|(_, id)| id) == Some(preview.doc) {
-            self.apply_edit(edit)
+            let ctx = self.ctx.clone().unwrap_or_default();
+            self.apply_edit(&ctx, edit)
         } else {
             match self.session.apply(preview.doc, edit) {
                 Ok(()) => true,

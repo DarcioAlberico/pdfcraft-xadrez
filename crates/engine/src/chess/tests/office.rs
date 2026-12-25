@@ -7,7 +7,7 @@ use pdfcraft_chessvision::doc::html::Figurines;
 
 use super::*;
 use crate::chess::office::{DIAGRAM_PT, OfficeOptions, diagram_png, docx, rtf, to_flow};
-use pdfcraft_export::flow::{FlowBlock, Run};
+use pdfcraft_export::reading_flow::{FlowBlock, Run};
 
 /// A PNG's pixels as RGBA, a paletted one expanded (plan A9-X1b).
 fn decode(png: &[u8]) -> (u32, u32, Vec<u8>) {
@@ -232,7 +232,7 @@ fn the_users_fonts_are_named_on_the_runs_that_need_them() {
     assert!(xml.contains("<w:rFonts w:ascii=\"SemFig\" w:hAnsi=\"SemFig\" w:cs=\"SemFig\"/><w:noProof/>"), "{xml}");
     // A font with no family name is not named: its letters keep the document's font.
     let (plain, _) = to_flow(&doc, &OfficeOptions { text_font: Some(&font(FontRole::Letters, " ")), ..options(&pieces) }, &mut Vec::new());
-    assert!(pdfcraft_export::flow::fonts(&plain).is_empty());
+    assert!(pdfcraft_export::reading_flow::fonts(&plain).is_empty());
 }
 
 /// One part of a package the export crate's `Zip` wrote, inflated.
@@ -388,7 +388,7 @@ fn chapter_with_repeats(other: Option<&str>) -> pdfcraft_chessvision::doc::Chess
 }
 
 /// The figures of a flowing document.
-fn figures(flow: &pdfcraft_export::flow::FlowDoc) -> Vec<&pdfcraft_export::flow::Figure> {
+fn figures(flow: &pdfcraft_export::reading_flow::FlowDoc) -> Vec<&pdfcraft_export::reading_flow::Figure> {
     flow.blocks.iter().filter_map(|b| if let FlowBlock::Figure(f) = b { Some(f) } else { None }).collect()
 }
 

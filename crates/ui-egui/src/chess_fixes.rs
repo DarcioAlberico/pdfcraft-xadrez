@@ -180,7 +180,10 @@ impl PdfCraftApp {
             (_, Some(_)) => {
                 self.chess_fix_step(id, undo);
             }
-            _ => self.history_step(undo),
+            _ => {
+                let ctx = self.ctx.clone().unwrap_or_default();
+                self.history_step(&ctx, undo);
+            }
         }
     }
 

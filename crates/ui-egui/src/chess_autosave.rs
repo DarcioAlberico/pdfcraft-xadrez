@@ -478,7 +478,7 @@ fn found(loaded: Result<pdfcraft_engine::chess::store::Loaded<GamesFile>, GamesS
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) struct FileStore {
     store: games_store::DirStore,
-    recovery: crate::RecoveryStore,
+    recovery: crate::ChessInstances,
     /// The games' records as last written (plan A9-I3a).
     records: RecordCache,
     /// The writer thread, made with the first write ([`FileStore::submit`]; plan A9-I3b).
@@ -488,12 +488,12 @@ pub(crate) struct FileStore {
 #[cfg(not(target_arch = "wasm32"))]
 impl FileStore {
     /// The store in the folder `dir`, written under `recovery`'s instance lock.
-    pub(crate) fn new(dir: PathBuf, recovery: crate::RecoveryStore) -> FileStore {
+    pub(crate) fn new(dir: PathBuf, recovery: crate::ChessInstances) -> FileStore {
         FileStore { store: games_store::DirStore::new(dir), recovery, records: RecordCache::default(), writer: None }
     }
 
     /// The instance's lock, the recovery folder's.
-    pub(crate) fn recovery(&self) -> &crate::RecoveryStore {
+    pub(crate) fn recovery(&self) -> &crate::ChessInstances {
         &self.recovery
     }
 
@@ -521,7 +521,7 @@ impl FileStore {
 /// Merge `job` into its file in `store`, unless another live instance keeps it or a newer
 /// PdfCraft wrote it; what the file had that the job did not comes back.
 #[cfg(not(target_arch = "wasm32"))]
-fn commit(store: &games_store::DirStore, recovery: &crate::RecoveryStore, job: FileJob) -> WriteResult {
+fn commit(store: &games_store::DirStore, recovery: &crate::ChessInstances, job: FileJob) -> WriteResult {
     let live = |name: &str| recovery.held_by_another_instance(name);
     let owner = Owner { me: Some(job.instance.as_str()), live: &live, merge: false };
     let mine: std::collections::HashSet<String> = job.file.games.iter().map(|g| g.uid.clone()).collect();

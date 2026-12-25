@@ -1,9 +1,9 @@
-//! Small custom widgets built on the design tokens.
+//! The chess surfaces' own widgets, on egui and the tokens of [`crate::theme`]: dialogs, pills,
+//! tabs, menus and check boxes with their names, roles and focus rings for assistive technology.
 
 use egui::{Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, vec2};
 
 use crate::theme::{self, Tokens};
-use crate::{PdfCraftApp, icons};
 
 /// The least side of a control the pointer clicks, in points (WCAG 2.2, 2.5.8; plan A9 §2.8.1).
 pub(crate) const MIN_TARGET: f32 = 24.0;
@@ -29,17 +29,11 @@ fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
 /// A modal with the card fill, a 10-point corner and room around its contents.
 pub fn modal(ctx: &egui::Context, id: impl std::hash::Hash + std::fmt::Debug) -> egui::Modal {
     #[expect(clippy::disallowed_methods, reason = "the one place that makes a modal")]
-    let modal = egui::Modal::new(egui::Id::new(id));
+    let modal = egui::Modal::new(egui::Id::unique(id));
     modal.frame(dialog_frame(ctx))
 }
 
-/// Show [`modal`], outline its controls, and remember the card rect for layout checks. A dialog
-/// to assistive technology, unnamed: [`show_titled_modal`] names it.
-pub fn show_modal<R>(ctx: &egui::Context, id: &str, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
-    show_dialog(ctx, id, None, content)
-}
-
-/// [`show_modal`] under the heading `title`, which names it (plan A9-I11a, WCAG 4.1.2): the
+/// Show [`modal`] under the heading `title`, which names it (plan A9-I11a, WCAG 4.1.2): the
 /// content follows the heading.
 pub fn show_titled_modal<R>(ctx: &egui::Context, id: &str, title: &str, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
     show_dialog(ctx, id, Some(title), content)
@@ -51,9 +45,12 @@ pub fn show_titled_modal<R>(ctx: &egui::Context, id: &str, title: &str, content:
 /// (egui's modal layer) and Esc closes it (`ModalResponse::should_close`); once it is no longer
 /// shown, [`settle_dialogs`] gives the keyboard back to the control that had it when it opened.
 fn show_dialog<R>(ctx: &egui::Context, id: &str, title: Option<&str>, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
-    let stored = egui::Id::new(id);
+    let stored = egui::Id::unique(id);
     let opening = open_dialog(ctx, stored);
-    modal(ctx, id).show(ctx, |ui| {
+    // The dialog's node is the card below, with its name: egui's own around it, which has none,
+    // is no second dialog.
+    let area = egui::Modal::default_area(egui::Id::unique(id)).role(egui::accesskit::Role::GenericContainer);
+    modal(ctx, id).area(area).show(ctx, |ui| {
         let dialog = ui.unique_id();
         // Named by its heading (labelled by it, not a copy of its words, so a search by the title
         // finds the dialog once).
@@ -85,18 +82,25 @@ fn show_dialog<R>(ctx: &egui::Context, id: &str, title: Option<&str>, content: i
     })
 }
 
+/// Take an Esc nothing took this pass: egui's own, or, with no egui widget focused, the one the
+/// runtime holds for the window.
+pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        || craft::ui::runtime::keys::with_window_intents(ctx, false, |window| window.take_exact(&craft::behavior::Intent::Cancel))
+}
+
 /// The dialogs shown: each with the pass it was last shown in and the control that had the
 /// keyboard when it opened.
 #[derive(Clone, Default)]
 struct OpenDialogs(Vec<(egui::Id, u64, Option<egui::Id>)>);
 
 fn open_dialogs() -> egui::Id {
-    egui::Id::new("widgets-open-dialogs")
+    egui::Id::unique("widgets-open-dialogs")
 }
 
 /// Where [`show_dialog`] says, while its content is drawn, that the dialog opened this pass.
 fn focus_pending() -> egui::Id {
-    egui::Id::new("widgets-dialog-focus-pending")
+    egui::Id::unique("widgets-dialog-focus-pending")
 }
 
 /// Note dialog `id` as shown in this pass. Whether it opens in it (it was not shown in the pass
@@ -172,11 +176,6 @@ pub fn line(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text).margin(FIELD_MARGIN).min_size(vec2(0.0, FIELD_MIN_HEIGHT))
 }
 
-/// A multiline field with the same horizontal inset as [`line`].
-pub fn block(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
-    egui::TextEdit::multiline(text).margin(egui::Margin::symmetric(10, 6))
-}
-
 /// One line that stays within `max_width`, cut on a character boundary with an ellipsis.
 /// Only the first 160 characters are measured, so a huge name cannot lay out thousands of candidates.
 pub(crate) fn fit_line(text: &str, max_width: f32, mut width_of: impl FnMut(&str) -> f32) -> String {
@@ -210,38 +209,13 @@ pub(crate) fn paint_left(ui: &egui::Ui, pos: egui::Pos2, text: &str, font: egui:
     ui.painter().with_clip_rect(clip).text(pos, Align2::LEFT_CENTER, shown, font, color);
 }
 
-/// A mode-bar tab: text with an underline when active.
-pub fn mode_tab(ui: &mut egui::Ui, label: &str, active: bool) -> Response {
-    let t = Tokens::get(ui.ctx());
-    let font = if active { theme::semibold(13.5) } else { theme::medium(13.5) };
-    let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w + 22.0, 48.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), active, label));
-    let press = theme::Press::track(ui, &resp);
-    let well = rect.shrink2(vec2(2.0, 9.0));
-    if active {
-        if press.down > 0.01 {
-            ui.painter().rect_filled(well, CornerRadius::same(6), t.pressed.gamma_multiply(press.down));
-        }
-    } else {
-        press.wash(ui, well, 6, false);
-    }
-    let body = rect.translate(press.offset());
-    ui.painter().text(body.center(), Align2::CENTER_CENTER, label, font, if active { t.text } else { t.text_muted });
-    if active {
-        let r = Rect::from_min_max(rect.left_bottom() + vec2(10.0, -2.0), rect.right_bottom() - vec2(10.0, 0.0));
-        ui.painter().rect_filled(r, CornerRadius { nw: 1, ne: 1, sw: 0, se: 0 }, t.accent);
-    }
-    theme::hand(resp)
-}
-
 /// Rounded pill button; `primary` fills with the accent.
 pub fn pill_button(ui: &mut egui::Ui, label: &str, primary: bool) -> Response {
     let t = Tokens::get(ui.ctx());
     let font = theme::medium(12.5);
     let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x);
     let (rect, resp) = ui.allocate_exact_size(vec2(w + 26.0, 28.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let press = theme::Press::track(ui, &resp);
     let (fill, stroke, text) = if primary {
         (press.fill(t.accent, t.accent_text, t.accent.lerp_to_gamma(Color32::BLACK, 0.22)), Stroke::NONE, Color32::WHITE)
@@ -271,12 +245,12 @@ pub(crate) fn focus_ring(ui: &egui::Ui, resp: &Response, rect: Rect, radius: u8)
 
 /// Where this pass's chess surfaces are, in this viewport ([`paint_focus_ring`]).
 fn ring_zones_id(ctx: &egui::Context) -> egui::Id {
-    egui::Id::new("pdfcraft-ring-zones").with(ctx.viewport_id())
+    egui::Id::unique("pdfcraft-ring-zones").with(ctx.viewport_id())
 }
 
 /// The control that painted its own focus ring this pass, in this viewport.
 fn own_ring_id(ctx: &egui::Context) -> egui::Id {
-    egui::Id::new("pdfcraft-own-ring").with(ctx.viewport_id())
+    egui::Id::unique("pdfcraft-own-ring").with(ctx.viewport_id())
 }
 
 /// `rect` is a chess surface this pass (the Chess column, the Move list, the chess window, a
@@ -366,7 +340,7 @@ pub(crate) fn paint_focus_ring(ctx: &egui::Context) {
 /// button went down or up it is looked at the pass after ([`focused_response`]).
 pub(crate) fn follow_focus(ui: &egui::Ui) {
     let ctx = ui.ctx();
-    let key = ui.id().with("pdfcraft-followed-focus");
+    let key = ui.scope_id().with("pdfcraft-followed-focus");
     let Some(id) = ctx.memory(|m| m.focused()) else {
         ctx.data_mut(|d| d.remove::<egui::Id>(key));
         return;
@@ -420,7 +394,7 @@ fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T
     let mut changed = false;
     let mut x = rect.min.x;
     // The segments' ids come from the switch's own place, its ui's unique id (that of the radio
-    // group too), never from `ui.id()`: two sibling rows have the same `id()`, and two switches
+    // group too), never from `ui.scope_id()`: two sibling rows have the same `id()`, and two switches
     // in them took each other's clicks.
     let base = ui.unique_id();
     for (i, ((choice, label), width)) in choices.iter().zip(&widths).enumerate() {
@@ -428,7 +402,7 @@ fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T
         x += width;
         let resp = ui.interact(r, base.with(("segment", i)), Sense::click());
         let selected = *value == *choice;
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, enabled, selected, *label));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, selected, *label));
         let fill = if selected {
             t.accent_soft
         } else if resp.hovered() && enabled {
@@ -467,7 +441,7 @@ fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T
 /// others muted. To assistive technology a tab list named `name` of tabs named by their labels,
 /// each with its place among them and the chosen one selected (plans A9-I15 and I11b); ← and →
 /// move the keyboard along them (egui's moves by direction), Enter or Space chooses. Each tab's
-/// id is the strip's `ui.id().with(("dock-tab", i))`. The chosen tab's id, which names its panel
+/// id is the strip's `ui.scope_id().with(("dock-tab", i))`. The chosen tab's id, which names its panel
 /// ([`tab_panel`]).
 pub(crate) fn dock_tabs<T: PartialEq + Copy>(ui: &mut egui::Ui, name: &str, value: &mut T, choices: &[(T, &str)]) -> Option<egui::Id> {
     let t = Tokens::get(ui.ctx());
@@ -505,7 +479,7 @@ pub(crate) fn dock_tabs_in<T: PartialEq + Copy>(
 ) -> (Option<T>, Option<egui::Id>) {
     let t = Tokens::get(ui.ctx());
     let font = theme::medium(12.0);
-    let base = ui.id();
+    let base = ui.scope_id();
     let tab_id = |i: usize| base.with(("dock-tab", i));
     ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
         node.set_role(egui::accesskit::Role::TabList);
@@ -522,7 +496,7 @@ pub(crate) fn dock_tabs_in<T: PartialEq + Copy>(
         x += width;
         let resp = ui.interact(r, tab_id(i), Sense::click());
         let selected = value == Some(*choice);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, *label));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, *label));
         // A tab, chosen or not, to assistive technology: egui has no tab widget, and a
         // selectable label is said as a button (plan A9-I15).
         ui.ctx().accesskit_node_builder(resp.id, |node| {
@@ -560,54 +534,6 @@ pub(crate) fn tab_panel(ui: &egui::Ui, tab: Option<egui::Id>) {
     });
 }
 
-/// Icon + label, transparent until hovered.
-pub fn ghost_button(ui: &mut egui::Ui, icon: &str, label: &str) -> Response {
-    ghost_button_sized(ui, icon, label, 30.0)
-}
-
-/// [`ghost_button`] at a given height (the macOS title bar is shorter than the tab strip elsewhere).
-pub fn ghost_button_sized(ui: &mut egui::Ui, icon: &str, label: &str, height: f32) -> Response {
-    let t = Tokens::get(ui.ctx());
-    let font = theme::medium(13.0);
-    let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w + 38.0, height), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
-    let press = theme::Press::track(ui, &resp);
-    press.wash(ui, rect, 6, false);
-    let body = rect.translate(press.offset());
-    icons::paint(ui, Rect::from_min_size(body.min + vec2(6.0, (height - 18.0) / 2.0), vec2(18.0, 18.0)), icon, 17.0, t.icon);
-    ui.painter().text(body.left_center() + vec2(30.0, 0.0), Align2::LEFT_CENTER, label, font, t.text);
-    theme::hand(resp)
-}
-
-/// A search-field lookalike that opens the command palette.
-pub fn search_box(ui: &mut egui::Ui, placeholder: &str, width: f32) -> Response {
-    let t = Tokens::get(ui.ctx());
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), placeholder));
-    let press = theme::Press::track(ui, &resp);
-    let fill = press.fill(t.field, t.hover, t.pressed);
-    let edge = t.border.lerp_to_gamma(t.text_muted, press.hover * 0.35);
-    ui.painter().rect(rect, CornerRadius::same(16), fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
-    icons::paint(ui, Rect::from_min_size(rect.min + vec2(10.0, 8.0), vec2(16.0, 16.0)), "search", 15.0, t.text_muted);
-    let shortcut = crate::commands::command_shortcut_label(ui.ctx(), "view.palette");
-    let shortcut = ui.painter().layout_no_wrap(shortcut, theme::regular(11.5), t.text_faint);
-    let shortcut_pos = rect.right_center() - vec2(12.0 + shortcut.size().x, shortcut.size().y * 0.5);
-    // Reserve the measured shortcut width in every language; long translations are elided
-    // within the remaining space rather than painted underneath the shortcut.
-    let text_right = (shortcut_pos.x - 10.0).max(rect.left());
-    let text_left = (rect.left() + 34.0).min(text_right);
-    let text_rect = Rect::from_min_max(egui::pos2(text_left, rect.top()), egui::pos2(text_right, rect.bottom()));
-    let mut job = egui::text::LayoutJob::simple_singleline(placeholder.to_owned(), theme::regular(13.0), t.text_faint);
-    job.wrap = egui::text::TextWrapping { max_width: text_rect.width(), max_rows: 1, break_anywhere: true, ..Default::default() };
-    let text = ui.fonts_mut(|f| f.layout_job(job));
-    let elided = text.elided;
-    ui.painter().with_clip_rect(text_rect).galley(egui::pos2(text_left, rect.center().y - text.size().y * 0.5), text, t.text_faint);
-    ui.painter().with_clip_rect(rect).galley(shortcut_pos, shortcut, t.text_faint);
-    let resp = resp.on_hover_cursor(egui::CursorIcon::Text);
-    if elided { resp.on_hover_text(placeholder) } else { resp }
-}
-
 /// Give `ui`'s scroll areas a bar with room of its own beside the content, instead of one floating
 /// over it (plan A9-I8, finding A6-15: the engine's lines, the Text tab's paragraphs and a combo ran
 /// under the floating bar and were cut at the panel's edge). For the chess panels' scroll areas.
@@ -633,7 +559,7 @@ pub fn progress(ui: &mut egui::Ui, fraction: f32, name: &str) -> Response {
         painter.rect_filled(part.intersect(rect), HEIGHT / 2.0, part_done);
     }
     response.widget_info(|| {
-        let mut info = egui::WidgetInfo::labeled(egui::WidgetType::ProgressIndicator, true, name);
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, name);
         info.value = Some(f64::from(done) * 100.0);
         info
     });
@@ -644,11 +570,6 @@ pub fn progress(ui: &mut egui::Ui, fraction: f32, name: &str) -> Response {
 /// against every surface the bar sits on).
 pub(crate) fn progress_colours(t: &Tokens) -> (Color32, Color32) {
     (t.accent, t.border)
-}
-
-/// A menu's item with its shortcut: [`menu_entry`].
-pub fn menu_item(ui: &mut egui::Ui, label: &str, shortcut: &str) -> Response {
-    menu_entry(ui, true, egui::Button::new(label).shortcut_text(shortcut))
 }
 
 /// A menu's item (`button`, greyed out unless `enabled`). Clicked, it closes its menu, whether the
@@ -676,9 +597,12 @@ pub fn menu_radio(ui: &mut egui::Ui, selected: bool, label: &str) -> Response {
     response
 }
 
-/// `item` is a menu item of `role` and `ui`, which holds it, is the menu.
+/// `item` is a menu item of `role` and `ui`, which holds it, is the menu, unless egui's own menu is
+/// around it and says so.
 fn menu_roles(ui: &egui::Ui, item: &Response, role: egui::accesskit::Role) {
-    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| node.set_role(egui::accesskit::Role::Menu));
+    if !ui.stack().iter().any(|s| s.kind() == Some(egui::UiKind::Menu)) {
+        ui.ctx().accesskit_node_builder(ui.unique_id(), |node| node.set_role(egui::accesskit::Role::Menu));
+    }
     ui.ctx().accesskit_node_builder(item.id, |node| node.set_role(role));
 }
 
@@ -694,13 +618,6 @@ pub fn checkbox<'a>(checked: &'a mut bool, atoms: impl egui::IntoAtoms<'a>) -> i
     #[expect(clippy::disallowed_methods, reason = "the one place that styles the box")]
     let widget = egui::Checkbox::new(checked, atoms);
     toggle(widget, Some(CHECKBOX_RADIUS), word)
-}
-
-/// [`checkbox`] without a label: the selection box on Organize Pages thumbnails.
-pub fn checkbox_without_text(checked: &mut bool) -> impl egui::Widget + '_ {
-    #[expect(clippy::disallowed_methods, reason = "the one place that styles the box")]
-    let widget = egui::Checkbox::without_text(checked);
-    toggle(widget, Some(CHECKBOX_RADIUS), None)
 }
 
 /// A radio button with an outline and a fill, like [`checkbox`]. Every radio button goes through
@@ -805,266 +722,17 @@ pub fn section_title(ui: &mut egui::Ui, text: &str) {
     ui.add_space(2.0);
 }
 
-/// Paint one line of `text` left-aligned and vertically centred on `pos`, cut with "…" so it is
-/// at most `max_width` wide: a long file name or path stays inside its row (#425).
-pub fn row_text(ui: &egui::Ui, pos: egui::Pos2, text: impl Into<String>, font: egui::FontId, color: Color32, max_width: f32) {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), font, color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(max_width.max(0.0));
-    let galley = ui.painter().layout_job(job);
-    let rect = Align2::LEFT_CENTER.anchor_size(pos, galley.size());
-    ui.painter().galley(rect.min, galley, color);
-}
-
-/// Text wrapped to the available width, for text people write (comments, replies). A paragraph
-/// in a right-to-left script (Persian, Arabic, Hebrew) reads right to left and sits against the
-/// right edge ([`crate::bidi::wrap`]); text without one is an ordinary wrapping label.
-/// `truncate` keeps the first line only, with an ellipsis where the text goes on.
-pub fn wrapped_text(ui: &mut egui::Ui, text: &str, font: egui::FontId, color: Color32, truncate: bool) -> Response {
-    if !crate::bidi::has_rtl(text) {
-        let mut label = egui::Label::new(egui::RichText::new(text).font(font).color(color)).wrap();
-        if truncate {
-            label = label.truncate();
-        }
-        return ui.add(label);
-    }
-    let width = ui.available_width().max(1.0);
-    let lines = wrapped_lines(ui, text, &font, width, truncate);
-    let galleys: Vec<_> = lines.iter().map(|line| (line.rtl, ui.painter().layout_no_wrap(line.text.clone(), font.clone(), color))).collect();
-    let height = galleys.iter().map(|(_, g)| g.size().y).sum();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    // Painted text only: the accessibility name keeps the logical order.
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
-    let mut y = rect.top();
-    for (rtl, galley) in galleys {
-        let x = if rtl { rect.right() - galley.size().x } else { rect.left() };
-        let h = galley.size().y;
-        ui.painter().galley(egui::pos2(x, y), galley, color);
-        y += h;
-    }
-    resp
-}
-
-const ELLIPSIS: &str = "\u{2026}";
-
-/// Wrapped right-to-left text kept between frames. Wrapping measures many candidate lines, so
-/// re-wrapping every comment on every frame would make a panel of long comments slow; the
-/// result depends only on the text, font, width, scale and collapsed state, so it is looked up.
-#[derive(Clone, Default)]
-struct WrapCache {
-    lines: std::collections::HashMap<u64, std::sync::Arc<[crate::bidi::Line]>>,
-}
-
-/// How many wrapped texts the cache holds before it starts over (each costs its text's size).
-const WRAP_CACHE_MAX: usize = 256;
-
-/// A collapsed comment shows one line, so no more than this many characters are wrapped for it:
-/// a long comment doesn't cost a full wrap just to show its start.
-const COLLAPSED_WRAP_CHARS: usize = 1024;
-
-/// The lines `wrapped_text` paints for a right-to-left `text`, from the cache when the same text
-/// was wrapped the same way before.
-fn wrapped_lines(ui: &egui::Ui, text: &str, font: &egui::FontId, width: f32, truncate: bool) -> std::sync::Arc<[crate::bidi::Line]> {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (text, font, width.to_bits(), ui.ctx().pixels_per_point().to_bits(), truncate).hash(&mut hasher);
-    let key = hasher.finish();
-    let cache_id = egui::Id::new("pdfcraft-rtl-wrap-cache");
-    if let Some(hit) = ui.ctx().data_mut(|d| d.get_temp_mut_or_default::<WrapCache>(cache_id).lines.get(&key).cloned()) {
-        return hit;
-    }
-    // Collapsed: only the start is wrapped (cut at a char boundary, so the slice can't fail).
-    let (measured, cut) = match text.char_indices().nth(COLLAPSED_WRAP_CHARS) {
-        Some((at, _)) if truncate => (text.get(..at).unwrap_or(text), true),
-        _ => (text, false),
-    };
-    let measure = |f: &mut egui::epaint::text::FontsView<'_>, s: &str| f.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE).size().x;
-    let mut lines = ui.fonts_mut(|f| {
-        let room = if truncate { width - measure(f, ELLIPSIS) } else { width };
-        crate::bidi::wrap(measured, |s| measure(f, s) <= room)
-    });
-    if truncate && (lines.len() > 1 || cut) {
-        lines.truncate(1);
-        if let Some(line) = lines.first_mut() {
-            // The ellipsis goes where the line's reading ends: the left of a right-to-left line.
-            if line.rtl {
-                line.text.insert_str(0, ELLIPSIS);
-            } else {
-                line.text.push_str(ELLIPSIS);
-            }
-        }
-    }
-    let lines: std::sync::Arc<[crate::bidi::Line]> = lines.into();
-    ui.ctx().data_mut(|d| {
-        let cache = &mut d.get_temp_mut_or_default::<WrapCache>(cache_id).lines;
-        if cache.len() >= WRAP_CACHE_MAX {
-            cache.clear();
-        }
-        cache.insert(key, lines.clone());
-    });
-    lines
-}
-
-/// Transient message at the bottom centre.
-pub fn toast(app: &mut PdfCraftApp, ctx: &egui::Context) {
-    let Some((msg, start)) = app.toast.clone() else { return };
-    let now = ctx.input(|i| i.time);
-    let start = if start == 0.0 { now } else { start };
-    app.toast = Some((msg.clone(), start));
-    if now - start > 3.5 {
-        app.toast = None;
-        return;
-    }
-    let t = Tokens::get(ctx);
-    let screen = ctx.content_rect();
-    // Above the progress notice while a job runs.
-    let card = if app.progress_notice.is_some() { ctx.data(|d| d.get_temp::<f32>(egui::Id::new(PROGRESS_HEIGHT))).unwrap_or(0.0) } else { 0.0 };
-    let lift = if card > 0.0 { 28.0 + card + 10.0 } else { 28.0 };
-    egui::Area::new(egui::Id::new("toast"))
-        .order(egui::Order::Tooltip)
-        .pivot(Align2::CENTER_BOTTOM)
-        .fixed_pos(screen.center_bottom() - vec2(0.0, lift))
-        .show(ctx, |ui| {
-            egui::Frame::NONE
-                .fill(if t.dark() { Color32::from_rgb(0xEC, 0xEC, 0xEF) } else { Color32::from_rgb(0x2A, 0x2A, 0x2F) })
-                .corner_radius(CornerRadius::same(8))
-                .inner_margin(egui::Margin::symmetric(16, 10))
-                .show(ui, |ui| {
-                    // An Area remembers its previous content width. A short notice
-                    // must not force the next validation message into a narrow column.
-                    // Allow natural short labels; wrap longer ones within the viewport,
-                    // including the frame's 32 points and 16-point outside margins.
-                    ui.set_max_width((screen.width() - 64.0).clamp(1.0, 560.0));
-                    // A status that screen readers say, politely, when it appears (plan A9-I15,
-                    // a bridge to step I17's notices): its text is the label inside it.
-                    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
-                        node.set_role(egui::accesskit::Role::Status);
-                        node.set_live(egui::accesskit::Live::Polite);
-                    });
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(msg).color(if t.dark() { Color32::from_rgb(0x22, 0x22, 0x26) } else { Color32::WHITE }))
-                            .wrap(),
-                    );
-                });
-        });
-    ctx.request_repaint_after(std::time::Duration::from_millis(100));
-}
-
-/// A background job's progress, shown at the bottom centre until the job is done.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProgressNotice {
-    /// What is happening ("Optimizing… image 3 of 40").
-    pub label: String,
-    /// From 0 to 1.
-    pub fraction: f32,
-    /// Show a Cancel button.
-    pub cancellable: bool,
-}
-
-/// Where the progress notice keeps its height this frame, for placing the toast above it.
-const PROGRESS_HEIGHT: &str = "progress-notice-height";
-
-/// Draw [`PdfCraftApp::progress_notice`]: the label, a bar that eases towards the fraction with
-/// a light sweeping across it, the percentage and Cancel. Returns true when Cancel was clicked.
-/// With animation effects off ([`crate::motion`]) the bar steps to the fraction and has no sweep.
-pub fn progress_notice(app: &PdfCraftApp, ctx: &egui::Context) -> bool {
-    let Some(p) = &app.progress_notice else { return false };
-    let t = Tokens::get(ctx);
-    let screen = ctx.content_rect();
-    // The same inverted card as the toast.
-    let (fill, text) = if t.dark() {
-        (Color32::from_rgb(0xEC, 0xEC, 0xEF), Color32::from_rgb(0x22, 0x22, 0x26))
-    } else {
-        (Color32::from_rgb(0x2A, 0x2A, 0x2F), Color32::WHITE)
-    };
-    let fraction = if p.fraction.is_finite() { p.fraction.clamp(0.0, 1.0) } else { 0.0 };
-    let animated = crate::motion::animated(ctx);
-    let shown = ctx.animate_value_with_time(egui::Id::new("progress-notice-bar"), fraction, if animated { 0.3 } else { 0.0 });
-    let now = ctx.input(|i| i.time);
-    let mut cancel = false;
-    let area = egui::Area::new(egui::Id::new("progress-notice"))
-        .order(egui::Order::Tooltip)
-        .pivot(Align2::CENTER_BOTTOM)
-        .fixed_pos(screen.center_bottom() - vec2(0.0, 28.0))
-        .show(ctx, |ui| {
-            egui::Frame::NONE.fill(fill).corner_radius(CornerRadius::same(10)).inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
-                let width = 340.0_f32.min(screen.width() - 64.0).max(160.0);
-                ui.set_width(width);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&p.label).color(text));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new(format!("{:.0}%", shown * 100.0)).font(theme::medium(12.0)).color(text.gamma_multiply(0.7)));
-                    });
-                });
-                ui.add_space(6.0);
-                let (track, resp) = ui.allocate_exact_size(vec2(width, 6.0), Sense::hover());
-                // The label above names the job; the bar carries the percentage.
-                resp.widget_info(|| {
-                    let mut info = egui::WidgetInfo::new(egui::WidgetType::ProgressIndicator);
-                    info.value = Some(f64::from(fraction) * 100.0);
-                    info
-                });
-                let painter = ui.painter();
-                painter.rect_filled(track, CornerRadius::same(3), text.gamma_multiply(0.18));
-                let done = Rect::from_min_size(track.min, vec2(track.width() * shown, track.height()));
-                if done.width() > 0.5 {
-                    painter.rect_filled(done, CornerRadius::same(3), t.accent);
-                    // A soft light sweeping along the filled part says the job is alive between
-                    // updates.
-                    if animated {
-                        let band = 48.0;
-                        let x = done.left() - band + ((now * 160.0) % f64::from(done.width() + band)) as f32;
-                        let clip = painter.with_clip_rect(done);
-                        for (i, a) in [0.10_f32, 0.22, 0.10].into_iter().enumerate() {
-                            let r = Rect::from_min_size(egui::pos2(x + i as f32 * band / 3.0, done.top()), vec2(band / 3.0, done.height()));
-                            clip.rect_filled(r, CornerRadius::ZERO, Color32::WHITE.gamma_multiply(a));
-                        }
-                    }
-                }
-                if p.cancellable {
-                    ui.add_space(4.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let b = egui::Button::new(egui::RichText::new(tl!("Cancel")).font(theme::medium(12.5)).color(text)).frame(false);
-                        cancel = ui.add(b).clicked();
-                    });
-                }
-            });
-        });
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(PROGRESS_HEIGHT), area.response.rect.height()));
-    ctx.request_repaint_after(std::time::Duration::from_millis(33));
-    cancel
-}
-
-/// Buttons for every community link (`pdfcraft_engine::links`), Discord first and prominent.
-/// Returns the registry command of the one clicked.
-pub fn community_links(ui: &mut egui::Ui) -> Option<&'static str> {
-    let mut clicked = None;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        for (i, l) in pdfcraft_engine::links::LINKS.iter().enumerate() {
-            let resp = if i == 0 { icon_pill(ui, l.icon, tl!("Join our Discord"), true) } else { icon_pill(ui, l.icon, tl!(l.label), false) };
-            if resp.on_hover_text(l.url).clicked() {
-                clicked = Some(l.command);
-            }
-        }
-    });
-    clicked
-}
-
-/// [`icon_pill`] with a ▾ part at its end that opens a menu of related choices. Returns the
-/// main button's response and the ▾'s (give it to `egui::Popup::menu`).
-pub fn split_pill(ui: &mut egui::Ui, icon: &str, label: &str, more: &str) -> (Response, Response) {
-    split_pill_within(ui, icon, label, more, f32::INFINITY)
-}
-
-/// The room around a [`split_pill`]'s label: its icon, paddings and ▾ part, in points.
+/// The room around a [`split_pill_within`]'s label: its icon, paddings and ▾ part, in points.
 const SPLIT_PILL_FRAME: f32 = 46.0 + 28.0;
 
-/// How wide [`split_pill`] draws `label`, in points.
+/// How wide [`split_pill_within`] draws `label`, in points.
 pub fn split_pill_width(ui: &egui::Ui, label: &str) -> f32 {
     text_width(ui, label, &theme::medium(12.5)) + SPLIT_PILL_FRAME
 }
 
-/// [`split_pill`] at most `max_width` points wide: a label too long for it is cut with "…" (plan
+/// A pill with an icon and a ▾ part at its end that opens a menu of related choices, at most
+/// `max_width` points wide: the main button's response and the ▾'s (give it to
+/// `egui::Popup::menu`). A label too long for it is cut with "…" (plan
 /// A9 §2.8.1, "Medir antes de desenhar"), and is whole in the main button's tooltip and its name.
 pub fn split_pill_within(ui: &mut egui::Ui, icon: &str, label: &str, more: &str, max_width: f32) -> (Response, Response) {
     let t = Tokens::get(ui.ctx());
@@ -1074,10 +742,10 @@ pub fn split_pill_within(ui: &mut egui::Ui, icon: &str, label: &str, more: &str,
     let w = text_width(ui, &shown, &font);
     let (rect, _) = ui.allocate_exact_size(vec2(w + SPLIT_PILL_FRAME, 30.0), Sense::hover());
     let (main_rect, more_rect) = rect.split_left_right_at_x(rect.right() - 28.0);
-    let main = ui.interact(main_rect, ui.id().with(("split-pill", label)), Sense::click());
-    let arrow = ui.interact(more_rect, ui.id().with(("split-pill-more", label)), Sense::click());
-    main.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
-    arrow.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), more));
+    let main = ui.interact(main_rect, ui.scope_id().with(("split-pill", label)), Sense::click());
+    let arrow = ui.interact(more_rect, ui.scope_id().with(("split-pill-more", label)), Sense::click());
+    main.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), more));
     let radius = CornerRadius::same(15);
     ui.painter().rect(rect, radius, t.card, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     let left = CornerRadius { nw: 15, sw: 15, ne: 0, se: 0 };
@@ -1112,7 +780,7 @@ pub fn icon_pill(ui: &mut egui::Ui, icon: &str, label: &str, primary: bool) -> R
     let t = Tokens::get(ui.ctx());
     let font = theme::medium(12.5);
     let (rect, resp) = ui.allocate_exact_size(vec2(icon_pill_width(ui, label), 30.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let press = theme::Press::track(ui, &resp);
     let (fill, stroke, text) = if primary {
         (press.fill(t.accent, t.accent_text, t.accent.lerp_to_gamma(Color32::BLACK, 0.22)), Stroke::NONE, Color32::WHITE)
@@ -1124,6 +792,14 @@ pub fn icon_pill(ui: &mut egui::Ui, icon: &str, label: &str, primary: bool) -> R
     crate::icons::paint(ui, Rect::from_min_size(body.min + vec2(12.0, 7.0), vec2(16.0, 16.0)), icon, 15.0, text);
     ui.painter().text(body.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, font, text);
     theme::hand(resp)
+}
+
+/// The chess surfaces' drop-down lists, which egui draws as it does the rest of them. egui's menu
+/// can't grow back while open (egui#5225, why the type is otherwise not used): these lists keep
+/// their entries while they are open.
+#[allow(clippy::disallowed_types)]
+pub(crate) fn combo<'a>(id_salt: impl std::hash::Hash + std::fmt::Debug) -> egui::ComboBox<'a> {
+    egui::ComboBox::from_id_salt(id_salt)
 }
 
 #[cfg(test)]
@@ -1216,8 +892,17 @@ mod tests {
     #[test]
     fn a_cjk_label_stays_on_its_line() {
         use egui_kittest::kittest::Queryable;
-        let mut side = 0;
+        if pdfcraft_fonts::CRAFT_FONTS.is_empty() {
+            eprintln!("skipping: build with CRAFT_FONTS_DIR for a face with Japanese");
+            return;
+        }
+        let (mut side, mut fonts) = (0, false);
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(170.0, 160.0)).build_ui(move |ui| {
+            // The first pass only installs the fonts, which the next one has.
+            if !std::mem::replace(&mut fonts, true) {
+                ui.ctx().set_fonts(theme::font_definitions());
+                return;
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label("To move:");
                 radio_value(ui, &mut side, 1, "黒番に変更する黒番に変更する");
@@ -1226,36 +911,6 @@ mod tests {
         h.run();
         let (label, cjk) = (h.get_by_label("To move:").rect(), h.get_by_label("黒番に変更する黒番に変更する").rect());
         assert!((cjk.top() - label.top()).abs() < 4.0, "beside its label: {cjk:?} {label:?}");
-    }
-
-    #[test]
-    fn search_placeholder_never_overlaps_the_shortcut() {
-        let previous = crate::i18n::current();
-        for (code, expected) in [("en", "Ctrl+K"), ("de", "Strg+K")] {
-            crate::i18n::set_current(crate::i18n::Lang::from_code(code).unwrap());
-            for width in [260.0, 160.0, 90.0] {
-                let ctx = egui::Context::default();
-                ctx.set_os(egui::os::OperatingSystem::Nix);
-                ctx.set_fonts(theme::font_definitions());
-                let placeholder = "Werkzeuge und Befehle suchen";
-                let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                    search_box(ui, placeholder, width);
-                });
-                let text_shapes: Vec<_> = output
-                    .shapes
-                    .iter()
-                    .filter_map(|shape| if let egui::Shape::Text(text) = &shape.shape { Some((shape.clip_rect, text)) } else { None })
-                    .collect();
-                let (clip, hint) = text_shapes.iter().find(|(_, text)| text.galley.job.text == placeholder).unwrap();
-                let (_, shortcut) = text_shapes.iter().find(|(_, text)| text.galley.job.text.contains('K')).unwrap();
-                assert_eq!(shortcut.galley.job.text, expected);
-                assert!(clip.right() <= shortcut.pos.x - 9.0, "hint must leave a gap before the shortcut at width {width}");
-                assert!(hint.galley.elided, "the long original German hint must be elided at width {width}");
-                assert_eq!(hint.galley.rows.len(), 1);
-                output.drop_without_applying_deltas();
-            }
-        }
-        crate::i18n::set_current(previous);
     }
 
     /// View ▸ Page display mixes radio buttons and checkboxes. With the theme's 6 px widget radius
@@ -1320,120 +975,6 @@ mod tests {
             .count();
         assert_eq!(kept, 2, "the checkbox and the radio button keep the caller's outline");
         output.drop_without_applying_deltas();
-    }
-
-    fn toast_rect(app: &mut PdfCraftApp, ctx: &egui::Context, width: f32, now: &mut f64) -> Rect {
-        // Let the Area settle after a notice/viewport change, without advancing to
-        // expiry. No native rendering or renderer worker is needed for this layout.
-        for _ in 0..3 {
-            *now += 0.016;
-            let output = ctx.run_ui(
-                egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 900.0))), time: Some(*now), ..Default::default() },
-                |ui| toast(app, ui.ctx()),
-            );
-            output.drop_without_applying_deltas();
-        }
-        ctx.memory(|memory| memory.area_rect(egui::Id::new("toast")).unwrap())
-    }
-
-    #[test]
-    fn toast_width_adapts_to_long_notices_and_narrow_viewports() {
-        let ctx = egui::Context::default();
-        let mut app = PdfCraftApp::new();
-        let mut now = 1.0;
-        app.notify("Saved");
-        let short = toast_rect(&mut app, &ctx, 1280.0, &mut now);
-        assert!(short.width() < 160.0, "short notices retain their natural width: {short:?}");
-        app.notify("Fill in name failed: The value entered is not valid for the field [ name ]");
-        let long = toast_rect(&mut app, &ctx, 1280.0, &mut now);
-        assert!(long.width() > 300.0, "a previous short Area must not squeeze validation feedback: {long:?}");
-        assert!(long.height() < 85.0, "ordinary feedback must not become a seven-line column: {long:?}");
-        for width in [320.0, 180.0] {
-            let rect = toast_rect(&mut app, &ctx, width, &mut now);
-            assert!(rect.width() <= width - 32.0 + 1.0, "frame and viewport margins must fit: {rect:?}");
-            assert!(rect.left() >= 15.0 && rect.right() <= width - 15.0, "notice remains horizontally on screen: {rect:?}");
-        }
-        app.notify("Saved");
-        let again = toast_rect(&mut app, &ctx, 1280.0, &mut now);
-        assert!((again.width() - short.width()).abs() < 1.0, "long notices must not impose a permanent minimum width");
-    }
-
-    /// The text shapes `wrapped_text` paints in a 120 pt wide column at x = 0.
-    fn wrapped_shapes(text: &str, truncate: bool) -> Vec<(Pos2, Rect, String)> {
-        let ctx = egui::Context::default();
-        ctx.set_fonts(theme::font_definitions());
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let column = Rect::from_min_size(Pos2::ZERO, vec2(120.0, 400.0));
-            ui.scope_builder(egui::UiBuilder::new().max_rect(column), |ui| {
-                wrapped_text(ui, text, theme::regular(13.0), Color32::WHITE, truncate);
-            });
-        });
-        let shapes = output
-            .shapes
-            .iter()
-            .filter_map(|shape| if let egui::Shape::Text(t) = &shape.shape { Some((t.pos, t.galley.rect, t.galley.job.text.clone())) } else { None })
-            .collect();
-        output.drop_without_applying_deltas();
-        shapes
-    }
-
-    /// Right-to-left text is wrapped once and looked up on later frames; the cache stays bounded
-    /// however many comments go by, and a collapsed comment of any length still shows one line.
-    #[test]
-    fn rtl_wrapping_is_cached_and_bounded() {
-        let ctx = egui::Context::default();
-        ctx.set_fonts(theme::font_definitions());
-        let cache_len =
-            |ctx: &egui::Context| ctx.data_mut(|d| d.get_temp_mut_or_default::<WrapCache>(egui::Id::new("pdfcraft-rtl-wrap-cache")).lines.len());
-        let persian = "این یک نظر طولانی به زبان فارسی است که باید در چند خط شکسته شود";
-        let long = persian.repeat(2_000);
-        let mut first = None;
-        for _ in 0..3 {
-            ctx.run_ui(egui::RawInput::default(), |ui| {
-                let lines = wrapped_lines(ui, persian, &theme::regular(13.0), 120.0, false);
-                assert!(lines.len() > 1);
-                if let Some(prev) = &first {
-                    assert!(std::sync::Arc::ptr_eq(prev, &lines), "the second frame reuses the first frame's wrap");
-                }
-                first = Some(lines);
-                let collapsed = wrapped_lines(ui, &long, &theme::regular(13.0), 120.0, true);
-                assert_eq!(collapsed.len(), 1);
-                assert!(collapsed[0].text.starts_with(ELLIPSIS), "{:?}", collapsed[0].text);
-            })
-            .drop_without_applying_deltas();
-        }
-        assert_eq!(cache_len(&ctx), 2, "one entry per text and layout");
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            for i in 0..WRAP_CACHE_MAX + 50 {
-                wrapped_lines(ui, &format!("{persian} {i}"), &theme::regular(13.0), 120.0, false);
-            }
-        })
-        .drop_without_applying_deltas();
-        assert!(cache_len(&ctx) <= WRAP_CACHE_MAX, "bounded: {}", cache_len(&ctx));
-    }
-
-    #[test]
-    fn rtl_comment_wraps_against_the_right_edge() {
-        let persian = "این یک نظر طولانی به زبان فارسی است که باید در چند خط شکسته شود";
-        let lines = wrapped_shapes(persian, false);
-        assert!(lines.len() > 1, "{lines:?}");
-        let right = lines.iter().map(|(pos, rect, _)| pos.x + rect.width()).fold(0.0, f32::max);
-        for (pos, rect, text) in &lines {
-            assert!(pos.x >= -0.5 && (pos.x + rect.width() - right).abs() < 0.5, "{text:?} at {pos:?} must be right-aligned");
-        }
-        assert!(right <= 120.5, "lines stay inside the column: {right}");
-        // The first words read on the first line, at the top.
-        let top = lines.iter().min_by(|a, b| a.0.y.total_cmp(&b.0.y)).unwrap();
-        assert!(top.2.contains("این"), "{top:?}");
-        // Collapsed: one line, its ellipsis on the left where right-to-left reading ends.
-        let collapsed = wrapped_shapes(persian, true);
-        assert_eq!(collapsed.len(), 1);
-        assert!(collapsed[0].2.starts_with('\u{2026}'), "{collapsed:?}");
-        // Text without right-to-left script is a plain label, as before.
-        let latin = wrapped_shapes("A short note", false);
-        assert_eq!(latin.len(), 1);
-        assert_eq!(latin[0].2, "A short note");
-        assert!(latin[0].0.x.abs() < 0.5);
     }
 
     /// The accent rings of 2 points painted in `out` ([`paint_focus_ring`]).

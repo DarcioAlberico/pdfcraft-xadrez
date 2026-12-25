@@ -60,7 +60,7 @@ pub struct MoveField {
 
 /// The field's id: M gives it the keyboard.
 pub(crate) fn field_id() -> egui::Id {
-    egui::Id::new("pdfcraft-chess-move-field")
+    egui::Id::unique("pdfcraft-chess-move-field")
 }
 
 /// What a line typed in the field asks for.

@@ -242,7 +242,7 @@ pub(crate) fn tree_menu(ui: &mut egui::Ui, t: &Tokens, state: &BoardState) -> Op
         pick
     });
     let name = tl!("Variations");
-    r.on_hover_text(name).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+    r.on_hover_text(name).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     picked.and_then(|p| p.inner)
 }
 
@@ -270,9 +270,9 @@ pub(crate) fn trail(ui: &mut egui::Ui, t: &Tokens, state: &BoardState, room: f32
             ("move", &crate::chess_tools::move_name(game, current)),
         ],
     );
-    let id = ui.id().with("chess-trail");
+    let id = ui.scope_id().with("chess-trail");
     let r = ui.interact(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, 1.0)), id, egui::Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     // The segments: the variations' first moves, then the move shown when it is further on.
     let mut segments: Vec<(String, Option<NodeId>)> = holding.iter().map(|&n| (crate::chess_tools::move_name(game, n), Some(n))).collect();
     if holding.last() != Some(&current) {
@@ -391,7 +391,7 @@ pub(crate) fn continuations(ui: &mut egui::Ui, t: &Tokens, state: &mut BoardStat
                 });
                 let all = names.join(" · ");
                 let said = crate::i18n::fmt(tl!("More continuations: {moves}"), &[("moves", &all)]);
-                r.on_hover_text(&all).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
+                r.on_hover_text(&all).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &said));
             }
         });
     });

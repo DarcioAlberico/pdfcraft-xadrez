@@ -126,8 +126,7 @@ fn write_file(path: &std::path::Path, png: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let text = path.to_str().ok_or_else(|| std::io::Error::other("the folder's path is not valid Unicode"))?;
-    crate::editing::write_atomically(text, png)
+    craft::atomic::atomic_write(path, png)
 }
 
 // ─── The interface ───────────────────────────────────────────────────────────────────────────
@@ -161,8 +160,8 @@ impl crate::PdfCraftApp {
     pub(crate) fn poll_chess_samples(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if std::mem::take(&mut self.chess.capture.samples.pick) {
-            let dialog = rfd::AsyncFileDialog::new().set_title(tl!("Choose the folder for character samples"));
-            self.ask_one(crate::pickers::Ask::Folder(dialog), None, |app, path| {
+            let dialog = craft::host::PickRequest::folder("chess-samples").title(tl!("Choose the folder for character samples"));
+            self.pick_first(dialog, None, |app, _, path| {
                 app.chess.capture.samples.folder = Some(path);
                 app.chess.capture.samples.on = true;
             });

@@ -136,7 +136,7 @@ pub(crate) fn size_buttons(ui: &mut egui::Ui, tint: Color32, size: &mut ListSize
             ui.label(format!("{shown}%"));
         }
         let r = ui.add_enabled(next.is_some(), egui::Button::image(crate::icons::image(icon, 14.0, tint))).on_hover_text(name);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, next.is_some(), name));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, next.is_some(), name));
         // `next` is another step than `size`, never the same.
         if r.clicked()
             && let Some(next) = next
@@ -195,7 +195,7 @@ impl ListLook {
 }
 
 fn list_key() -> egui::Id {
-    egui::Id::new("chess-move-list-look")
+    egui::Id::unique("chess-move-list-look")
 }
 
 /// How the move list is laid out now.
@@ -208,15 +208,15 @@ pub(crate) fn set_list_look(ctx: &egui::Context, look: ListLook) {
 }
 
 fn mode_key() -> egui::Id {
-    egui::Id::new("chess-move-pieces")
+    egui::Id::unique("chess-move-pieces")
 }
 
 fn pieces_key() -> egui::Id {
-    egui::Id::new("chess-move-piece-set")
+    egui::Id::unique("chess-move-piece-set")
 }
 
 fn atlas_key() -> egui::Id {
-    egui::Id::new("chess-move-figurine-atlas")
+    egui::Id::unique("chess-move-figurine-atlas")
 }
 
 pub(crate) fn current(ctx: &egui::Context) -> MovePieces {
@@ -250,7 +250,7 @@ pub(crate) fn board_pieces(ctx: &egui::Context) -> Option<Arc<PieceSet>> {
 }
 
 fn preview_key() -> egui::Id {
-    egui::Id::new("chess-move-preview-on")
+    egui::Id::unique("chess-move-preview-on")
 }
 
 /// Whether a move the pointer rests on shows its position (plan HC13).
@@ -263,7 +263,7 @@ pub(crate) fn set_preview(ctx: &egui::Context, on: bool) {
 }
 
 fn badges_key() -> egui::Id {
-    egui::Id::new("chess-move-badges-on")
+    egui::Id::unique("chess-move-badges-on")
 }
 
 /// Whether a move shows the clock and the evaluation its PGN comment gives (plan A9-F7; off by
@@ -442,7 +442,7 @@ pub(crate) fn move_button(
         _ => ui.selectable_label(selected, style(format!("{san}{glyphs}"))),
     };
     let name = spoken(san, spoken_glyphs);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &name));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &name));
     response
 }
 

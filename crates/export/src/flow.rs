@@ -1,600 +1,328 @@
-//! A flowing document written as Word or RTF (plan A8 P9a): headings, paragraphs of runs and
-//! figures, in order, with what a reader needs that a page layout does not say.
+//! Text that runs on from one line to the next.
 //!
-//! Export a PDF ▸ Word (the [`super::docx`] writer) rebuilds pages from their boxes. A document
-//! that already knows its structure, such as a recognised chess book, writes it here instead:
+//! The reading blocks keep style boundaries (#4158), so a sentence with a bold name or an italic
+//! word in it reaches the exporter as several blocks, and `layout::paragraphs` joins only the ones
+//! that run on along one line. A sentence that wraps onto the next line after
+//! such a run came out as one paragraph per line. [`join_wrapped`] joins a paragraph whose last
+//! line reaches the right edge of the page's text with the one that starts just below it at the
+//! same left edge, in the same size: the text wrapped there. Headings, list items, a line that
+//! ends a sentence and a line with paragraph space after it stay apart.
 //!
-//! - a [`Run`] says its font (a figurine or sign font the text needs), its language when it is
-//!   not the document's, and whether spelling and grammar checks should skip it (`w:noProof`,
-//!   `\noproof`: chess moves are not words);
-//! - a [`Figure`] is a picture with its text alternative (`wp:docPr descr` in Word,
-//!   `wzDescription` in RTF) and a caption paragraph under it, in Word's `Caption` style, the
-//!   picture kept with it on one page (`keepNext`); Word also gets its SVG when it has one
-//!   (`asvg:svgBlip`, the PNG kept as the fallback older readers show), and the same picture
-//!   shown again is the same media part, stored once (plan A9-X1b);
-//! - a link is a real hyperlink, for `http`, `https` and `mailto` addresses only
-//!   ([`super::link_target`]);
-//! - the document's language is the default of every run (`w:lang`; `\deflang` and `\lang` in
-//!   RTF, by the Windows language number [`rtf_lang`] knows), and RTF lists every font it names in
-//!   its font table, so a reader can see which ones must be installed.
-//!
-//! Every text is escaped for its format and stripped of what XML does not allow.
+//! A list item's bullet is often a block of its own: drawn in a symbol font, a tab stop before
+//! the item's text. Table detection read such a list as a two-column table, bullets in one
+//! column and the items in the other. [`bullet_items`] pairs each bullet with its text, so the
+//! text runs on from its bullet and the bullets stay out of table detection.
 
-use std::collections::HashMap;
+use super::layout::{Block, Run};
 
-use super::{Zip, emu, esc, link_target, png_size, rtf_text};
+/// Bullets that mark a list item wherever they stand, including the Symbol and Wingdings bullets
+/// Word writes into its PDFs (U+F0B7, U+F0A7).
+const BULLETS: [char; 11] = ['•', '◦', '▪', '‣', '⁃', '●', '○', '■', '□', '\u{F0B7}', '\u{F0A7}'];
 
-/// One run of text.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Run {
-    pub text: String,
-    /// The font family it must be set in (a figurine or sign font), else the document's.
-    pub font: Option<String>,
-    /// Its language when it is not the document's, as a BCP 47 tag.
-    pub lang: Option<String>,
-    /// Spelling and grammar checks skip it.
-    pub no_proof: bool,
-    /// A hyperlink to this address.
-    pub link: Option<String>,
+/// Dashes and a middle dot: list markers at the start of a line, punctuation inside one.
+const DASHES: [char; 4] = ['-', '\u{2013}', '\u{2014}', '·'];
+
+/// A run taller than this many times its font size is more than one line: a block of several
+/// rows ends where its widest row does, not where its last one does.
+const ONE_LINE: f64 = 1.6;
+
+/// How far (as a multiple of the font size) the space between two lines may be from none, and
+/// they still follow each other within a paragraph: more is paragraph spacing.
+const LINE_GAP: f64 = 0.5;
+
+/// How close to the right edge of the page's text a full line ends: within this many times the
+/// font size, or this fraction of the text's width, whichever is more (a ragged line ends short
+/// of the edge by up to a long word).
+const FULL_LINE: (f64, f64) = (3.0, 0.12);
+
+/// How far (points) the first line of a paragraph may start from the left edge of the line above
+/// it and still be at the same left edge.
+const SAME_LEFT: f64 = 2.0;
+
+/// How far after its bullet (as a multiple of the bullet's size) a list item's text may start: a
+/// tab stop away.
+const BULLET_GAP: f64 = 3.0;
+
+/// How many blocks [`bullet_items`] may look at on one page, so that a page of many bullets stays
+/// quick; past it, the bullets left are not taken for bullets.
+const BULLET_BUDGET: usize = 1_000_000;
+
+/// Takes a step from `budget`: whether there was one left.
+fn step(budget: &mut usize) -> bool {
+    budget.checked_sub(1).map(|left| *budget = left).is_some()
 }
 
-impl Run {
-    /// Plain text in the document's font and language.
-    pub fn text(text: impl Into<String>) -> Run {
-        Run { text: text.into(), ..Run::default() }
+/// Whether two boxes ([x0, y0, x1, y1]) share a line: they overlap vertically by more than half
+/// the shorter one, as `layout::continued_from` has it.
+fn on_one_line(a: [f64; 4], b: [f64; 4]) -> bool {
+    a[3].min(b[3]) - a[1].max(b[1]) > 0.5 * (a[3] - a[1]).min(b[3] - b[1])
+}
+
+/// Whether a block is a bullet drawn on its own: one bullet, dash or middle dot, no wider than one
+/// and a half times its size.
+fn is_bullet(b: &Block) -> bool {
+    let mut chars = b.text.trim().chars();
+    let (Some(c), None) = (chars.next(), chars.next()) else { return false };
+    (BULLETS.contains(&c) || DASHES.contains(&c)) && b.rect[2] - b.rect[0] <= 1.5 * b.size
+}
+
+/// Whether no other block on `blocks[i]`'s line starts left of it. Each block looked at takes a
+/// step from `budget`; when the budget runs out the answer is no.
+fn opens_line(i: usize, blocks: &[Block], budget: &mut usize) -> bool {
+    let Some(a) = blocks.get(i) else { return false };
+    for (j, b) in blocks.iter().enumerate() {
+        if !step(budget) {
+            return false;
+        }
+        if j != i && b.rect[0] < a.rect[0] && on_one_line(a.rect, b.rect) {
+            return false;
+        }
     }
+    true
 }
 
-/// A picture with its text alternative and caption.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Figure {
-    /// A PNG.
-    pub png: Vec<u8>,
-    /// The same picture as a standalone SVG, which Word draws at any size instead of the PNG.
-    pub svg: Option<String>,
-    /// Its side on the page, in points (it is square).
-    pub side_pt: f64,
-    /// What it shows, for a reader who cannot see it.
-    pub alt: String,
-    /// The caption under it; none when empty.
-    pub caption: Vec<Run>,
+/// The list items of a page whose bullet is a block of its own, as (bullet, text): the text is the
+/// block that starts nearest after the bullet on its line, within [`BULLET_GAP`] times its size.
+/// A dash or a middle dot is a bullet only when it opens its line; inside a line it is
+/// punctuation, or a table cell's "none". The items' texts of a list all start at one tab stop,
+/// so the search looks through every block that starts there, within [`BULLET_BUDGET`].
+pub(crate) fn bullet_items(blocks: &[Block]) -> Vec<(usize, usize)> {
+    let mut by_start: Vec<(f64, usize)> = blocks.iter().enumerate().map(|(i, b)| (b.rect[0], i)).collect();
+    by_start.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut budget = BULLET_BUDGET;
+    let mut out = Vec::new();
+    for (ai, a) in blocks.iter().enumerate().filter(|(_, b)| is_bullet(b)) {
+        // The text may start a point inside the bullet's box, as a run that continues another can.
+        let k = by_start.partition_point(|(x, _)| *x < a.rect[2] - 1.0);
+        let text = by_start
+            .get(k..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|(x, _)| *x <= a.rect[2] + BULLET_GAP * a.size)
+            .take_while(|_| step(&mut budget))
+            .filter(|(_, bi)| *bi != ai)
+            .filter_map(|(_, bi)| blocks.get(*bi).map(|b| (*bi, b)))
+            .find(|(_, b)| on_one_line(a.rect, b.rect) && (a.rotation - b.rotation).abs() <= 0.1 && !is_bullet(b))
+            .map(|(bi, _)| bi);
+        let Some(text) = text else { continue };
+        let dash = a.text.trim().chars().next().is_some_and(|c| DASHES.contains(&c));
+        if !dash || opens_line(ai, blocks, &mut budget) {
+            out.push((ai, text));
+        }
+    }
+    out
 }
 
-/// One block of the document.
-#[derive(Clone, Debug, PartialEq)]
-pub enum FlowBlock {
-    /// A heading, level 1 to 3 (deeper ones are set as 3).
-    Heading {
-        level: u8,
-        runs: Vec<Run>,
-    },
-    Para(Vec<Run>),
-    Figure(Figure),
+/// Whether `text` opens like a list item: a bullet, a dash or `*`; one to three digits followed
+/// by `.` or `)`; or one letter followed by `)` ("a)", "а)"); then a space or nothing. "1.5 kg",
+/// "i.e." and "2026. Year" are text.
+pub(crate) fn list_item(text: &str) -> bool {
+    list_item_chars(text.chars().map(|c| (0usize, c)))
 }
 
-/// A document to write.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FlowDoc {
-    pub title: String,
-    /// The language of its text, as a BCP 47 tag (empty: not said).
-    pub lang: String,
-    pub blocks: Vec<FlowBlock>,
+fn list_item_runs(runs: &[Run]) -> bool {
+    list_item_chars(runs.iter().enumerate().flat_map(|(ri, r)| r.text.chars().map(move |c| (ri, c))))
 }
 
-/// A language tag as the formats take it: letters, digits and `-`, at most 35 characters.
-fn lang_tag(tag: &str) -> String {
-    tag.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(35).collect()
+fn list_item_chars(mut chars: impl Iterator<Item = (usize, char)>) -> bool {
+    let Some((_, first)) = chars.find(|(_, c)| !c.is_whitespace()) else { return false };
+    if BULLETS.contains(&first) || DASHES.contains(&first) || first == '*' {
+        return true;
+    }
+    let mark_run = if first.is_ascii_digit() {
+        let mut digits = 1usize;
+        loop {
+            let Some((ri, c)) = chars.next() else { return false };
+            if c.is_ascii_digit() {
+                digits += 1;
+                if digits > 3 {
+                    return false;
+                }
+            } else if c == '.' || c == ')' {
+                break ri;
+            } else {
+                return false;
+            }
+        }
+    } else if first.is_alphabetic() {
+        let Some((ri, ')')) = chars.next() else { return false };
+        ri
+    } else {
+        return false;
+    };
+    chars.next().is_none_or(|(ri, c)| c.is_whitespace() || (ri != mark_run && !c.is_ascii_digit()))
 }
 
-/// A font family name as both formats can carry it: no control characters, nothing RTF or a
-/// font table entry would read (`\`, `{`, `}`, `;`), at most 64 characters.
-fn font_name(name: &str) -> String {
-    name.chars().filter(|c| !c.is_control() && !matches!(c, '\\' | '{' | '}' | ';')).take(64).collect::<String>().trim().to_owned()
+/// Whether a paragraph's trailing text ends a sentence (closing quotes and brackets aside). Text
+/// set without paragraph spacing gives no other sign that a paragraph ends there, so such a line
+/// is left apart from the next rather than joined to it wrongly.
+fn ends_sentence(runs: &[Run]) -> bool {
+    let mut chars = runs.iter().rev().flat_map(|r| r.text.chars().rev()).skip_while(|c| c.is_whitespace());
+    chars
+        .find(|c| !['"', '\'', '”', '’', '“', '»', ')', ']', '」', '』'].contains(c))
+        .is_some_and(|c| ['.', '!', '?', ':', ';', '…', '。', '！', '？'].contains(&c))
 }
 
-/// The fonts the document's runs name, each once, in the order they first appear.
-pub fn fonts(doc: &FlowDoc) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let runs = doc.blocks.iter().flat_map(|b| match b {
-        FlowBlock::Heading { runs, .. } | FlowBlock::Para(runs) => runs.as_slice(),
-        FlowBlock::Figure(f) => f.caption.as_slice(),
+/// Whether `c` is of the writing that puts no space between words: Chinese and Japanese
+/// characters, their punctuation and fullwidth forms. A line that wraps between two of them
+/// joins without a word space.
+fn unspaced(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3000}'..='\u{30FF}' // CJK punctuation, Hiragana, Katakana
+            | '\u{31F0}'..='\u{31FF}' // Katakana extension
+            | '\u{3400}'..='\u{4DBF}' // CJK extension A
+            | '\u{4E00}'..='\u{9FFF}' // CJK unified ideographs
+            | '\u{F900}'..='\u{FAFF}' // CJK compatibility ideographs
+            | '\u{FF01}'..='\u{FF9F}' // fullwidth forms, halfwidth Katakana
+            | '\u{20000}'..='\u{3FFFF}' // CJK extension B onwards
+    )
+}
+
+/// `paras` (a page's paragraphs, in any order) top to bottom, with each paragraph that wraps onto
+/// the next line joined to it. `level` is a paragraph's heading level (0 for body text).
+pub(crate) fn join_wrapped<'a>(mut paras: Vec<Vec<Run<'a>>>, level: impl Fn(&[Run<'a>]) -> u8) -> Vec<Vec<Run<'a>>> {
+    // The left and right edges of the page's text: where a full line starts and ends.
+    let (left, right) = paras
+        .iter()
+        .flatten()
+        .map(|r| r.block.rect)
+        .filter(|r| r[0].is_finite() && r[2].is_finite())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, r), x| (l.min(x[0]), r.max(x[2])));
+    if right <= left || !(right - left).is_finite() {
+        return paras;
+    }
+    // Top to bottom, then left to right, by each paragraph's first run.
+    paras.sort_by(|a, b| {
+        let top_left = |p: &[Run]| p.first().map_or([0.0; 2], |r| [r.block.rect[3], r.block.rect[0]]);
+        let (a, b) = (top_left(a), top_left(b));
+        b[0].total_cmp(&a[0]).then(a[1].total_cmp(&b[1]))
     });
-    for name in runs.filter_map(|r| r.font.as_deref()).map(font_name).filter(|n| !n.is_empty()) {
-        if !out.contains(&name) {
-            out.push(name);
-        }
-    }
-    out
-}
-
-// ---------------------------------------------------------------- Word
-
-/// The run's properties, in the order the schema wants them (rStyle, rFonts, noProof, lang).
-fn run_props(run: &Run, link: bool) -> String {
-    let mut p = String::new();
-    if link {
-        p.push_str("<w:rStyle w:val=\"Hyperlink\"/>");
-    }
-    if let Some(font) = run.font.as_deref().map(font_name).filter(|f| !f.is_empty()) {
-        let f = esc(&font);
-        p.push_str(&format!("<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>"));
-    }
-    if run.no_proof {
-        p.push_str("<w:noProof/>");
-    }
-    if let Some(lang) = run.lang.as_deref().map(lang_tag).filter(|l| !l.is_empty()) {
-        p.push_str(&format!("<w:lang w:val=\"{lang}\"/>"));
-    }
-    if p.is_empty() { p } else { format!("<w:rPr>{p}</w:rPr>") }
-}
-
-/// The runs of a paragraph, each link a `w:hyperlink` to a relationship added to `links`.
-fn docx_runs(runs: &[Run], links: &mut Vec<String>) -> String {
-    let mut out = String::new();
-    for run in runs {
-        // Tabs and line breaks become spaces: a run is one line of a paragraph.
-        let text: String = run.text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-        let target = run.link.as_deref().and_then(link_target);
-        let r = format!("<w:r>{}<w:t xml:space=\"preserve\">{}</w:t></w:r>", run_props(run, target.is_some()), esc(&text));
-        match target {
-            Some(url) => {
-                links.push(url);
-                out.push_str(&format!("<w:hyperlink r:id=\"rIdLink{}\" w:history=\"1\">{r}</w:hyperlink>", links.len()));
-            }
-            None => out.push_str(&r),
-        }
-    }
-    out
-}
-
-/// The document as a `.docx` file.
-pub fn docx(doc: &FlowDoc) -> Result<Vec<u8>, crate::ZipError> {
-    let mut body = String::new();
-    let mut links: Vec<String> = Vec::new();
-    // Each picture once, however many figures show it (plan A9-X1b): a book prints a position
-    // again, and the same drawing is the same media part, its PNG and its SVG.
-    let mut media: Vec<(&[u8], Option<&str>)> = Vec::new();
-    let mut stored: HashMap<(&[u8], Option<&str>), usize> = HashMap::new();
-    let mut figures = 0usize;
-    for block in &doc.blocks {
-        match block {
-            FlowBlock::Heading { level, runs } => {
-                let level = (*level).clamp(1, 3);
-                body.push_str(&format!("<w:p><w:pPr><w:pStyle w:val=\"Heading{level}\"/></w:pPr>{}</w:p>", docx_runs(runs, &mut links)));
-            }
-            FlowBlock::Para(runs) => body.push_str(&format!("<w:p>{}</w:p>", docx_runs(runs, &mut links))),
-            FlowBlock::Figure(f) => {
-                let key = (f.png.as_slice(), f.svg.as_deref());
-                let n = *stored.entry(key).or_insert_with(|| {
-                    media.push(key);
-                    media.len()
-                });
-                // Every drawing has an id of its own, its picture shared or not.
-                figures = figures.saturating_add(1);
-                let id = figures;
-                // The SVG as an extension of the picture: Word 2016 and later draw it, others the
-                // PNG (plan A8 P9a).
-                let svg_blip = if f.svg.is_some() {
-                    format!("<a:extLst><a:ext uri=\"{SVG_EXT}\"><asvg:svgBlip xmlns:asvg=\"{SVG_NS}\" r:embed=\"rIdSvg{n}\"/></a:ext></a:extLst>")
-                } else {
-                    String::new()
-                };
-                let side = if f.side_pt.is_finite() && f.side_pt > 0.0 { f.side_pt.min(468.0) } else { 216.0 };
-                let (cx, cy) = (emu(side), emu(side));
-                let alt = esc(&f.alt.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>());
-                body.push_str(&format!(
-                    "<w:p><w:pPr><w:pStyle w:val=\"Figure\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">\
-<wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{id}\" name=\"Diagram {id}\" descr=\"{alt}\"/>\
-<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>\
-<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">\
-<pic:pic><pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"diagram{n}.png\" descr=\"{alt}\"/><pic:cNvPicPr/></pic:nvPicPr>\
-<pic:blipFill><a:blip r:embed=\"rIdImg{n}\">{svg_blip}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
-<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>\
-</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
-                ));
-                if !f.caption.is_empty() {
-                    body.push_str(&format!("<w:p><w:pPr><w:pStyle w:val=\"Caption\"/></w:pPr>{}</w:p>", docx_runs(&f.caption, &mut links)));
+    // Each paragraph with its heading level. A joined paragraph is body text: only body text joins.
+    let mut out: Vec<(Vec<Run<'a>>, u8)> = Vec::with_capacity(paras.len());
+    for para in paras {
+        let lvl = level(&para);
+        match out.last_mut() {
+            Some((prev, 0)) if lvl == 0 && wraps_into(prev, &para, [left, right]) => {
+                // The line break was a word space, unless the line ends in a hyphen; the hyphen
+                // stays, as it may belong to the word ("well-known"). Chinese and Japanese text
+                // wraps between characters, with no space.
+                let last_char = prev.iter().rev().flat_map(|r| r.text.chars().rev()).next();
+                let first_char = para.iter().flat_map(|r| r.text.chars()).next();
+                if let (Some(end_ch), Some(start_ch)) = (last_char, first_char)
+                    && !end_ch.is_whitespace()
+                    && !start_ch.is_whitespace()
+                    && end_ch != '-'
+                    && !(unspaced(end_ch) && unspaced(start_ch))
+                    && let Some(end) = prev.iter_mut().rev().find(|r| !r.text.is_empty())
+                {
+                    end.text.push(' ');
                 }
+                prev.extend(para);
             }
+            _ => out.push((para, lvl)),
         }
     }
-    let document = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
-<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" \
-xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
-xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><w:body>{body}\
-<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr>\
-</w:body></w:document>"
-    );
-    let lang = lang_tag(&doc.lang);
-    let lang = if lang.is_empty() { String::new() } else { format!("<w:lang w:val=\"{lang}\"/>") };
-    let styles = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
-<w:docDefaults><w:rPrDefault><w:rPr>{lang}</w:rPr></w:rPrDefault></w:docDefaults>\
-<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/><w:pPr><w:spacing w:after=\"120\"/></w:pPr></w:style>\
-<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before=\"240\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"36\"/></w:rPr></w:style>\
-<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before=\"200\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"30\"/></w:rPr></w:style>\
-<w:style w:type=\"paragraph\" w:styleId=\"Heading3\"><w:name w:val=\"heading 3\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before=\"160\"/><w:outlineLvl w:val=\"2\"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>\
-<w:style w:type=\"paragraph\" w:styleId=\"Figure\"><w:name w:val=\"Figure\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Caption\"/><w:pPr><w:keepNext/><w:spacing w:before=\"120\" w:after=\"60\"/><w:jc w:val=\"center\"/></w:pPr></w:style>\
-<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:spacing w:after=\"200\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:i/><w:sz w:val=\"18\"/></w:rPr></w:style>\
-<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>\
-</w:styles>"
-    );
-    let types = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
-<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>\
-<Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>\
-<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>\
-<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>\
-<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>";
-    let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
-<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>\
-<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
-    let mut doc_rels = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
-<Relationship Id=\"rIdStyles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
-    );
-    for n in 1..=media.len() {
-        doc_rels.push_str(&format!(
-            "<Relationship Id=\"rIdImg{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/diagram{n}.png\"/>"
-        ));
-    }
-    for n in media.iter().zip(1..).filter(|((_, svg), _)| svg.is_some()).map(|(_, n)| n) {
-        doc_rels.push_str(&format!(
-            "<Relationship Id=\"rIdSvg{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/diagram{n}.svg\"/>"
-        ));
-    }
-    for (i, target) in links.iter().enumerate() {
-        doc_rels.push_str(&format!(
-            "<Relationship Id=\"rIdLink{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"{}\" TargetMode=\"External\"/>",
-            i + 1,
-            esc(target)
-        ));
-    }
-    doc_rels.push_str("</Relationships>");
-    let dc_lang = if doc.lang.trim().is_empty() { String::new() } else { format!("<dc:language>{}</dc:language>", lang_tag(&doc.lang)) };
-    let core = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title>{dc_lang}</cp:coreProperties>",
-        esc(&doc.title)
-    );
-    let mut z = Zip::default();
-    z.add("[Content_Types].xml", types.as_bytes(), true)?;
-    z.add("_rels/.rels", rels.as_bytes(), true)?;
-    z.add("docProps/core.xml", core.as_bytes(), true)?;
-    z.add("word/document.xml", document.as_bytes(), true)?;
-    z.add("word/styles.xml", styles.as_bytes(), true)?;
-    z.add("word/_rels/document.xml.rels", doc_rels.as_bytes(), true)?;
-    for ((png, svg), n) in media.iter().zip(1usize..) {
-        z.add(&format!("word/media/diagram{n}.png"), png, false)?;
-        if let Some(svg) = svg {
-            z.add(&format!("word/media/diagram{n}.svg"), svg.as_bytes(), true)?;
-        }
-    }
-    z.finish()
+    out.into_iter().map(|(para, _)| para).collect()
 }
 
-/// The extension that carries a picture's SVG in Office Open XML (Office 2016), and its namespace.
-const SVG_EXT: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
-const SVG_NS: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
-
-// ---------------------------------------------------------------- RTF
-
-/// The Windows language number RTF names a language by (`\langN`), for a BCP 47 tag: the 18
-/// languages of chess notation and some others, a region where it changes the number (en-GB,
-/// pt-PT, nn). `None` for a language not listed: the text is then left unmarked.
-pub fn rtf_lang(tag: &str) -> Option<u16> {
-    let tag = lang_tag(tag).to_ascii_lowercase();
-    let mut parts = tag.split('-');
-    let primary = parts.next().unwrap_or("");
-    let region = parts.next().unwrap_or("");
-    Some(match (primary, region) {
-        ("en", "gb") => 2057,
-        ("en", _) => 1033,
-        ("pt", "pt") => 2070,
-        ("pt", _) => 1046,
-        ("de", _) => 1031,
-        ("es", _) => 3082,
-        ("fr", _) => 1036,
-        ("it", _) => 1040,
-        ("ru", _) => 1049,
-        ("nl", _) => 1043,
-        ("pl", _) => 1045,
-        ("cs", _) => 1029,
-        ("hu", _) => 1038,
-        ("da", _) => 1030,
-        ("sv", _) => 1053,
-        ("nn", _) => 2068,
-        ("no" | "nb", _) => 1044,
-        ("fi", _) => 1035,
-        ("ro", _) => 1048,
-        ("is", _) => 1039,
-        ("ca", _) => 1027,
-        ("sk", _) => 1051,
-        ("sl", _) => 1060,
-        ("hr", _) => 1050,
-        ("tr", _) => 1055,
-        ("el", _) => 1032,
-        ("uk", _) => 1058,
-        ("bg", _) => 1026,
-        ("lt", _) => 1063,
-        ("lv", _) => 1062,
-        ("et", _) => 1061,
-        ("ja", _) => 1041,
-        ("zh", _) => 2052,
-        ("ko", _) => 1042,
-        ("ar", _) => 1025,
-        ("he", _) => 1037,
-        ("vi", _) => 1066,
-        _ => return None,
-    })
-}
-
-/// The runs of a paragraph as RTF: each in its own group with its font and `\noproof`, a link as
-/// a `HYPERLINK` field.
-fn rtf_runs(runs: &[Run], fonts: &[String]) -> String {
-    let mut out = String::new();
-    for run in runs {
-        let mut fmt = String::new();
-        if let Some(i) = run.font.as_deref().map(font_name).and_then(|f| fonts.iter().position(|e| *e == f)) {
-            fmt.push_str(&format!("\\f{}", i + 1));
-        }
-        if let Some(n) = run.lang.as_deref().and_then(rtf_lang) {
-            fmt.push_str(&format!("\\lang{n}"));
-        }
-        if run.no_proof {
-            fmt.push_str("\\noproof");
-        }
-        let text: String = run.text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-        let text = rtf_text(&text);
-        let group = format!("{{{fmt} {text}}}");
-        match run.link.as_deref().and_then(link_target) {
-            Some(url) => out.push_str(&format!("{{\\field{{\\*\\fldinst{{HYPERLINK \"{url}\"}}}}{{\\fldrslt{{\\ul {group}}}}}}}")),
-            None => out.push_str(&group),
-        }
+/// Whether the body text paragraph `prev` ends in a full line whose text runs on in `next`, the
+/// body text paragraph just below it. `[left, right]` are the edges of the page's text.
+fn wraps_into(prev: &[Run], next: &[Run], [left, right]: [f64; 2]) -> bool {
+    let (Some(last), Some(first)) = (prev.last(), next.first()) else { return false };
+    let (a, b) = (last.block, first.block);
+    let size = a.size;
+    let alike = size.is_finite() && size > 0.0 && (a.size - b.size).abs() <= 0.5 && a.rotation.abs() <= 0.1 && b.rotation.abs() <= 0.1;
+    let starts_list = if next.len() == 1 { list_item(&first.text) } else { list_item_runs(next) };
+    if !alike || a.rect[3] - a.rect[1] > ONE_LINE * size || starts_list || ends_sentence(prev) {
+        return false;
     }
-    out
-}
-
-/// A PNG as an RTF picture, `side` points a side, its text alternative in the picture's
-/// properties (`wzDescription`, which Word shows as the alt text); the bytes as hex.
-fn rtf_figure(png: &[u8], side: f64, alt: &str) -> String {
-    let twips = if side.is_finite() && side > 0.0 { (side.min(468.0) * 20.0).round() as i64 } else { 4320 };
-    let (pw, ph) = png_size(png).map_or((twips / 20, twips / 20), |(x, y)| (i64::from(x), i64::from(y)));
-    let alt: String = alt.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let mut s = format!(
-        "{{\\pard\\qc\\keepn{{\\pict{{\\*\\picprop{{\\sp{{\\sn wzDescription}}{{\\sv {}}}}}}}\\pngblip\\picw{pw}\\pich{ph}\\picwgoal{twips}\\pichgoal{twips}\n",
-        rtf_text(&alt)
-    );
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    for line in png.chunks(64) {
-        for b in line {
-            s.push(char::from(HEX[usize::from(b >> 4)]));
-            s.push(char::from(HEX[usize::from(b & 15)]));
-        }
-        s.push('\n');
-    }
-    s.push_str("}\\par}\n");
-    s
-}
-
-/// The document as Rich Text Format. The font table lists every font a run names after the body
-/// font, so a reader sees which must be installed where the file is read.
-pub fn rtf(doc: &FlowDoc) -> String {
-    let fonts = fonts(doc);
-    let mut s = String::from("{\\rtf1\\ansi\\deff0");
-    // The document's language, the default of every run (`\plain` and each paragraph return to it).
-    if let Some(n) = rtf_lang(&doc.lang) {
-        s.push_str(&format!("\\deflang{n}"));
-    }
-    s.push_str("{\\fonttbl{\\f0\\froman Times New Roman;}");
-    for (i, f) in fonts.iter().enumerate() {
-        s.push_str(&format!("{{\\f{}\\fnil {};}}", i + 1, rtf_text(f)));
-    }
-    s.push_str("}\n");
-    let title: String = doc.title.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    s.push_str(&format!("{{\\info{{\\title {}}}}}\n", rtf_text(&title)));
-    for block in &doc.blocks {
-        match block {
-            FlowBlock::Heading { level, runs } => {
-                let level = (*level).clamp(1, 3);
-                let size = match level {
-                    1 => 36,
-                    2 => 30,
-                    _ => 24,
-                };
-                s.push_str(&format!("{{\\pard\\keepn\\outlinelevel{}\\sb240\\sa120\\b\\fs{size} {}\\par}}\n", level - 1, rtf_runs(runs, &fonts)));
-            }
-            FlowBlock::Para(runs) => s.push_str(&format!("{{\\pard\\sa120\\fs22 {}\\par}}\n", rtf_runs(runs, &fonts))),
-            FlowBlock::Figure(f) => {
-                s.push_str(&rtf_figure(&f.png, f.side_pt, &f.alt));
-                if !f.caption.is_empty() {
-                    s.push_str(&format!("{{\\pard\\qc\\sa200\\i\\fs18 {}\\par}}\n", rtf_runs(&f.caption, &fonts)));
-                }
-            }
-        }
-    }
-    s.push('}');
-    s
+    // The last line: the runs at the end of `prev` that share the last run's line.
+    let (line_left, line_right) = prev
+        .iter()
+        .rev()
+        .take_while(|r| on_one_line(r.block.rect, a.rect))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, r), x| (l.min(x.block.rect[0]), r.max(x.block.rect[2])));
+    let full = line_right >= right - (FULL_LINE.0 * size).max(FULL_LINE.1 * (right - left));
+    let same_left = (b.rect[0] - line_left).abs() <= SAME_LEFT;
+    // Just below: no paragraph space between the two lines.
+    let gap = a.rect[1] - b.rect[3];
+    full && same_left && (-LINE_GAP * size..=LINE_GAP * size).contains(&gap)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::part;
 
-    fn hostile() -> FlowDoc {
-        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x02\0\0\0\x03".to_vec();
-        FlowDoc {
-            title: "A <\"book\"> & {co}\\".into(),
-            lang: "pt-BR\"><x".into(),
-            blocks: vec![
-                FlowBlock::Heading { level: 9, runs: vec![Run::text("Deep")] },
-                FlowBlock::Heading { level: 0, runs: vec![Run::text("Top")] },
-                FlowBlock::Para(vec![
-                    Run::text("tab\there & <there>\u{1}"),
-                    Run { font: Some("Sem}Fig;\\".into()), no_proof: true, ..Run::text("N{}\\") },
-                    Run { link: Some("javascript:alert(1)".into()), ..Run::text("not a link") },
-                    Run { link: Some("https://example.org/?a=1&b=\"2\"".into()), ..Run::text("a link") },
-                    Run { lang: Some("de".into()), ..Run::text("Zug") },
-                ]),
-                FlowBlock::Figure(Figure {
-                    png,
-                    svg: Some("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>".into()),
-                    side_pt: f64::NAN,
-                    alt: "Diagram \"1\" <a> & {b}\n".into(),
-                    caption: vec![Run::text("cap")],
-                }),
-            ],
-        }
+    fn block(text: &str, rect: [f64; 4], bold: bool, italic: bool) -> Block {
+        Block { text: text.to_string(), rect, size: 12.0, bold, italic, color: [0.0, 0.0, 0.0], rotation: 0.0, space_around: [false, false] }
     }
 
-    /// Plan A8 P9a: whatever the text, the Word parts are well-formed XML, RTF groups balance, a
-    /// link goes only to a web address, and heading levels stay 1 to 3.
-    #[test]
-    fn any_text_stays_text_in_word_and_rtf() {
-        let doc = hostile();
-        let word = docx(&doc).unwrap();
-        for name in
-            ["[Content_Types].xml", "_rels/.rels", "docProps/core.xml", "word/document.xml", "word/styles.xml", "word/_rels/document.xml.rels"]
-        {
-            roxmltree::Document::parse(&part(&word, name)).unwrap_or_else(|e| panic!("{name}: {e}"));
-        }
-        let xml = part(&word, "word/document.xml");
-        assert!(xml.contains("Heading3") && xml.contains("Heading1") && !xml.contains("Heading9") && !xml.contains("Heading0"));
-        assert_eq!(xml.matches("<w:hyperlink").count(), 1, "javascript: is no link");
-        assert!(xml.contains("<w:rFonts w:ascii=\"SemFig\" w:hAnsi=\"SemFig\" w:cs=\"SemFig\"/><w:noProof/>"), "{xml}");
-        assert!(xml.contains("<w:lang w:val=\"de\"/>"), "{xml}");
-        assert!(xml.contains("descr=\"Diagram &quot;1&quot; &lt;a&gt; &amp; {b} \""), "{xml}");
-        assert!(part(&word, "word/styles.xml").contains("<w:lang w:val=\"pt-BRx\"/>"), "only a tag's own characters");
-        assert_eq!(fonts(&doc), ["SemFig"]);
-        // The figure's SVG goes with its PNG (plan A8 P9a).
-        assert!(xml.contains("<a:blip r:embed=\"rIdImg1\"><a:extLst><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"><asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"rIdSvg1\"/>"), "{xml}");
-        assert!(part(&word, "word/_rels/document.xml.rels").contains(
-            "Id=\"rIdSvg1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/diagram1.svg\""
-        ));
-        assert!(part(&word, "[Content_Types].xml").contains("Extension=\"svg\" ContentType=\"image/svg+xml\""));
-        roxmltree::Document::parse(&part(&word, "word/media/diagram1.svg")).unwrap();
-
-        let rich = rtf(&doc);
-        // Every group closes: count the braces that are not escaped.
-        let (mut depth, mut escaped) = (0i64, false);
-        for c in rich.chars() {
-            if escaped {
-                escaped = false;
-                continue;
-            }
-            match c {
-                '\\' => escaped = true,
-                '{' => depth += 1,
-                '}' => depth -= 1,
-                _ => {}
-            }
-            assert!(depth >= 0, "{rich}");
-        }
-        assert_eq!(depth, 0, "{rich}");
-        assert!(rich.contains(r"{\f1\fnil SemFig;}") && rich.contains(r"{\f1\noproof N\{\}\\}"), "{rich}");
-        assert_eq!(rich.matches("HYPERLINK").count(), 1, "{rich}");
-        // The document's language and a run's own, by their Windows numbers.
-        assert!(rich.starts_with(r"{\rtf1\ansi\deff0\deflang1046{\fonttbl"), "{rich}");
-        assert!(rich.contains(r"{\lang1031 Zug}"), "{rich}");
-        assert!(rich.contains(r"\picwgoal4320\pichgoal4320"), "a side that is not a number is three inches: {rich}");
-    }
-
-    /// The names of the files in a zip archive, in its order.
-    fn names(zip: &[u8]) -> Vec<String> {
-        let at = |i: usize, n: usize| zip[i..i + n].iter().rev().fold(0usize, |v, b| v << 8 | *b as usize);
-        let mut i = 0;
-        let mut out = Vec::new();
-        while zip[i..].starts_with(b"PK\x03\x04") {
-            let (size, name_len) = (at(i + 18, 4), at(i + 26, 2));
-            out.push(String::from_utf8(zip[i + 30..i + 30 + name_len].to_vec()).unwrap());
-            i += 30 + name_len + size;
-        }
-        out
-    }
-
-    /// Plan A9-X1b (R8-09): a picture shown again is stored once, its PNG and its SVG, and each
-    /// figure refers to it; every drawing keeps an id of its own (Word refuses a file whose
-    /// drawings share one). A picture with another SVG, or none, is another part.
-    #[test]
-    fn a_picture_shown_again_is_stored_once() {
-        let png = |b: u8| b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x02\0\0\0\x03".iter().copied().chain([b]).collect::<Vec<u8>>();
-        let svg = |s: &str| Some(format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><title>{s}</title></svg>"));
-        let figure = |png: Vec<u8>, svg: Option<String>, alt: &str| {
-            FlowBlock::Figure(Figure { png, svg, side_pt: 216.0, alt: alt.into(), caption: vec![Run::text(alt)] })
-        };
-        let doc = FlowDoc {
-            title: "Repeats".into(),
-            lang: "en".into(),
-            blocks: vec![
-                figure(png(1), svg("a"), "first"),
-                FlowBlock::Para(vec![Run::text("between")]),
-                figure(png(2), svg("b"), "second"),
-                figure(png(1), svg("a"), "first again"),
-                figure(png(1), svg("c"), "same png, other svg"),
-                figure(png(1), None, "same png, no svg"),
-            ],
-        };
-        let word = docx(&doc).unwrap();
-        let media: Vec<String> = names(&word).into_iter().filter(|n| n.starts_with("word/media/")).collect();
-        assert_eq!(
-            media,
-            [
-                "word/media/diagram1.png",
-                "word/media/diagram1.svg",
-                "word/media/diagram2.png",
-                "word/media/diagram2.svg",
-                "word/media/diagram3.png",
-                "word/media/diagram3.svg",
-                "word/media/diagram4.png",
-            ]
-        );
-        let xml = part(&word, "word/document.xml");
-        let body = roxmltree::Document::parse(&xml).unwrap();
-        let ids: Vec<&str> = body.descendants().filter(|n| n.has_tag_name("docPr")).filter_map(|n| n.attribute("id")).collect();
-        assert_eq!(ids, ["1", "2", "3", "4", "5"], "every drawing its own id");
-        const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-        let blips: Vec<&str> = body.descendants().filter(|n| n.has_tag_name("blip")).filter_map(|n| n.attribute((R, "embed"))).collect();
-        assert_eq!(blips, ["rIdImg1", "rIdImg2", "rIdImg1", "rIdImg3", "rIdImg4"]);
-        let svgs: Vec<&str> = body.descendants().filter(|n| n.has_tag_name("svgBlip")).filter_map(|n| n.attribute((R, "embed"))).collect();
-        assert_eq!(svgs, ["rIdSvg1", "rIdSvg2", "rIdSvg1", "rIdSvg3"]);
-        let rels = part(&word, "word/_rels/document.xml.rels");
-        let rels = roxmltree::Document::parse(&rels).unwrap();
-        let targets: Vec<(&str, &str)> = rels
-            .descendants()
-            .filter_map(|n| Some((n.attribute("Id")?, n.attribute("Target")?)))
-            .filter(|(id, _)| id.starts_with("rIdImg") || id.starts_with("rIdSvg"))
-            .collect();
-        assert_eq!(
-            targets,
-            [
-                ("rIdImg1", "media/diagram1.png"),
-                ("rIdImg2", "media/diagram2.png"),
-                ("rIdImg3", "media/diagram3.png"),
-                ("rIdImg4", "media/diagram4.png"),
-                ("rIdSvg1", "media/diagram1.svg"),
-                ("rIdSvg2", "media/diagram2.svg"),
-                ("rIdSvg3", "media/diagram3.svg"),
-            ]
-        );
+    fn run<'a>(b: &'a Block) -> Run<'a> {
+        Run { block: b, text: b.text.clone(), link: None }
     }
 
     #[test]
-    fn rtf_names_languages_by_their_windows_numbers() {
-        assert_eq!(rtf_lang("pt-BR"), Some(1046));
-        assert_eq!(rtf_lang("pt-PT"), Some(2070));
-        assert_eq!(rtf_lang("EN-gb"), Some(2057));
-        assert_eq!(rtf_lang("en"), Some(1033));
-        assert_eq!(rtf_lang("nb"), Some(1044));
-        assert_eq!(rtf_lang("nn-NO"), Some(2068));
-        assert_eq!(rtf_lang("ca"), Some(1027));
-        assert_eq!(rtf_lang(""), None);
-        assert_eq!(rtf_lang("tlh"), None);
-        let doc = FlowDoc {
-            title: String::new(),
-            lang: String::new(),
-            blocks: vec![FlowBlock::Para(vec![Run { lang: Some("xx".into()), ..Run::text("a") }])],
-        };
-        let rich = rtf(&doc);
-        assert!(!rich.contains(r"\lang") && !rich.contains(r"\deflang"), "no language said, none written: {rich}");
+    fn sentence_end_and_list_marker_split_across_runs_do_not_join_wrapped() {
+        // 1. A sentence whose period is in an italic run followed by a closing parenthesis run
+        // on a full-width line must not merge with the paragraph below it.
+        let b1 = block("The parties agreed (", [50.0, 700.0, 200.0, 712.0], false, false);
+        let b2 = block("for one year.", [200.0, 700.0, 445.0, 712.0], false, true);
+        let b3 = block(")", [445.0, 700.0, 450.0, 712.0], false, false);
+        let b4 = block("The agreement begins in May", [50.0, 686.0, 300.0, 698.0], false, false);
+
+        let paras = vec![vec![run(&b1), run(&b2), run(&b3)], vec![run(&b4)]];
+        let joined = join_wrapped(paras, |_| 0);
+        assert_eq!(joined.len(), 2, "sentence ending before closing paren run should not wrap into next paragraph");
+
+        // 2. A numbered or lettered list item whose marker is split across styled runs (e.g. bold "2" + ". Item"
+        // or italic "a" + ") Item") must not merge into the full-width line above it.
+        let lead = block("The tenant shall comply with the following rules and conditions", [50.0, 700.0, 450.0, 712.0], false, false);
+        let num_bold = block("2", [50.0, 686.0, 58.0, 698.0], true, false);
+        let num_rest = block(". Keep the premises clean", [58.0, 686.0, 250.0, 698.0], false, false);
+        let paras_num = vec![vec![run(&lead)], vec![run(&num_bold), run(&num_rest)]];
+        let joined_num = join_wrapped(paras_num, |_| 0);
+        assert_eq!(joined_num.len(), 2, "split numbered list marker should stay a separate paragraph");
+
+        let let_italic = block("a", [50.0, 686.0, 58.0, 698.0], false, true);
+        let let_rest = block(") Keep the premises clean", [58.0, 686.0, 250.0, 698.0], false, false);
+        let paras_let = vec![vec![run(&lead)], vec![run(&let_italic), run(&let_rest)]];
+        let joined_let = join_wrapped(paras_let, |_| 0);
+        assert_eq!(joined_let.len(), 2, "split lettered list marker should stay a separate paragraph");
+
+        // 3. A styled marker run ("1." or "2" + ".") followed by an item run without a leading space
+        // must still be recognized as a list item, whereas a split decimal ("1." + "5 kg") wraps as text.
+        let num_marker = block("1.", [50.0, 686.0, 62.0, 698.0], true, false);
+        let item_no_space = block("Pay the rent on time", [70.0, 686.0, 250.0, 698.0], false, false);
+        let joined_marker = join_wrapped(vec![vec![run(&lead)], vec![run(&num_marker), run(&item_no_space)]], |_| 0);
+        assert_eq!(joined_marker.len(), 2, "styled '1.' run followed by unspaced item run must stay apart");
+
+        let dot_run = block(".", [58.0, 686.0, 62.0, 698.0], false, false);
+        let joined_three = join_wrapped(vec![vec![run(&lead)], vec![run(&num_bold), run(&dot_run), run(&item_no_space)]], |_| 0);
+        assert_eq!(joined_three.len(), 2, "three-run split list marker must stay apart");
+
+        let dec_frac = block("5 kg of flour", [62.0, 686.0, 200.0, 698.0], false, false);
+        let joined_dec = join_wrapped(vec![vec![run(&lead)], vec![run(&num_marker), run(&dec_frac)]], |_| 0);
+        assert_eq!(joined_dec.len(), 1, "split decimal '1.' + '5 kg' should wrap as ordinary text");
+    }
+
+    #[test]
+    fn join_wrapped_handles_overflowing_page_span_and_trailing_empty_runs() {
+        // Extreme coordinates whose span (right - left) overflows f64 to +inf must not treat short lines as full-width.
+        let b_far_left = block("Short line", [-1.0e308, 700.0, -1.0e308 + 50.0, 712.0], false, false);
+        let b_below = block("Next paragraph", [-1.0e308, 686.0, -1.0e308 + 60.0, 698.0], false, false);
+        let b_far_right = block("Far right", [1.0e308 - 50.0, 500.0, 1.0e308, 512.0], false, false);
+        let paras = vec![vec![run(&b_far_left)], vec![run(&b_below)], vec![run(&b_far_right)]];
+        let joined = join_wrapped(paras, |_| 0);
+        assert_eq!(joined.len(), 3);
+
+        // Hyphen before a trailing empty run must not insert a spurious space when wrapping.
+        let b_hyph = block("well-", [50.0, 700.0, 449.0, 712.0], false, false);
+        let b_empty = block("", [449.0, 700.0, 450.0, 712.0], false, true);
+        let b_cont = block("known fact.", [50.0, 686.0, 200.0, 698.0], false, false);
+        let joined_hyph = join_wrapped(vec![vec![run(&b_hyph), run(&b_empty)], vec![run(&b_cont)]], |_| 0);
+        assert_eq!(joined_hyph.len(), 1);
+        let text: String = joined_hyph.iter().flatten().map(|r| r.text.as_str()).collect();
+        assert_eq!(text, "well-known fact.");
     }
 }

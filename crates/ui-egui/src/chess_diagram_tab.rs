@@ -245,7 +245,7 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         action = Some(EditorAction::Next);
                     }
                     let r = ui.label(RichText::new(&place_short).small().color(t.text_muted)).on_hover_text(&place_said);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &place_said));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &place_said));
                     let previous = if reviewing { tl!("Previous to review (Page Up)") } else { tl!("Previous diagram (Page Up)") };
                     if crate::icons::button(ui, "chevron-left", 24.0, false, previous).clicked() {
                         action = Some(EditorAction::Previous);
@@ -264,7 +264,7 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 }
                 .min_size(egui::vec2(widgets::MIN_TARGET, widgets::MIN_TARGET));
                 let back = ui.add(back);
-                back.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Back to Diagrams")));
+                back.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Back to Diagrams")));
                 if back.on_hover_text(tl!("Back to Diagrams")).clicked() {
                     back_to_list = true;
                 }
@@ -275,7 +275,7 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 let width = (widgets::text_width(ui, &title, &font) + 1.0).min(ui.available_width());
                 let text = egui::Label::new(RichText::new(&title).strong().color(t.accent_text)).truncate().sense(egui::Sense::click());
                 let link = ui.add_sized(egui::vec2(width, widgets::MIN_TARGET), text);
-                link.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, &title));
+                link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &title));
                 if crate::theme::hand(link).on_hover_text(tl!("Show it on the page")).clicked() {
                     action = Some(EditorAction::ShowOnPage);
                 }
@@ -443,16 +443,17 @@ fn first_time_hint(ui: &mut egui::Ui, t: &Tokens, width: f32) -> bool {
 }
 
 /// The page's own picture of diagram `index` of `page` (plan A9-I0, finding A6-14): the texture
-/// the page view drew the page with (its whole raster, or the backdrop under its tiles; else its
-/// thumbnail) and the diagram's place in it, with its width over its height. Nothing is rendered
-/// for it: a page never drawn has no picture yet.
+/// the page view drew the page with, and the diagram's place in it, with its width over its
+/// height. Nothing is rendered for it: a page not on screen has no picture.
 fn original_picture(app: &PdfCraftApp, id: pdfcraft_engine::DocId, page: usize, index: usize) -> Option<(egui::TextureId, egui::Rect, f32)> {
     let view = app.views.iter().find(|v| v.id == id)?;
     let (bbox, _) = app.chess.results_of(id)?.diagram(page, index)?;
     let info = app.session.get(id)?.info.pages.get(page)?;
     let (uv, aspect) = diagram_uv(info.crop, info.rotation, bbox)?;
-    let tex = view.page_raster(page).or_else(|| view.thumb_id(page))?;
-    Some((tex, uv, aspect))
+    let tex = view.session.placed.iter().find(|p| p.page == page)?.picture.shown()?;
+    let on = tex.uv();
+    let at = |p: egui::Pos2| on.lerp_inside(p.to_vec2());
+    Some((tex.id, egui::Rect::from_min_max(at(uv.min), at(uv.max)), aspect))
 }
 
 /// Where the user-space box `bbox` of a page with crop box `crop` and `rotation` is on the page as
@@ -493,7 +494,7 @@ fn original_name(page: &str, index: usize) -> String {
 /// that was clicked.
 fn original_view(ui: &mut egui::Ui, t: &Tokens, picture: Option<(egui::TextureId, egui::Rect, f32)>, side: f32, name: &str) -> bool {
     let (square, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, name));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
     let mut show = false;
     match picture {
         Some((tex, uv, aspect)) => {

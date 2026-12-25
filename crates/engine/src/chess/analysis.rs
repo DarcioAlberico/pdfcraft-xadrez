@@ -1461,7 +1461,8 @@ mod tests {
     fn a_program_that_does_not_speak_uci_is_refused_and_ended() {
         let beat = std::env::temp_dir().join(format!("pdfcraft-pretend-silent-{}", std::process::id()));
         let _ = std::fs::remove_file(&beat);
-        let a = Analyser::start_command(pretend("silent", &beat), AnalysisOptions::default(), Arc::new(|| {}), Duration::from_millis(300)).unwrap();
+        // Three seconds: this test program, which stands in for the engine, takes up to two to start.
+        let a = Analyser::start_command(pretend("silent", &beat), AnalysisOptions::default(), Arc::new(|| {}), Duration::from_secs(3)).unwrap();
         assert!(until(|| beating(&beat)), "the program runs");
         a.analyse(START);
         let s = wait(&a, |s| s.error.is_some());
