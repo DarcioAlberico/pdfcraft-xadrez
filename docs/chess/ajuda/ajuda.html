@@ -260,7 +260,7 @@ pre { font: 8.4pt/1.35 Consolas, "Cascadia Mono", monospace; background: #f1f3f5
 <p>O ⋯ do alto do painel reúne as ações sobre o livro inteiro (também estão no menu <b>Xadrez</b>):</p>
 <ul>
 <li><b>Modelos de leitura…</b> (capítulo 2).</li>
-<li><b>Criar os marcadores do livro…</b> lê o livro inteiro (com progresso e <b>Parar</b>) e mostra antes os marcadores que vai criar: os capítulos, as partidas com cabeçalho e os exercícios numerados, com as caixas <b>Capítulos</b>, <b>Partidas</b> e <b>Exercícios</b> e o título do marcador. <b>Adicionar os marcadores</b> os cria num passo só, que <b>Editar</b> ▸ <b>Desfazer</b> tira.</li>
+<li><b>Criar os marcadores do livro…</b> lê o livro inteiro (com progresso e <b>Parar</b>) e mostra antes os marcadores que vai criar: os capítulos, as partidas com cabeçalho e os exercícios numerados, com as caixas <b>Capítulos</b>, <b>Partidas</b> e <b>Exercícios</b> e o título do marcador. <b>Adicionar os marcadores</b> os cria num passo só, que <b>Editar</b> ▸ <b>Desfazer</b> tira. Se o livro já tem marcadores criados aqui, a caixa <b>Substituir os marcadores de xadrez feitos antes</b>, marcada, troca aquela árvore pela nova no mesmo lugar, com o que tiver sido mudado dentro dela; os seus outros marcadores ficam.</li>
 <li><b>Exportar revisão do livro…</b> grava num arquivo as correções de diagramas, as escolhas feitas no PGN do livro e as partidas do documento, para levar a outra máquina. O arquivo nunca leva o texto do PGN, o caminho ou o nome do PDF, e o app avisa que os comentários das partidas podem ter texto do livro.</li>
 <li><b>Importar revisão de um livro…</b> lê o arquivo inteiro, pergunta antes quando é a revisão de outro livro (<b>Importar mesmo assim</b> · <b>Cancelar</b>), junta tudo ao que este documento já tem (importar duas vezes não duplica nada) e diz o que entrou e o que não pôde ser usado.</li>
 </ul>
@@ -1171,7 +1171,7 @@ pre { font: 8.4pt/1.35 Consolas, "Cascadia Mono", monospace; background: #f1f3f5
 <li>A barra de progresso ainda não estima o tempo que falta. Ler uma página com OCR não pode ser parado depois de começar.</li>
 <li>No livro não conta os lances que a leitura achou no texto e que nenhum PGN tem, e dá a página onde a partida começa, não a do lance.</li>
 <li>Uma partida que a linha de comando, outra janela ou uma revisão importada mudou ou apagou com o documento aberto só aparece assim quando você reabre o documento (as acrescentadas entram na hora).</li>
-<li>Criar os marcadores de novo acrescenta outra árvore. A lista de erratas só existe pelas ferramentas.</li>
+<li>Os marcadores criados até a versão 1.3.1 não têm marca própria: criar de novo deixa aquela árvore e acrescenta a nova. A lista de erratas só existe pelas ferramentas.</li>
 <li>Pelo app, a folha de exercícios sai só em A4 (Carta, pela ferramenta). A legenda e o enunciado dos exercícios ainda não dizem o objetivo impresso (“e ganham”). Nos cartões do Anki, as figuras são copiadas à mão para a <code>collection.media</code>.</li>
 <li>As notas de uma exportação e o motivo de uma folha recusada continuam em inglês.</li>
 <li>Os PGNs para o lichess e para o ChessBase ainda não foram importados nesses programas: a lista de sinais do lichess é a que ele publica, e a pergunta de treino segue o que uma sessão no ChessBase 26 mostrou, sem roque nem promoção como 1º lance e com uma resposta só.</li>
