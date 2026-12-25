@@ -812,8 +812,8 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
             }
             pdfcraft_organize::add_bookmark_tree(doc, "Untitled", &entries)?;
         }
-        Edit::AddBookmarkTree { title, entries } => {
-            pdfcraft_organize::add_bookmark_tree(doc, title, entries)?;
+        Edit::AddBookmarkTree { title, entries, replace } => {
+            pdfcraft_organize::put_marked_bookmark_tree(doc, title, super::CHESS_BOOKMARKS_MARK, entries, *replace)?;
         }
         Edit::NumberPages { from, to, style, prefix, first } => pdfcraft_organize::number_pages(doc, *from, *to, *style, prefix, *first)?,
         Edit::AddMeasurement(m) => {

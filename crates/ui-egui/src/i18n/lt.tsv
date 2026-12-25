@@ -1363,6 +1363,8 @@ the move's comment	Move comment	Ėjimo komentaras
 	Add the bookmarks	Pridėti žymeles
 	The document changed since it was read: make its bookmarks again.	Dokumentas pasikeitė po perskaitymo: sukurkite jo žymeles iš naujo.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Žymelės pridėtos po „{title}“: {n}. Anuliuoti jas pašalina.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Žymelės iš naujo sukurtos po „{title}“: {n}. Anuliuoti grąžina ankstesnes.
+	Replace the chess bookmarks made before	Pakeisti anksčiau sukurtas šachmatų žymeles
 	More board actions	Daugiau lentos veiksmų
 	Back to the moves	Atgal į ėjimus
 	Back to the moves (Esc)	Atgal į ėjimus (Esc)

@@ -1223,6 +1223,8 @@ the move's comment	Move comment	此著法的評論
 	Board, move list and Chess panel	棋盤、著法列表與西洋棋面板
 	Book's language	本書語言
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	已在「{title}」下加入書籤：{n}。復原可將其移除。
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	已在「{title}」下重新建立書籤：{n}。復原可還原先前的書籤。
+	Replace the chess bookmarks made before	取代先前建立的西洋棋書籤
 	Chapters	章節
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	章節：{chapters} · 對局：{games} · 習題：{exercises}
 	Chess OCR failed: {e}	西洋棋 OCR 失敗：{e}

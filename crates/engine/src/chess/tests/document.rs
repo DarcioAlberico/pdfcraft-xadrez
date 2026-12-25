@@ -630,11 +630,12 @@ fn a_books_chapters_and_games_become_its_bookmarks_in_one_undoable_step() {
         read.doc.pages.iter().flat_map(|p| &p.blocks).collect::<Vec<_>>()
     );
     let before = s.get(id).unwrap().bytes.clone();
-    let outline = entries
+    let outline: Vec<crate::OutlineEntry> = entries
         .iter()
         .map(|e| crate::OutlineEntry { level: e.level, title: e.title.clone(), page: e.page as usize, element: None, left: None, top: None })
         .collect();
-    s.apply(id, crate::Edit::AddBookmarkTree { title: "Chess".into(), entries: outline }).unwrap();
+    assert_eq!(s.chess_bookmark_trees(id), 0);
+    s.apply(id, crate::Edit::AddBookmarkTree { title: "Chess".into(), entries: outline.clone(), replace: true }).unwrap();
     let doc = s.get(id).unwrap();
     assert_eq!(doc.can_undo(), Some("Add chess bookmarks"));
     let top: Vec<&str> = doc.info.outline.iter().map(|i| i.title.as_str()).collect();
@@ -642,6 +643,13 @@ fn a_books_chapters_and_games_become_its_bookmarks_in_one_undoable_step() {
     let chapters: Vec<&str> = doc.info.outline[0].children.iter().map(|i| i.title.as_str()).collect();
     assert_eq!(chapters, ["Chapter 1", "Chapter 2"]);
     assert_eq!(doc.info.outline[0].children[0].children.len(), 2, "two games under the first chapter");
+    // Made again, the tree is replaced in one step, which undone brings the first back.
+    assert_eq!(s.chess_bookmark_trees(id), 1);
+    s.apply(id, crate::Edit::AddBookmarkTree { title: "Again".into(), entries: outline, replace: true }).unwrap();
+    let top = |s: &Session| s.get(id).unwrap().info.outline.iter().map(|i| i.title.clone()).collect::<Vec<_>>();
+    assert_eq!((top(&s), s.chess_bookmark_trees(id)), (vec!["Again".to_owned()], 1));
+    s.undo(id).unwrap();
+    assert_eq!((top(&s), s.chess_bookmark_trees(id)), (vec!["Chess".to_owned()], 1));
     s.undo(id).unwrap();
     assert!(*s.get(id).unwrap().bytes == *before, "undone, the PDF is as it was, byte for byte");
     assert!(s.get(id).unwrap().info.outline.is_empty());

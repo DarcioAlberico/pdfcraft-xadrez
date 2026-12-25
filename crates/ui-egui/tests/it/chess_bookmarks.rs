@@ -183,6 +183,41 @@ fn cancel_makes_no_bookmark_and_the_title_can_be_named() {
     assert_eq!(top, ["Xadrez"], "the bookmark named as typed");
 }
 
+/// Made again, the book's bookmarks replace the ones made before, in one step Undo takes back; the
+/// dialog says so with a box, on by default, that isn't there the first time. Without it the
+/// earlier ones stay and a second tree is added.
+#[test]
+fn the_books_bookmarks_made_again_replace_the_earlier_ones() {
+    let mut h = harness();
+    let make = |h: &mut Harness<'static, PdfCraftApp>, again: bool, keep: bool| {
+        assert!(h.state_mut().execute(&egui::Context::default(), "chess.bookmarks"));
+        h.run_steps(2);
+        support::wait_until(h, "the book read", |app| app.chess.long.is_none());
+        h.run_steps(2);
+        assert_eq!(h.query_by_label("Replace the chess bookmarks made before").is_some(), again);
+        if keep {
+            h.get_by_label("Replace the chess bookmarks made before").click();
+            h.run_steps(2);
+        }
+        h.get_by_label("Add the bookmarks").click();
+        h.run_steps(3);
+    };
+    let top = |h: &Harness<'static, PdfCraftApp>| outline(h).into_iter().filter(|(d, _)| *d == 0).count();
+    make(&mut h, false, false);
+    let first = outline(&h);
+    make(&mut h, true, false);
+    assert_eq!(outline(&h), first, "one tree, not two");
+    let said = h.state().said().unwrap_or_default().to_owned();
+    assert!(said.contains("Bookmarks made again under “Chess”: 5."), "{said}");
+    make(&mut h, true, true);
+    assert_eq!(top(&h), 2, "kept when asked");
+    for left in [1, 1, 0] {
+        assert!(h.state_mut().execute(&egui::Context::default(), "edit.undo"));
+        h.run_steps(2);
+        assert_eq!(top(&h), left, "one step undone");
+    }
+}
+
 /// Plan A9-G3c with N6: reading the book for its bookmarks keeps what the reading taught of the
 /// book's cipher in the app's data folder, as Export and Align the book keep theirs.
 #[test]

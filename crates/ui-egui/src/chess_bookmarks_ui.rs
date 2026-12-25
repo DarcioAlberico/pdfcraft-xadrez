@@ -10,7 +10,8 @@
 //! chapter before them. The kinds can be left out and the bookmark that holds them named (the
 //! interface's "Chess" and "Exercise" are in its language). **Add the bookmarks** makes a new
 //! first bookmark holding the tree (`Edit::AddBookmarkTree`, "Add chess bookmarks" in Undo); the
-//! bookmarks there stay. A document that doesn't allow assembling refuses it with the engine's
+//! bookmarks there stay, but for the tree made before: a box, shown when there is one and on by
+//! default, replaces it where it stands. A document that doesn't allow assembling refuses it with the engine's
 //! reason, as every bookmark edit.
 
 use egui::RichText;
@@ -29,15 +30,19 @@ pub(crate) struct BookmarksPreview {
     include: Include,
     /// The name of the bookmark that holds them.
     title: String,
+    /// The book has bookmarks made here before.
+    made_before: bool,
+    /// Replace them, rather than add a second tree.
+    replace: bool,
     /// The outline for `include`, made again when it changes.
     entries: Vec<BookEntry>,
 }
 
 impl BookmarksPreview {
-    fn new(doc: DocId, generation: u64, read: ChessDoc) -> BookmarksPreview {
+    fn new(doc: DocId, generation: u64, read: ChessDoc, made_before: bool) -> BookmarksPreview {
         let include = Include::default();
         let entries = bookmarks::outline(&read, include, tl!("Exercise"));
-        BookmarksPreview { doc, generation, read, include, title: tl!("Chess").to_owned(), entries }
+        BookmarksPreview { doc, generation, read, include, title: tl!("Chess").to_owned(), made_before, replace: true, entries }
     }
 
     fn count(&self, kind: EntryKind) -> usize {
@@ -49,7 +54,7 @@ impl PdfCraftApp {
     /// The whole book `doc` was read for document `id`'s bookmarks: show them before they are made.
     pub(crate) fn preview_book_bookmarks(&mut self, id: DocId, doc: ChessDoc) {
         let Some(generation) = self.session.get(id).map(pdfcraft_engine::Document::edit_generation) else { return };
-        self.chess.bookmarks = Some(BookmarksPreview::new(id, generation, doc));
+        self.chess.bookmarks = Some(BookmarksPreview::new(id, generation, doc, self.session.chess_bookmark_trees(id) > 0));
     }
 
     /// Make the bookmarks `preview` shows, in one step of the document's history.
@@ -75,7 +80,8 @@ impl PdfCraftApp {
         let n = entries.len();
         let title = preview.title.trim().chars().take(MAX_TITLE_CHARS).collect::<String>();
         let title = if title.is_empty() { tl!("Chess").to_owned() } else { title };
-        let edit = pdfcraft_engine::Edit::AddBookmarkTree { title: title.clone(), entries };
+        let replaced = preview.made_before && preview.replace;
+        let edit = pdfcraft_engine::Edit::AddBookmarkTree { title: title.clone(), entries, replace: preview.replace };
         // On the document it was read from, shown or not.
         let applied = if self.active_ids().map(|(_, id)| id) == Some(preview.doc) {
             let ctx = self.ctx.clone().unwrap_or_default();
@@ -90,10 +96,12 @@ impl PdfCraftApp {
             }
         };
         if applied {
-            self.inform(crate::i18n::fmt(
-                tl!("Bookmarks added under “{title}”: {n}. Undo takes them away."),
-                &[("title", &title), ("n", &n.to_string())],
-            ));
+            let text = if replaced {
+                tl!("Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.")
+            } else {
+                tl!("Bookmarks added under “{title}”: {n}. Undo takes them away.")
+            };
+            self.inform(crate::i18n::fmt(text, &[("title", &title), ("n", &n.to_string())]));
         }
     }
 }
@@ -132,6 +140,9 @@ pub(crate) fn prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
             let label = ui.label(tl!("Title of the bookmark"));
             ui.add(crate::widgets::line(&mut preview.title).desired_width(240.0).char_limit(MAX_TITLE_CHARS)).labelled_by(label.id);
         });
+        if preview.made_before {
+            ui.add(crate::widgets::checkbox(&mut preview.replace, tl!("Replace the chess bookmarks made before")));
+        }
         ui.add_space(6.0);
         if preview.entries.is_empty() {
             ui.label(RichText::new(tl!("No chapter, game or exercise was found in the book.")).color(t.text_muted));

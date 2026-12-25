@@ -1357,6 +1357,8 @@ the move's comment	Move comment	Bình luận của nước đi
 	Add the bookmarks	Thêm dấu trang
 	The document changed since it was read: make its bookmarks again.	Tài liệu đã thay đổi kể từ khi được đọc: hãy tạo lại dấu trang.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Đã thêm dấu trang dưới “{title}”: {n}. Hoàn tác sẽ gỡ chúng.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Đã tạo lại dấu trang dưới “{title}”: {n}. Hoàn tác sẽ đưa các dấu trang trước trở lại.
+	Replace the chess bookmarks made before	Thay các dấu trang cờ vua đã tạo trước đó
 	More board actions	Thao tác khác với bàn cờ
 	Back to the moves	Về các nước đi
 	Back to the moves (Esc)	Về các nước đi (Esc)

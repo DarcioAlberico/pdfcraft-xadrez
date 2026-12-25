@@ -1328,6 +1328,8 @@ the move's comment	Move comment	手のコメント
 	Add the bookmarks	しおりを追加
 	The document changed since it was read: make its bookmarks again.	読み取り後に文書が変更されました。しおりをもう一度作成してください。
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	「{title}」の下にしおりを追加しました: {n}。取り消しで削除できます。
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	「{title}」の下にしおりを作り直しました: {n}。取り消しで以前のものに戻ります。
+	Replace the chess bookmarks made before	以前に作成したチェスのしおりを置き換える
 	More board actions	盤のその他の操作
 	Back to the moves	指し手に戻る
 	Back to the moves (Esc)	指し手に戻る (Esc)

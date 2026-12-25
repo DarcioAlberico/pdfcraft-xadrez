@@ -234,6 +234,13 @@ impl Session {
         Some(pdfcraft_organize::outline_tree(&editor.cos, path))
     }
 
+    /// How many trees of chess bookmarks made before ([`crate::Edit::AddBookmarkTree`]) document
+    /// `id` has: what making them again with `replace` takes away.
+    pub fn chess_bookmark_trees(&self, id: DocId) -> usize {
+        let editor = self.get(id).and_then(|d| d.editor.as_ref());
+        editor.map_or(0, |e| pdfcraft_organize::marked_bookmark_trees(&e.cos, crate::edit::CHESS_BOOKMARKS_MARK))
+    }
+
     /// Top-level bookmarks as split points: (first page of each part, its bookmark's title).
     pub fn bookmark_splits(&self, id: DocId) -> Vec<(usize, String)> {
         let Some(doc) = self.get(id) else { return Vec::new() };

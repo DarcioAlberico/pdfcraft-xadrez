@@ -1251,6 +1251,8 @@ the move's comment	Move comment	ఎత్తు వ్యాఖ్య
 	Board, move list and Chess panel	బోర్డు, ఎత్తుల జాబితా మరియు చదరంగం ప్యానెల్
 	Book's language	పుస్తకం భాష
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	“{title}” కింద బుక్‌మార్క్‌లు జోడించబడ్డాయి: {n}. రద్దు చేయడం వాటిని తీసివేస్తుంది.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	“{title}” కింద బుక్‌మార్క్‌లు మళ్లీ చేయబడ్డాయి: {n}. రద్దు చేయడం మునుపటి వాటిని తిరిగి తెస్తుంది.
+	Replace the chess bookmarks made before	ఇంతకు ముందు చేసిన చదరంగం బుక్‌మార్క్‌లను భర్తీ చేయి
 	Chapters	అధ్యాయాలు
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	అధ్యాయాలు: {chapters} · ఆటలు: {games} · అభ్యాసాలు: {exercises}
 	Chess OCR failed: {e}	చదరంగం OCR విఫలమైంది: {e}

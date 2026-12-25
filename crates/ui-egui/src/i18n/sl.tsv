@@ -1349,6 +1349,8 @@ the move's comment	Move comment	Komentar k potezi
 	Add the bookmarks	Dodaj zaznamke
 	The document changed since it was read: make its bookmarks again.	Dokument se je od branja spremenil: znova ustvarite njegove zaznamke.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Zaznamki dodani pod »{title}«: {n}. Razveljavi jih odstrani.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Zaznamki znova ustvarjeni pod »{title}«: {n}. Razveljavi povrne prejšnje.
+	Replace the chess bookmarks made before	Zamenjaj prej ustvarjene šahovske zaznamke
 	More board actions	Več dejanj s šahovnico
 	Back to the moves	Nazaj na poteze
 	Back to the moves (Esc)	Nazaj na poteze (Esc)

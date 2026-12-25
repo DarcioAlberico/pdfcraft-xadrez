@@ -22,6 +22,9 @@ pub(crate) use scale::check_measures_rescale;
 /// on the page content it adds (plan A9-G9b).
 pub const ADDED_MARK: &str = "Added";
 
+/// The mark (`/PCMark`) on the bookmark that holds a chess book's bookmarks ([`Edit::AddBookmarkTree`]).
+pub const CHESS_BOOKMARKS_MARK: &str = "ChessBook";
+
 /// Edits that can be applied to a document. Page indices are 0-based.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
@@ -171,11 +174,14 @@ pub enum Edit {
     BookmarksFromTextStyles {
         levels: Vec<crate::text_style_bookmarks::TextStyle>,
     },
-    /// A tree of bookmarks, nested by level, under a new first bookmark `title` (a chess book's
-    /// chapters, games and exercises, plan A9-N6); the bookmarks there stay.
+    /// A chess book's bookmarks (its chapters, games and exercises, plan A9-N6), nested by level
+    /// under a new first bookmark `title`, marked as this edit's ([`CHESS_BOOKMARKS_MARK`]). With
+    /// `replace`, the trees this edit made before go, and the new one takes the first one's place;
+    /// every other bookmark stays.
     AddBookmarkTree {
         title: String,
         entries: Vec<pdfcraft_organize::OutlineEntry>,
+        replace: bool,
     },
     /// Label pages `from..=to` (0-based) as Acrobat's "Number pages" does; later pages keep their labels.
     NumberPages {
