@@ -1324,6 +1324,8 @@ the move's comment	Move comment	此着法的评论
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	已在“{title}”下添加书签：{n}。撤销可移除它们。
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	已在“{title}”下重新创建书签：{n}。撤销可恢复之前的书签。
 	Replace the chess bookmarks made before	替换之前创建的国际象棋书签
+	Save the index of games…	保存对局索引…
+	Index of games saved to {path}: {n}.	对局索引已保存到 {path}：{n}。
 	More board actions	更多棋盘操作
 	Back to the moves	返回着法
 	Back to the moves (Esc)	返回着法 (Esc)

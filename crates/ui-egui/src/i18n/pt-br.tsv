@@ -1337,6 +1337,8 @@ the move's comment	Move comment	Comentário do lance
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Marcadores adicionados sob “{title}”: {n}. Desfazer os tira.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Marcadores refeitos sob “{title}”: {n}. Desfazer traz os anteriores de volta.
 	Replace the chess bookmarks made before	Substituir os marcadores de xadrez feitos antes
+	Save the index of games…	Salvar o índice de partidas…
+	Index of games saved to {path}: {n}.	Índice de partidas salvo em {path}: {n}.
 	More board actions	Mais ações do tabuleiro
 	Back to the moves	Voltar para os lances
 	Back to the moves (Esc)	Voltar para os lances (Esc)

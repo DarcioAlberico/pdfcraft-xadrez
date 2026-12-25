@@ -116,7 +116,7 @@ pub fn services(clipboard: RecordingClipboard) -> AppServices {
     AppServices::new(Wake::none(), Clipboard::new(clipboard), None, None, intake, FileWatch::new(Wake::none()).inline())
 }
 
-fn app_info() -> AppInfo {
+pub fn app_info() -> AppInfo {
     AppInfo { id: "pdfcraft", name: "PdfCraft", version: "0" }
 }
 

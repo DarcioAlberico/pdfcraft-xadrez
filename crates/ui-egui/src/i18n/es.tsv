@@ -1329,6 +1329,8 @@ the move's comment	Move comment	Comentario de la jugada
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Marcadores añadidos bajo «{title}»: {n}. Deshacer los quita.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Marcadores creados de nuevo bajo «{title}»: {n}. Deshacer recupera los anteriores.
 	Replace the chess bookmarks made before	Reemplazar los marcadores de ajedrez creados antes
+	Save the index of games…	Guardar el índice de partidas…
+	Index of games saved to {path}: {n}.	Índice de partidas guardado en {path}: {n}.
 	More board actions	Más acciones del tablero
 	Back to the moves	Volver a las jugadas
 	Back to the moves (Esc)	Volver a las jugadas (Esc)

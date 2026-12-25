@@ -1316,6 +1316,8 @@ the move's comment	Move comment	Komentář k tahu
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Záložky přidány pod „{title}“: {n}. Zpět je odebere.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Záložky znovu vytvořeny pod „{title}“: {n}. Zpět vrátí ty předchozí.
 	Replace the chess bookmarks made before	Nahradit dříve vytvořené šachové záložky
+	Save the index of games…	Uložit rejstřík partií…
+	Index of games saved to {path}: {n}.	Rejstřík partií uložen do {path}: {n}.
 	More board actions	Další akce šachovnice
 	Back to the moves	Zpět na tahy
 	Back to the moves (Esc)	Zpět na tahy (Esc)

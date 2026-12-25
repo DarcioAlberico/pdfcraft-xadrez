@@ -1330,6 +1330,8 @@ the move's comment	Move comment	手のコメント
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	「{title}」の下にしおりを追加しました: {n}。取り消しで削除できます。
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	「{title}」の下にしおりを作り直しました: {n}。取り消しで以前のものに戻ります。
 	Replace the chess bookmarks made before	以前に作成したチェスのしおりを置き換える
+	Save the index of games…	対局索引を保存…
+	Index of games saved to {path}: {n}.	対局索引を {path} に保存しました: {n}。
 	More board actions	盤のその他の操作
 	Back to the moves	指し手に戻る
 	Back to the moves (Esc)	指し手に戻る (Esc)

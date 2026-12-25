@@ -1351,6 +1351,8 @@ the move's comment	Move comment	Komentar k potezi
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Zaznamki dodani pod »{title}«: {n}. Razveljavi jih odstrani.
 	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Zaznamki znova ustvarjeni pod »{title}«: {n}. Razveljavi povrne prejšnje.
 	Replace the chess bookmarks made before	Zamenjaj prej ustvarjene šahovske zaznamke
+	Save the index of games…	Shrani kazalo partij…
+	Index of games saved to {path}: {n}.	Kazalo partij shranjeno v {path}: {n}.
 	More board actions	Več dejanj s šahovnico
 	Back to the moves	Nazaj na poteze
 	Back to the moves (Esc)	Nazaj na poteze (Esc)
