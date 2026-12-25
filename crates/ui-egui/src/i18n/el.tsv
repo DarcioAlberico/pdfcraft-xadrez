@@ -1231,6 +1231,8 @@ the move's comment	Move comment	Σχόλιο της κίνησης
 	Board, move list and Chess panel	Σκακιέρα, λίστα κινήσεων και πίνακας σκακιού
 	Book's language	Γλώσσα του βιβλίου
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Προστέθηκαν σελιδοδείκτες κάτω από «{title}»: {n}. Η Αναίρεση τους αφαιρεί.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Οι σελιδοδείκτες δημιουργήθηκαν ξανά κάτω από «{title}»: {n}. Η Αναίρεση επαναφέρει τους προηγούμενους.
+	Replace the chess bookmarks made before	Αντικατάσταση των σκακιστικών σελιδοδεικτών που δημιουργήθηκαν πριν
 	Chapters	Κεφάλαια
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	Κεφάλαια: {chapters} · Παρτίδες: {games} · Ασκήσεις: {exercises}
 	Chess OCR failed: {e}	Το OCR σκακιού απέτυχε: {e}

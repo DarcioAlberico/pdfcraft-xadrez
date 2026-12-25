@@ -1329,6 +1329,8 @@ the move's comment	Move comment	Commentaire du coup
 	Add the bookmarks	Ajouter les signets
 	The document changed since it was read: make its bookmarks again.	Le document a changé depuis sa lecture : créez de nouveau ses signets.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Signets ajoutés sous « {title} » : {n}. Annuler les retire.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Signets recréés sous « {title} » : {n}. Annuler rétablit les précédents.
+	Replace the chess bookmarks made before	Remplacer les signets d’échecs créés auparavant
 	More board actions	Plus d’actions de l’échiquier
 	Back to the moves	Revenir aux coups
 	Back to the moves (Esc)	Revenir aux coups (Échap)

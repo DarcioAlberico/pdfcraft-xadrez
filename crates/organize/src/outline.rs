@@ -664,6 +664,79 @@ pub struct OutlineEntry {
 /// level, as Acrobat does for bookmarks made from structure; everything starts expanded.
 /// Returns the parent's path.
 pub fn add_bookmark_tree(doc: &mut Document, parent_title: &str, entries: &[OutlineEntry]) -> Result<Vec<usize>> {
+    let parent = build_tree(doc, parent_title, None, entries)?;
+    put_first(doc, parent)?;
+    Ok(vec![0])
+}
+
+/// [`add_bookmark_tree`], its top bookmark marked as PdfCraft's own (`/PCMark mark`, a name, as on
+/// its links and added items) so that a later run finds it by that mark, never by its title or
+/// place. With `replace`, the trees marked `mark` go in the same change and the new one takes the
+/// first one's place; without any, or without `replace`, it goes first in the list. Returns how
+/// many trees were replaced. A bookmark with no such mark is never taken away.
+pub fn put_marked_bookmark_tree(doc: &mut Document, parent_title: &str, mark: &str, entries: &[OutlineEntry], replace: bool) -> Result<usize> {
+    // Listed before anything is added: the walk is of the outline as it was.
+    let old = if replace { marked_trees(doc, mark) } else { Vec::new() };
+    let parent = build_tree(doc, parent_title, Some(mark), entries)?;
+    let gone: HashSet<ObjRef> = old.iter().flat_map(|(_, _, marked)| marked).copied().collect();
+    if gone.is_empty() {
+        put_first(doc, parent)?;
+        return Ok(0);
+    }
+    let mut new = Some(parent);
+    for (above, kids, _) in &old {
+        let mut kept = Vec::with_capacity(kids.len());
+        for kid in kids {
+            if gone.contains(kid) {
+                kept.extend(new.take());
+            } else {
+                kept.push(*kid);
+            }
+        }
+        relink(doc, *above, &kept)?;
+    }
+    put(doc, parent, b"Count", Some(Object::Int(1)))?;
+    recount(doc)?;
+    Ok(gone.len())
+}
+
+/// How many bookmark trees [`put_marked_bookmark_tree`] would replace for `mark`.
+pub fn marked_bookmark_trees(doc: &Document, mark: &str) -> usize {
+    marked_trees(doc, mark).iter().map(|(_, _, marked)| marked.len()).sum()
+}
+
+/// The bookmarks marked `mark`, by the item above them: that item, all its children and the
+/// marked ones among them. One inside a marked tree goes with it, so it is not listed.
+fn marked_trees(doc: &Document, mark: &str) -> Vec<(ObjRef, Vec<ObjRef>, Vec<ObjRef>)> {
+    let (mut inside, mut out) = (HashSet::new(), Vec::new());
+    // Parents come before their children.
+    for (above, kids) in tree(doc) {
+        if inside.contains(&above) {
+            inside.extend(kids);
+            continue;
+        }
+        let is_marked = |k: &ObjRef| doc.get(*k).as_dict().and_then(|d| d.name(b"PCMark")) == Some(mark.as_bytes());
+        let marked: Vec<ObjRef> = kids.iter().copied().filter(is_marked).collect();
+        if !marked.is_empty() {
+            inside.extend(marked.iter().copied());
+            out.push((above, kids, marked));
+        }
+    }
+    out
+}
+
+/// Put `parent`, a tree [`build_tree`] made, first at the top level.
+fn put_first(doc: &mut Document, parent: ObjRef) -> Result<()> {
+    let root = container(doc, &[])?;
+    let mut top = children_of(doc, root, &mut HashSet::from([root]));
+    top.insert(0, parent);
+    relink(doc, root, &top)?;
+    put(doc, parent, b"Count", Some(Object::Int(1)))?;
+    recount(doc)
+}
+
+/// A bookmark `parent_title` holding `entries` nested by level, not in the outline yet.
+fn build_tree(doc: &mut Document, parent_title: &str, mark: Option<&str>, entries: &[OutlineEntry]) -> Result<ObjRef> {
     if entries.is_empty() {
         return Err(OutlineError::NoEntries);
     }
@@ -674,6 +747,9 @@ pub fn add_bookmark_tree(doc: &mut Document, parent_title: &str, entries: &[Outl
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut d = Dict::new();
     d.set(b"Title".to_vec(), Object::String(PdfString::text(parent_title)));
+    if let Some(mark) = mark {
+        d.set(b"PCMark".to_vec(), Object::name(mark));
+    }
     let parent = doc.add(Object::Dict(d));
     // (level, item, its children so far); the bottom is the new parent.
     let mut stack: Vec<(u8, ObjRef, Vec<ObjRef>)> = vec![(0, parent, Vec::new())];
@@ -701,13 +777,7 @@ pub fn add_bookmark_tree(doc: &mut Document, parent_title: &str, entries: &[Outl
             put(doc, *r, b"Count", Some(Object::Int(1)))?;
         }
     }
-    let root = container(doc, &[])?;
-    let mut top = children_of(doc, root, &mut HashSet::from([root]));
-    top.insert(0, parent);
-    relink(doc, root, &top)?;
-    put(doc, parent, b"Count", Some(Object::Int(1)))?;
-    recount(doc)?;
-    Ok(vec![0])
+    Ok(parent)
 }
 
 /// Change a bookmark's title.

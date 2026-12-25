@@ -1337,6 +1337,8 @@ the move's comment	Move comment	Kommentar des Zugs
 	Add the bookmarks	Lesezeichen hinzufügen
 	The document changed since it was read: make its bookmarks again.	Das Dokument hat sich seit dem Lesen geändert: Legen Sie seine Lesezeichen erneut an.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Lesezeichen unter „{title}“ hinzugefügt: {n}. Rückgängig entfernt sie.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Lesezeichen unter „{title}“ neu erstellt: {n}. Rückgängig holt die früheren zurück.
+	Replace the chess bookmarks made before	Früher erstellte Schach-Lesezeichen ersetzen
 	More board actions	Weitere Brett-Aktionen
 	Back to the moves	Zurück zu den Zügen
 	Back to the moves (Esc)	Zurück zu den Zügen (Esc)

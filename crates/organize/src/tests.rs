@@ -2421,6 +2421,50 @@ fn a_bookmark_tree_nests_entries_by_level_under_a_new_first_bookmark() {
     assert_eq!(titles(&crate::bookmarks(&full_roundtrip(&d))), ["Untitled[One[Deep,Two],Next]", "Existing"]);
 }
 
+/// A marked tree made again takes the earlier one's place, wherever it was moved and whatever it
+/// was named; a bookmark with the same title and no mark stays, and so does everything else.
+#[test]
+fn a_marked_bookmark_tree_replaces_only_the_one_made_before() {
+    let mut d = doc_a();
+    let e = |level, title: &str, page| crate::OutlineEntry { level, title: title.into(), page, element: None, left: None, top: None };
+    crate::add_bookmark(&mut d, &[], 0, "Chess", 0).unwrap();
+    let put = |d: &mut Document, entries: &[crate::OutlineEntry], replace| crate::put_marked_bookmark_tree(d, "Chess", "ChessBook", entries, replace);
+    assert_eq!(put(&mut d, &[e(1, "One", 0), e(2, "Game", 1)], true), Ok(0), "nothing made before");
+    assert_eq!(crate::marked_bookmark_trees(&d, "ChessBook"), 1);
+    assert_eq!(crate::marked_bookmark_trees(&d, "Other"), 0);
+    assert_eq!(titles(&crate::bookmarks(&d)), ["Chess[One[Game]]", "Chess"]);
+
+    // Renamed and moved after the user's own, then the file saved and opened again.
+    crate::rename_bookmark(&mut d, &[0], "My games").unwrap();
+    crate::move_bookmark(&mut d, &[0], &[], 1).unwrap();
+    crate::add_bookmark(&mut d, &[], 9, "Last", 2).unwrap();
+    let mut d = full_roundtrip(&d);
+    assert_eq!(put(&mut d, &[e(1, "Two", 1), e(1, "Three", 2)], true), Ok(1));
+    assert_eq!(titles(&crate::bookmarks(&d)), ["Chess", "Chess[Two,Three]", "Last"]);
+    let root = d.get(d.root().unwrap()).as_dict().unwrap().reference(b"Outlines").unwrap();
+    assert_eq!(count_of(&d, root), Some(5), "the visible bookmarks are counted again");
+
+    // Kept when asked: two of them, both replaced by the next one, one under another bookmark.
+    assert_eq!(put(&mut d, &[e(1, "Four", 0)], false), Ok(0));
+    assert_eq!(titles(&crate::bookmarks(&d)), ["Chess[Four]", "Chess", "Chess[Two,Three]", "Last"]);
+    crate::move_bookmark(&mut d, &[2], &[3], 0).unwrap();
+    assert_eq!(crate::marked_bookmark_trees(&d, "ChessBook"), 2);
+    assert_eq!(put(&mut d, &[e(1, "Five", 0)], true), Ok(2));
+    assert_eq!(titles(&crate::bookmarks(&d)), ["Chess[Five]", "Chess", "Last"]);
+
+    // One inside another goes with it, and is not counted apart.
+    assert_eq!(put(&mut d, &[e(1, "Six", 0)], false), Ok(0));
+    crate::move_bookmark(&mut d, &[1], &[0], 0).unwrap();
+    assert_eq!(crate::marked_bookmark_trees(&d, "ChessBook"), 1);
+    assert_eq!(put(&mut d, &[e(1, "Seven", 0)], true), Ok(1));
+    assert_eq!(titles(&crate::bookmarks(&d)), ["Chess[Seven]", "Chess", "Last"]);
+
+    // Refused, it takes nothing away.
+    assert_eq!(put(&mut d, &[], true), Err(crate::OutlineError::NoEntries));
+    assert!(put(&mut d, &[e(1, "Nowhere", 9)], true).is_err());
+    assert_eq!(titles(&crate::bookmarks(&full_roundtrip(&d))), ["Chess[Seven]", "Chess", "Last"]);
+}
+
 #[test]
 fn bookmark_edits_keep_unknown_keys_and_touch_few_objects() {
     let mut d = doc_a();

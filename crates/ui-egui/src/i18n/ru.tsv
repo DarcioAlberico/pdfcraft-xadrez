@@ -1291,6 +1291,8 @@ the move's comment	Move comment	Комментарий к ходу
 	Add the bookmarks	Добавить закладки
 	The document changed since it was read: make its bookmarks again.	Документ изменился после чтения: создайте его закладки заново.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Закладки добавлены в «{title}»: {n}. Отменить убирает их.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Закладки созданы заново в «{title}»: {n}. Отменить возвращает прежние.
+	Replace the chess bookmarks made before	Заменить созданные ранее шахматные закладки
 	More board actions	Другие действия с доской
 	Back to the moves	Назад к ходам
 	Back to the moves (Esc)	Назад к ходам (Esc)

@@ -50,6 +50,7 @@ impl Automation {
         }
         let exercise = a.opt_str("exercise_label")?.map(str::trim).unwrap_or(DEFAULT_EXERCISE).to_owned();
         let dry_run = a.opt_bool("dry_run")?.unwrap_or(false);
+        let replace = a.opt_bool("replace")?.unwrap_or(true);
         let index = match a.opt_str("index")? {
             None => None,
             Some("csv") => Some(false),
@@ -86,9 +87,12 @@ impl Automation {
                 })
             })
             .collect();
+        // The trees this tool or the app made before, which go when the new one is made.
+        let replaces = if replace { self.session.chess_bookmark_trees(id) } else { 0 };
         let mut result = json!({
             "title": title,
             "dry_run": dry_run,
+            "replaces": replaces,
             "entries": entries.len(),
             "chapters": count(EntryKind::Chapter),
             "games": count(EntryKind::Game),
@@ -102,6 +106,7 @@ impl Automation {
         if !dry_run {
             if entries.is_empty() {
                 result["applied"] = json!(false);
+                result["replaces"] = json!(0);
                 result["why"] = json!("the pages read have no chapter, game or exercise to bookmark");
             } else {
                 let entries = entries
@@ -117,7 +122,7 @@ impl Automation {
                         })
                     })
                     .collect();
-                let applied = self.apply(a, Edit::AddBookmarkTree { title: title.clone(), entries })?;
+                let applied = self.apply(a, Edit::AddBookmarkTree { title: title.clone(), entries, replace })?;
                 result["applied"] = json!(true);
                 result["document"] = applied;
             }

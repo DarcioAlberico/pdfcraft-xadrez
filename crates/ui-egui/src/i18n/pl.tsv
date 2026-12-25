@@ -1203,6 +1203,8 @@ the move's comment	Move comment	Komentarz do ruchu
 	Board, move list and Chess panel	Szachownica, lista ruchów i panel szachowy
 	Book's language	Język książki
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Dodano zakładki pod „{title}”: {n}. Polecenie Cofnij je usuwa.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Zakładki utworzono ponownie pod „{title}”: {n}. Polecenie Cofnij przywraca poprzednie.
+	Replace the chess bookmarks made before	Zastąp wcześniej utworzone zakładki szachowe
 	Chapters	Rozdziały
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	Rozdziały: {chapters} · Partie: {games} · Zadania: {exercises}
 	Chess OCR failed: {e}	OCR szachowy nie powiódł się: {e}

@@ -1317,6 +1317,8 @@ the move's comment	Move comment	A lépés megjegyzése
 	Add the bookmarks	Könyvjelzők hozzáadása
 	The document changed since it was read: make its bookmarks again.	A dokumentum az olvasás óta megváltozott: hozza létre újra a könyvjelzőit.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Könyvjelzők hozzáadva ez alá: „{title}”: {n}. A Visszavonás eltávolítja őket.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Könyvjelzők újra létrehozva ez alatt: „{title}”: {n}. A Visszavonás visszahozza a korábbiakat.
+	Replace the chess bookmarks made before	A korábban készített sakk-könyvjelzők cseréje
 	More board actions	További táblaműveletek
 	Back to the moves	Vissza a lépésekhez
 	Back to the moves (Esc)	Vissza a lépésekhez (Esc)

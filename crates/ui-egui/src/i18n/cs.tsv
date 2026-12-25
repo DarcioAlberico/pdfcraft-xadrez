@@ -1314,6 +1314,8 @@ the move's comment	Move comment	Komentář k tahu
 	Add the bookmarks	Přidat záložky
 	The document changed since it was read: make its bookmarks again.	Dokument se od přečtení změnil: vytvořte jeho záložky znovu.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Záložky přidány pod „{title}“: {n}. Zpět je odebere.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Záložky znovu vytvořeny pod „{title}“: {n}. Zpět vrátí ty předchozí.
+	Replace the chess bookmarks made before	Nahradit dříve vytvořené šachové záložky
 	More board actions	Další akce šachovnice
 	Back to the moves	Zpět na tahy
 	Back to the moves (Esc)	Zpět na tahy (Esc)

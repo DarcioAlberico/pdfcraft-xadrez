@@ -4322,7 +4322,22 @@ fn chess_bookmarks_shows_then_makes_the_books_outline_in_one_step() {
     let listed = ok(&mut a, "bookmark_list", json!({ "doc": doc }));
     let top: Vec<&str> = listed["bookmarks"].as_array().unwrap().iter().filter_map(|b| b["title"].as_str()).collect();
     assert_eq!(top, ["Xadrez"], "{listed:#}");
-    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    // Made again, the tree takes the earlier one's place; `replace: false` adds another.
+    let titles = |a: &mut Automation| -> Vec<String> {
+        let listed = ok(a, "bookmark_list", json!({ "doc": doc }));
+        listed["bookmarks"].as_array().unwrap().iter().filter_map(|b| b["title"].as_str().map(str::to_owned)).collect()
+    };
+    let shown = ok(&mut a, "chess_bookmarks", json!({ "doc": doc, "lang": "en", "dry_run": true }));
+    assert_eq!((made["replaces"].as_u64(), shown["replaces"].as_u64()), (Some(0), Some(1)));
+    let again = ok(&mut a, "chess_bookmarks", json!({ "doc": doc, "lang": "en" }));
+    assert_eq!((again["replaces"].as_u64(), titles(&mut a)), (Some(1), vec!["Chess".to_owned()]));
+    let none = ok(&mut a, "chess_bookmarks", json!({ "doc": doc, "lang": "en", "include": [] }));
+    assert_eq!((none["applied"].as_bool(), none["replaces"].as_u64()), (Some(false), Some(0)), "nothing to make takes nothing away");
+    let kept = ok(&mut a, "chess_bookmarks", json!({ "doc": doc, "lang": "en", "title": "Two", "replace": false }));
+    assert_eq!((kept["replaces"].as_u64(), titles(&mut a)), (Some(0), vec!["Two".to_owned(), "Chess".to_owned()]));
+    for _ in 0..3 {
+        ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    }
     assert_eq!(ok(&mut a, "bookmark_list", json!({ "doc": doc }))["bookmarks"].as_array().map(Vec::len), Some(0), "one step undone");
 
     // The index to a file inside the root; outside it, refused before anything is read.

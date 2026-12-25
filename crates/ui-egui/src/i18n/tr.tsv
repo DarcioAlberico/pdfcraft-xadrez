@@ -1318,6 +1318,8 @@ the move's comment	Move comment	Hamlenin yorumu
 	Add the bookmarks	Yer işaretlerini ekle
 	The document changed since it was read: make its bookmarks again.	Belge okunduktan sonra değişti: yer işaretlerini yeniden oluşturun.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	“{title}” altına yer işaretleri eklendi: {n}. Geri al bunları kaldırır.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	“{title}” altında yer işaretleri yeniden oluşturuldu: {n}. Geri al öncekileri geri getirir.
+	Replace the chess bookmarks made before	Daha önce oluşturulan satranç yer işaretlerini değiştir
 	More board actions	Diğer tahta eylemleri
 	Back to the moves	Hamlelere dön
 	Back to the moves (Esc)	Hamlelere dön (Esc)

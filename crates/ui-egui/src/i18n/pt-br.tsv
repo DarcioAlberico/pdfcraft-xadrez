@@ -1335,6 +1335,8 @@ the move's comment	Move comment	Comentário do lance
 	Add the bookmarks	Adicionar os marcadores
 	The document changed since it was read: make its bookmarks again.	O documento mudou desde que foi lido: crie os marcadores de novo.
 	Bookmarks added under “{title}”: {n}. Undo takes them away.	Marcadores adicionados sob “{title}”: {n}. Desfazer os tira.
+	Bookmarks made again under “{title}”: {n}. Undo brings the earlier ones back.	Marcadores refeitos sob “{title}”: {n}. Desfazer traz os anteriores de volta.
+	Replace the chess bookmarks made before	Substituir os marcadores de xadrez feitos antes
 	More board actions	Mais ações do tabuleiro
 	Back to the moves	Voltar para os lances
 	Back to the moves (Esc)	Voltar para os lances (Esc)
