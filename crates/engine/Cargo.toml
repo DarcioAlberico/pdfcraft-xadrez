@@ -63,7 +63,7 @@ unicode-segmentation = "1.13"
 
 [dev-dependencies]
 # Checks that every XML file of an exported EPUB is well-formed (MIT OR Apache-2.0).
-roxmltree = "0.20"
+roxmltree = "0.21"
 proptest.workspace = true
 # Synthetic printer profiles for the app-managed print colour tests.
 craft-cms = { workspace = true }
