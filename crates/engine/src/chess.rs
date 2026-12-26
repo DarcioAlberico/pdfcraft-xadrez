@@ -2152,6 +2152,7 @@ pub mod analysis;
 pub mod capture;
 pub mod cipher_store;
 pub mod collection;
+pub mod conflicts;
 pub mod corrections;
 pub mod document;
 pub mod epub;

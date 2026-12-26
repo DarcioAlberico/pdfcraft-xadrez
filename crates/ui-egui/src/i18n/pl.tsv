@@ -1220,6 +1220,13 @@ the move's comment	Move comment	Komentarz do ruchu
 	the book's PGN plays {move} from another position	PGN książki gra {move} z innej pozycji
 	The document changed since it was read: list its errata again.	Dokument zmienił się od odczytu: wypisz erratę ponownie.
 	Errata saved to {path}: {n}.	Erratę zapisano w {path}: {n}.
+	List conflicts with the book's PGN…	Wypisz konflikty z PGN książki…
+	Reading was stopped: the conflicts were not listed.	Odczyt przerwano: nie wypisano konfliktów.
+	The document changed since it was read: list its conflicts again.	Dokument zmienił się od odczytu: wypisz jego konflikty ponownie.
+	Conflicts saved to {path}: {n}.	Konflikty zapisano w {path}: {n}.
+	Conflicts with the book's PGN	Konflikty z PGN książki
+	Decided ({n})	Rozstrzygnięte ({n})
+	No move of the book is in conflict with its PGN.	Żadne posunięcie książki nie jest w konflikcie z jej PGN.
 	Save the list…	Zapisz listę…
 	The book's errata	Errata książki
 	Misprints: {n}	Błędy druku: {n}

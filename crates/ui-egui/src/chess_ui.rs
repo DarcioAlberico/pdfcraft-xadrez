@@ -166,6 +166,8 @@ pub struct ChessState {
     pub(crate) bookmarks: Option<crate::chess_bookmarks_ui::BookmarksPreview>,
     /// The errata of the book read last (plan A9-N19), kept while its dialog is closed.
     pub(crate) errata: Option<crate::chess_errata_ui::BookErrata>,
+    /// The conflicts with its PGN of the book read last, kept the same way.
+    pub(crate) conflicts: Option<crate::chess_conflicts_ui::BookConflicts>,
     /// The file Open folder last showed (what tests see instead of the file manager).
     pub last_revealed: Option<std::path::PathBuf>,
     /// The Diagram tab's keys and what it says to screen readers (plan A8, P3c).

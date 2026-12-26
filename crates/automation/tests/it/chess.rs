@@ -1048,6 +1048,82 @@ fn chess_errata_lists_what_the_book_printed_that_its_moves_do_not_bear_out() {
     let _ = std::fs::remove_dir_all(base);
 }
 
+/// `chess_conflicts` lists the moves in conflict with the book's PGN, as many as the link counts,
+/// and `chess_reference_decide` keeps the choice on one, which `chess_conflicts`, `chess_errata` and
+/// `chess_reference_status` then show; a place with no conflict, a document with no PGN and a path
+/// outside the root are refused.
+#[test]
+fn the_conflicts_with_the_books_pgn_are_listed_and_decided() {
+    let (base, root) = workdir("conflicts");
+    std::fs::write(root.join("line.pdf"), text_pdf("1.e4 e5 (1...c5 2.Nf3) 2.Nf3 Nc6 3.Bb5")).unwrap();
+    std::fs::write(root.join("book.pgn"), "[Event \"Chapter 1\"]\n\n1.e4 e5 2.Nf3 Nc6 3.Bb5 *\n").unwrap();
+    let mut a = Automation::new().with_root(&root).unwrap();
+    let doc = ok(&mut a, "doc_open", json!({ "path": "line.pdf" }))["doc"].as_u64().unwrap();
+    let e = a.call("chess_conflicts", &json!({ "doc": doc })).unwrap_err().to_string();
+    assert!(e.contains("no book's PGN is kept"), "{e}");
+    // With a PGN given, listed; none is kept, so there is nothing to keep a choice with.
+    let given = ok(&mut a, "chess_conflicts", json!({ "doc": doc, "lang": "en", "reference_pgn": "book.pgn" }));
+    assert_eq!((given["rows"].as_u64(), given["review"].as_u64()), (Some(1), Some(1)), "{given:#}");
+    // Of every page, in the book's order.
+    const LINE: &str = "BT /F1 11 Tf 60 730 Td (1.e4 e5 \\(1...c5 2.Nf3\\) 2.Nf3 Nc6 3.Bb5) Tj ET\n";
+    std::fs::write(root.join("two.pdf"), text_pages(&[(LINE, 0), (LINE, 0)])).unwrap();
+    let two = ok(&mut a, "doc_open", json!({ "path": "two.pdf" }))["doc"].as_u64().unwrap();
+    let given = ok(&mut a, "chess_conflicts", json!({ "doc": two, "lang": "en", "reference_pgn": "book.pgn" }));
+    let pages: Vec<_> = given["conflicts"].as_array().unwrap().iter().map(|c| c["page"].as_u64()).collect();
+    assert_eq!(pages, [Some(1), Some(2)], "{given:#}");
+    ok(&mut a, "chess_reference_set", json!({ "doc": doc, "path": "book.pgn" }));
+    let list = ok(&mut a, "chess_conflicts", json!({ "doc": doc, "lang": "en" }));
+    assert_eq!(list["reference"]["linked"]["conflict"], list["rows"], "as many as the link counts: {list:#}");
+    let c = &list["conflicts"][0];
+    assert_eq!(
+        (&c["page"], &c["printed"], &c["pgn_move"], &c["game"], &c["read_from"], &c["choice"]),
+        (&json!(1), &json!("2.Nf3"), &json!("2.Nf3"), &json!("Chapter 1"), &json!("text"), &Value::Null),
+        "{list:#}"
+    );
+    let place = |choice: &str| json!({ "doc": doc, "lang": "en", "page": c["page"], "block": c["block"], "inline": c["inline"], "choice": choice });
+    // No conflict there, no such page, no such choice.
+    let mut elsewhere = place("book");
+    elsewhere["inline"] = json!(9999);
+    let e = a.call("chess_reference_decide", &elsewhere).unwrap_err().to_string();
+    assert!(e.contains("no move in conflict"), "{e}");
+    for (key, value) in [("page", json!(0)), ("block", json!(-1)), ("inline", json!(5_000_000_000_i64)), ("choice", json!("both"))] {
+        let mut wrong = place("book");
+        wrong[key] = value;
+        assert!(a.call("chess_reference_decide", &wrong).is_err(), "{key}");
+    }
+    assert_eq!(ok(&mut a, "chess_reference_status", json!({ "doc": doc }))["decisions"], 0);
+    // Kept, and seen by the list, by the errata (the book's move stands) and by the status.
+    let kept = ok(&mut a, "chess_reference_decide", place("book"));
+    assert_eq!((&kept["choice"], &kept["decisions"], &kept["pgn_move"]), (&json!("book"), &json!(1), &json!("2.Nf3")), "{kept:#}");
+    let errata = ok(&mut a, "chess_errata", json!({ "doc": doc, "lang": "en" }));
+    assert_eq!((errata["rows"].as_u64(), errata["reference"]["kept_as_printed"].as_u64()), (Some(0), Some(1)), "{errata:#}");
+    // Chosen again, the later choice stands, in place of the first.
+    assert_eq!(ok(&mut a, "chess_reference_decide", place("pgn"))["decisions"], 1);
+    let decided = ok(&mut a, "chess_conflicts", json!({ "doc": doc, "lang": "en", "show": "decided", "format": "csv" }));
+    let text = decided["text"].as_str().unwrap();
+    assert!(text.starts_with("page,page_label,move,printed,pgn_move,game,detail,read_from,choice\r\n1,1,2.,2.Nf3,2.Nf3,Chapter 1,"), "{text}");
+    assert!(text.ends_with(",text,pgn\r\n"), "{text}");
+    let review = ok(&mut a, "chess_conflicts", json!({ "doc": doc, "lang": "en", "show": "review" }));
+    assert_eq!(
+        (&review["rows"], &review["review"], &review["decided"], &review["conflicts"]),
+        (&json!(0), &json!(0), &json!(1), &json!([])),
+        "{review:#}"
+    );
+    // To a file inside the root, never outside.
+    ok(&mut a, "chess_conflicts", json!({ "doc": doc, "lang": "en", "format": "markdown", "out": "conflicts.md", "title": "Line" }));
+    let md = std::fs::read_to_string(root.join("conflicts.md")).unwrap();
+    assert!(md.starts_with("# Conflicts with the book's PGN: Line\n\n| Page |") && md.contains("| pgn |\n"), "{md}");
+    for bad in [json!({ "doc": doc, "out": "../outside/c.csv" }), json!({ "doc": doc, "reference_store": "../outside/store" })] {
+        assert!(a.call("chess_conflicts", &bad).unwrap_err().to_string().contains("outside"), "{bad}");
+    }
+    let mut outside = place("book");
+    outside["reference_store"] = json!("../outside/store");
+    assert!(a.call("chess_reference_decide", &outside).unwrap_err().to_string().contains("outside"));
+    assert_eq!(std::fs::read_dir(base.join("outside")).unwrap().count(), 0, "nothing was written outside");
+    assert_eq!(ok(&mut a, "doc_list", json!({}))["documents"][0]["dirty"], false, "the document is not changed");
+    let _ = std::fs::remove_dir_all(base);
+}
+
 /// Plan "Carregar PGN do livro", R5: `chess_reference_set` keeps a copy of the book's PGN with the
 /// document, and `chess_document`, `chess_diagram_states` and `chess_export_pgn` use it when not
 /// given `reference_pgn` (unless `reference` is false), even after the PGN file is gone and after

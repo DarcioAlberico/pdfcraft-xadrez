@@ -1339,6 +1339,13 @@ the move's comment	Move comment	Коментар до ходу
 	the book's PGN plays {move} from another position	PGN книги грає {move} з іншої позиції
 	The document changed since it was read: list its errata again.	Документ змінився після читання: перелічіть його друкарські помилки знову.
 	Errata saved to {path}: {n}.	Друкарські помилки збережено в {path}: {n}.
+	List conflicts with the book's PGN…	Перелічити конфлікти з PGN книги…
+	Reading was stopped: the conflicts were not listed.	Читання зупинено: конфлікти не перелічено.
+	The document changed since it was read: list its conflicts again.	Документ змінився після читання: перелічіть його конфлікти знову.
+	Conflicts saved to {path}: {n}.	Конфлікти збережено в {path}: {n}.
+	Conflicts with the book's PGN	Конфлікти з PGN книги
+	Decided ({n})	Вирішені ({n})
+	No move of the book is in conflict with its PGN.	Жоден хід книги не перебуває в конфлікті з її PGN.
 	Save the list…	Зберегти список…
 	The book's errata	Друкарські помилки книги
 	Misprints: {n}	Друкарські помилки: {n}

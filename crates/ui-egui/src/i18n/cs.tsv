@@ -1331,6 +1331,13 @@ the move's comment	Move comment	Komentář k tahu
 	the book's PGN plays {move} from another position	PGN knihy hraje {move} z jiné pozice
 	The document changed since it was read: list its errata again.	Dokument se od přečtení změnil: vypište jeho errata znovu.
 	Errata saved to {path}: {n}.	Errata uložena do {path}: {n}.
+	List conflicts with the book's PGN…	Vypsat rozpory s PGN knihy…
+	Reading was stopped: the conflicts were not listed.	Čtení bylo zastaveno: rozpory nebyly vypsány.
+	The document changed since it was read: list its conflicts again.	Dokument se od přečtení změnil: vypište jeho rozpory znovu.
+	Conflicts saved to {path}: {n}.	Rozpory uloženy do {path}: {n}.
+	Conflicts with the book's PGN	Rozpory s PGN knihy
+	Decided ({n})	Rozhodnuté ({n})
+	No move of the book is in conflict with its PGN.	Žádný tah knihy není v rozporu s jejím PGN.
 	Save the list…	Uložit seznam…
 	The book's errata	Errata knihy
 	Misprints: {n}	Tiskové chyby: {n}

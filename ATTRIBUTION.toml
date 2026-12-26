@@ -5325,7 +5325,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Greek UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "aac303eef831c2b366d9ac62bae4a99c89e683322c9ea008e0529389db6f0d7f"
+sha256 = "df055674b55d69072c67ea75dbb88596d3fcd9577d9844f03b22ea2f59dd5ff1"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/zh-hans.tsv"
@@ -5336,7 +5336,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Simplified Chinese UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "d5506fe210bf792da9e0187e0cbd4b5bcd38e7d871186e3e951c880af71be66a"
+sha256 = "0ac13b54dfa6bae6fca5f7acdd7eefd72ad889467efc6fd1861c05501308bb14"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/zh-hant.tsv"
@@ -5347,7 +5347,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Traditional Chinese UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "37b75a85ed7042a37e371f5e5ba7bcde81a261bc66dabac5aa5da635ef448ce7"
+sha256 = "d2a556c1cfaa3e097b1a7d6ac509b22f238d52fe6e7251473e6a3cc5889d6a8b"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/cs.tsv"
@@ -5358,7 +5358,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Czech UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "79097fd814736378847a3f897033779b569d8a34abf58370eaf14c385e886c35"
+sha256 = "85861824495fa66e7f5ca0964624a80c4b231551616cbbc5b28586507d982fbf"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/pt-br.tsv"
@@ -5369,7 +5369,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Brazilian Portuguese UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "207e5fa1ae430883515537856c3f408051f06ab557d9e7a84c942d2f42e89bc6"
+sha256 = "66bde82fdba4ec72080fd6af584fcb6b5baf5d57eb2babf63c5eaace4e6ba355"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/es.tsv"
@@ -5380,7 +5380,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Spanish UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "366c142c3e62114c104ddb0810dfada95920f9a9b1ebde4e56c8736f3904ea9c"
+sha256 = "75f14b12373954bbaf6358f5649052c6c2eb71a191a37c92015c7568c7a4fd82"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/fr.tsv"
@@ -5391,7 +5391,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "French UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "f00433b9924416796db80f4fef8a38f0f54c15e8f6d897d2ac69c2e311652a26"
+sha256 = "30d07a402876f58aba8d81573909998a5d4b76c43c23c2d086314e5da1ecadd4"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/de.tsv"
@@ -5402,7 +5402,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "German UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "a1adff03a48b106e7b31c9863b4539f536ddec3b13f1970c658733d04443a8d4"
+sha256 = "a566591d04548e42f77a3511b99b0b42a7122ba8eda54b0c717e9cb24517dc5a"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/te.tsv"
@@ -5413,7 +5413,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Telugu UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "758c6a03709a59fa1a32d8c265c485f31f1acf41dd034c920765d8f4cba74ecb"
+sha256 = "a7b5f93b8486a042c9a322bc7c5fd1443c6b83515b61118bd2b8199e134dc9c3"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/it.tsv"
@@ -5424,7 +5424,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Italian UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "071299ae0fa37dcb8ea25fff4b151ee4d56bf35551aeb91599d7f0aff28d54a5"
+sha256 = "74b72ec5e153337aa9263e9d14caf6e036ab7c002ba396e112b641b584bfb07c"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/pl.tsv"
@@ -5435,7 +5435,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Polish UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "9241cc61dc3aa3228d79a938df064a4f0fb2f616a0f5d2889ff35070f0c035c9"
+sha256 = "7269fc2056edbfa6d93c54731f10d92b882a7d92455d7b416e011a2b84f9d9c9"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/ru.tsv"
@@ -5446,7 +5446,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Russian UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "cdfbb567b6ee7ea3e5251d6c867c6c85dbde65118893c6c98cf632f013a7619c"
+sha256 = "9aa43463273fca3e6cda94337d63acfbb42e340edc857a1262754be082c35f42"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/hu.tsv"
@@ -5457,7 +5457,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Hungarian UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "92264c066c9290216ceb09b02238111184e8b729da60d097fbc9e0d2f2f92766"
+sha256 = "f17498877704abdd81d51203f0abb35cb7a49ce64266f0cf8201882ad9dbc9b2"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/bg.tsv"
@@ -5468,7 +5468,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Bulgarian UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "c5d92d617e3cd5aa4ed30911b2318bbf8bdbe185aaf964d8365fc5a2cb4c7532"
+sha256 = "1ed433878e9d8b6c55c94e10f2df9b11dcef72aa5cdd56460a66f2c947a728dd"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/kk.tsv"
@@ -5479,7 +5479,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Kazakh UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "b3ad35a2de34aaa16d3861be59d4076ac233f26d6490517ade8222e42963e26e"
+sha256 = "986055c429de167357b29aac4654d9a75f6ac7b7508361952c84fc7455cd1073"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/ja.tsv"
@@ -5490,7 +5490,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Japanese UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "f1eb902eb25e7eee3a193602e8fb52773fda57cabd286e26988ec313dcf6efd0"
+sha256 = "ef9369215f29c7b702a2fd3a1f9edbfbe9749720c6da406c7cf1eede903dd865"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/uk.tsv"
@@ -5501,7 +5501,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Ukrainian UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "df79a23ab21868eec20cb165d366e9d66b505bed36bce4847eb72284432228ba"
+sha256 = "223b654729f61116b4fcee3f487cd5145699560ce30b9d7b89f896d5f3610747"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/ar.tsv"
@@ -5512,7 +5512,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Arabic UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "87a89082e66633ca55d2449aee6a18845586e507f3aa0e9bc70c8092f81c5aab"
+sha256 = "3623e73b5ff5d71a6c7d6656489cae59d4e189e48acfec3bbd5f03cbcaadc30d"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/tr.tsv"
@@ -5523,7 +5523,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Turkish UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "3d99d54b00e2593aeb9bcfbd88884302e7c1efe6e8662fb0045968d43e365cb4"
+sha256 = "30cf5a003a4e8211f0c9809511f62b9c6ff4478c7897bb05b09eedab66b761d4"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/lt.tsv"
@@ -5534,7 +5534,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Lithuanian UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "a5951ebf61f24da52d9506de9857013b8f05553d97b172b2c38c86a9b3e1d4a0"
+sha256 = "6ceed1ee33881b4df40b80811c48acd700b8bdcd11caf13c242fc226419c9998"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/vi.tsv"
@@ -5545,7 +5545,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Vietnamese UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "f6db3f396354e178c9eb73d0886b493d95e2d681e524346ae048f4accc86e1e7"
+sha256 = "585b893f73a9b4380818df171d2c9392c9eac03b75c1dfd95da39f0021fa4102"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/sl.tsv"
@@ -5556,4 +5556,4 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Slovene UI strings of the chess, eraser and knife tools, added by crates/ui-egui/build.rs over the craft-i18n catalog"
-sha256 = "2e7c56237a833943e4e3f8294d2043d73fef87e5716bc864da99e056c9da5a9d"
+sha256 = "1107ebc3e18e23cf1286e123bd329184e09a5d53e077e3070eb90898d345002a"

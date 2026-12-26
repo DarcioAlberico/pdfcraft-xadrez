@@ -47,6 +47,7 @@ mod chess_capture;
 mod chess_cipher_ui;
 mod chess_collection;
 mod chess_commands;
+mod chess_conflicts_ui;
 mod chess_correct;
 mod chess_corrections_ui;
 mod chess_deleted;

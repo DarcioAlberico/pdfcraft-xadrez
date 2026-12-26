@@ -17,9 +17,9 @@ use egui::RichText;
 use pdfcraft_engine::DocId;
 use pdfcraft_engine::chess::corrections::CorrectionFile;
 use pdfcraft_engine::chess::document::BookOrigin;
-use pdfcraft_engine::chess::pdfcraft_chessvision::doc::ChessDoc;
 use pdfcraft_engine::chess::pdfcraft_chessvision::doc::errata::{self, Erratum, Issue, Kind};
 use pdfcraft_engine::chess::pdfcraft_chessvision::doc::reference::ReferenceIndex;
+use pdfcraft_engine::chess::pdfcraft_chessvision::doc::{ChessDoc, MoveAt};
 use pdfcraft_engine::chess::{ChessScanSettings, ScanStamp};
 
 use crate::PdfCraftApp;
@@ -28,7 +28,7 @@ use crate::chess_figurines::Notation;
 /// What a book's reading was made from: the same, and it needs no reading again.
 #[derive(Clone, Debug)]
 pub struct ReadKey {
-    doc: DocId,
+    pub(crate) doc: DocId,
     stamp: ScanStamp,
     origin: BookOrigin,
     /// The models' folder among them.
@@ -69,7 +69,7 @@ impl ReadKey {
 /// The errata of a book read.
 pub(crate) struct BookErrata {
     key: ReadKey,
-    read: ChessDoc,
+    read: Arc<ChessDoc>,
     /// Pages with no text to read (no glyph model, say): the list knows nothing of them.
     unread: usize,
     /// Every row, misprints first.
@@ -95,8 +95,17 @@ impl BookErrata {
     }
 }
 
+/// What a whole book was read to list, from one reading ([`PdfCraftApp::list_of_book`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookList {
+    /// Its errata, in this module's dialog.
+    Errata,
+    /// Its conflicts with its PGN ([`crate::chess_conflicts_ui`]).
+    Conflicts,
+}
+
 /// What is wrong with the move, in the interface's language.
-fn said(e: &Erratum, expected: &str) -> String {
+pub(crate) fn said(e: &Erratum, expected: &str) -> String {
     let one = |text: &str| crate::i18n::fmt(text, &[("move", expected)]);
     match e.issue {
         Issue::CaptureMark => one(tl!("printed as a capture, but {move} takes nothing")),
@@ -111,21 +120,45 @@ fn said(e: &Erratum, expected: &str) -> String {
 }
 
 impl PdfCraftApp {
-    /// The book of document `id` was read (as `key`, `unread` pages without text): show its errata.
-    pub(crate) fn show_book_errata(&mut self, id: DocId, key: ReadKey, read: ChessDoc, unread: usize) {
+    /// The book of document `id` was read (as `key`, `unread` pages without text): show `list` of it.
+    pub(crate) fn show_book_list(&mut self, id: DocId, key: ReadKey, list: BookList, read: Arc<ChessDoc>, unread: usize) {
         // The document changed meanwhile: its pages are not the ones read.
         if self.session.chess_stamp(id) != Some(key.stamp) {
-            return self.inform(tl!("The document changed since it was read: list its errata again.").to_string());
+            let said = match list {
+                BookList::Errata => tl!("The document changed since it was read: list its errata again."),
+                BookList::Conflicts => tl!("The document changed since it was read: list its conflicts again."),
+            };
+            return self.inform(said.to_string());
         }
-        self.chess.errata = Some(BookErrata { key, read, unread, rows: Vec::new(), misprints: true, check: true, open: true });
-        self.make_errata_rows();
+        match list {
+            BookList::Errata => {
+                self.chess.errata = Some(BookErrata { key, read, unread, rows: Vec::new(), misprints: true, check: true, open: true });
+                self.make_errata_rows();
+            }
+            BookList::Conflicts => self.show_book_conflicts(key, read, unread),
+        }
     }
 
-    /// Show again the errata read as `key`; `false` when there are none.
-    pub(crate) fn reopen_book_errata(&mut self, key: &ReadKey) -> bool {
-        let Some(errata) = self.chess.errata.as_mut().filter(|e| e.key == *key) else { return false };
-        errata.open = true;
-        self.make_errata_rows();
+    /// Show `list` of the book read as `key`, for this list or for the other; `false` when it was
+    /// not read.
+    pub(crate) fn reopen_book_list(&mut self, key: &ReadKey, list: BookList) -> bool {
+        match list {
+            BookList::Errata => {
+                if let Some(errata) = self.chess.errata.as_mut().filter(|e| e.key == *key) {
+                    errata.open = true;
+                    self.make_errata_rows();
+                    return true;
+                }
+            }
+            BookList::Conflicts => {
+                if self.reopen_book_conflicts(key) {
+                    return true;
+                }
+            }
+        }
+        let errata = self.chess.errata.as_ref().filter(|e| e.key == *key).map(|e| (e.read.clone(), e.unread));
+        let Some((read, unread)) = errata.or_else(|| self.chess.conflicts.as_ref().and_then(|c| c.reading(key))) else { return false };
+        self.show_book_list(key.doc, key.clone(), list, read, unread);
         true
     }
 
@@ -152,12 +185,18 @@ impl PdfCraftApp {
 
     /// Row `i` of the list: its page, the move outlined.
     fn show_erratum(&mut self, list: &BookErrata, i: usize) {
-        let Some(e) = list.rows.get(i) else { return };
-        let Ok(page) = usize::try_from(e.at.page) else { return };
-        let rect = e.at.find(&list.read).and_then(|m| m.source_rect);
+        if let Some(e) = list.rows.get(i) {
+            self.show_read_move(list.key.doc, &list.read, e.at);
+        }
+    }
+
+    /// The move at `at` of document `id`, read as `read`: its page, the move outlined.
+    pub(crate) fn show_read_move(&mut self, id: DocId, read: &ChessDoc, at: MoveAt) {
+        let Ok(page) = usize::try_from(at.page) else { return };
+        let rect = at.find(read).and_then(|m| m.source_rect);
         let rect = rect.map(|r| r.page_rect()).map(|r| [r.x0, r.y0, r.x1, r.y1]);
-        let Some((vi, _)) = self.active_ids().filter(|(_, id)| *id == list.key.doc) else { return };
-        if let (Some(view), Some(doc)) = (self.views.get_mut(vi), self.session.get(list.key.doc)) {
+        let Some((vi, _)) = self.active_ids().filter(|(_, active)| *active == id) else { return };
+        if let (Some(view), Some(doc)) = (self.views.get_mut(vi), self.session.get(id)) {
             view.show_place(page, rect, &doc.info);
         }
     }
@@ -223,10 +262,8 @@ pub(crate) fn prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
     app.chess.errata = Some(list);
 }
 
-/// One erratum: its page, the move as printed and Show in PDF, over what is wrong with it. Whether
-/// Show in PDF was clicked.
-fn row(app: &PdfCraftApp, ui: &mut egui::Ui, t: &crate::theme::Tokens, doc: DocId, i: usize, e: &Erratum) -> bool {
-    // The page as the book numbers it (plan A9-T2b).
+/// A row's head: the page as the book numbers it (plan A9-T2b) and the move as printed.
+pub(crate) fn place_and_move(app: &PdfCraftApp, doc: DocId, e: &Erratum) -> String {
     let page = usize::try_from(e.at.page).map(|p| app.page_label_in(doc, p)).unwrap_or_default();
     // A move printed without its number is named with the one it has in its game.
     let printed = if e.number.is_empty() || e.printed.starts_with(|c: char| c.is_ascii_digit()) {
@@ -234,11 +271,17 @@ fn row(app: &PdfCraftApp, ui: &mut egui::Ui, t: &crate::theme::Tokens, doc: DocI
     } else {
         format!("{} {}", e.number, e.printed)
     };
+    crate::i18n::fmt(tl!("p. {page} · {name}"), &[("page", &page), ("name", &printed)])
+}
+
+/// One erratum: its page, the move as printed and Show in PDF, over what is wrong with it. Whether
+/// Show in PDF was clicked.
+fn row(app: &PdfCraftApp, ui: &mut egui::Ui, t: &crate::theme::Tokens, doc: DocId, i: usize, e: &Erratum) -> bool {
     let expected = match e.issue {
         Issue::CaptureMark | Issue::CheckMark | Issue::MateMark => Notation::current().san(&e.expected),
         _ => e.expected.clone(),
     };
-    let head = crate::i18n::fmt(tl!("p. {page} · {name}"), &[("page", &page), ("name", &printed)]);
+    let head = place_and_move(app, doc, e);
     let mut detail = said(e, &expected);
     if e.ocr {
         detail.push_str(" · ");

@@ -1248,6 +1248,13 @@ the move's comment	Move comment	Σχόλιο της κίνησης
 	the book's PGN plays {move} from another position	το PGN του βιβλίου παίζει {move} από άλλη θέση
 	The document changed since it was read: list its errata again.	Το έγγραφο άλλαξε από τότε που διαβάστηκε: δημιουργήστε ξανά τη λίστα παροραμάτων.
 	Errata saved to {path}: {n}.	Τα παροράματα αποθηκεύτηκαν στο {path}: {n}.
+	List conflicts with the book's PGN…	Λίστα συγκρούσεων με το PGN του βιβλίου…
+	Reading was stopped: the conflicts were not listed.	Η ανάγνωση διακόπηκε: οι συγκρούσεις δεν καταγράφηκαν.
+	The document changed since it was read: list its conflicts again.	Το έγγραφο άλλαξε από τότε που διαβάστηκε: δημιουργήστε ξανά τη λίστα συγκρούσεων.
+	Conflicts saved to {path}: {n}.	Οι συγκρούσεις αποθηκεύτηκαν στο {path}: {n}.
+	Conflicts with the book's PGN	Συγκρούσεις με το PGN του βιβλίου
+	Decided ({n})	Αποφασισμένες ({n})
+	No move of the book is in conflict with its PGN.	Καμία κίνηση του βιβλίου δεν είναι σε σύγκρουση με το PGN του.
 	Save the list…	Αποθήκευση λίστας…
 	The book's errata	Παροράματα του βιβλίου
 	Misprints: {n}	Τυπογραφικά λάθη: {n}

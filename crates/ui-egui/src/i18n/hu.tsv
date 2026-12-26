@@ -1334,6 +1334,13 @@ the move's comment	Move comment	A lépés megjegyzése
 	the book's PGN plays {move} from another position	a könyv PGN-je másik állásból játssza ezt: {move}
 	The document changed since it was read: list its errata again.	A dokumentum az olvasás óta megváltozott: listázza újra a hibajegyzékét.
 	Errata saved to {path}: {n}.	A hibajegyzék mentve ide: {path}: {n}.
+	List conflicts with the book's PGN…	A könyv PGN-jével való ütközések listázása…
+	Reading was stopped: the conflicts were not listed.	Az olvasás leállt: az ütközések listája nem készült el.
+	The document changed since it was read: list its conflicts again.	A dokumentum az olvasás óta megváltozott: listázza újra az ütközéseit.
+	Conflicts saved to {path}: {n}.	Az ütközések mentve ide: {path}: {n}.
+	Conflicts with the book's PGN	Ütközések a könyv PGN-jével
+	Decided ({n})	Eldöntött ({n})
+	No move of the book is in conflict with its PGN.	A könyv egyetlen lépése sem ütközik a PGN-jével.
 	Save the list…	Lista mentése…
 	The book's errata	A könyv hibajegyzéke
 	Misprints: {n}	Nyomdahibák: {n}

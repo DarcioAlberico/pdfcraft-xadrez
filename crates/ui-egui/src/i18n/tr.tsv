@@ -1335,6 +1335,13 @@ the move's comment	Move comment	Hamlenin yorumu
 	the book's PGN plays {move} from another position	kitabın PGN'i {move} hamlesini başka bir konumdan oynuyor
 	The document changed since it was read: list its errata again.	Belge okunduktan sonra değişti: baskı hatalarını yeniden listeleyin.
 	Errata saved to {path}: {n}.	Baskı hataları {path} konumuna kaydedildi: {n}.
+	List conflicts with the book's PGN…	Kitabın PGN'iyle çelişkileri listele…
+	Reading was stopped: the conflicts were not listed.	Okuma durduruldu: çelişkiler listelenmedi.
+	The document changed since it was read: list its conflicts again.	Belge okunduktan sonra değişti: çelişkilerini yeniden listeleyin.
+	Conflicts saved to {path}: {n}.	Çelişkiler {path} konumuna kaydedildi: {n}.
+	Conflicts with the book's PGN	Kitabın PGN'iyle çelişkiler
+	Decided ({n})	Karar verilen ({n})
+	No move of the book is in conflict with its PGN.	Kitabın hiçbir hamlesi PGN'iyle çelişmiyor.
 	Save the list…	Listeyi kaydet…
 	The book's errata	Kitabın baskı hataları
 	Misprints: {n}	Baskı hataları: {n}

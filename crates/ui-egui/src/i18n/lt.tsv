@@ -1380,6 +1380,13 @@ the move's comment	Move comment	Ėjimo komentaras
 	the book's PGN plays {move} from another position	knygos PGN žaidžia {move} iš kitos pozicijos
 	The document changed since it was read: list its errata again.	Dokumentas pasikeitė po perskaitymo: išvardykite jo klaidas iš naujo.
 	Errata saved to {path}: {n}.	Klaidų sąrašas įrašytas į {path}: {n}.
+	List conflicts with the book's PGN…	Išvardyti prieštaravimus knygos PGN…
+	Reading was stopped: the conflicts were not listed.	Skaitymas sustabdytas: prieštaravimai neišvardyti.
+	The document changed since it was read: list its conflicts again.	Dokumentas pasikeitė po perskaitymo: išvardykite jo prieštaravimus iš naujo.
+	Conflicts saved to {path}: {n}.	Prieštaravimai įrašyti į {path}: {n}.
+	Conflicts with the book's PGN	Prieštaravimai knygos PGN
+	Decided ({n})	Nuspręsti ({n})
+	No move of the book is in conflict with its PGN.	Nė vienas knygos ėjimas neprieštarauja jos PGN.
 	Save the list…	Įrašyti sąrašą…
 	The book's errata	Knygos klaidos
 	Misprints: {n}	Spaudos klaidos: {n}

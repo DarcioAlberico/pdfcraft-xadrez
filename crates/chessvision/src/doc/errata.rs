@@ -238,9 +238,8 @@ impl<'a> Sequence<'a> {
 
 /// The errata of move `m` at `at` of `page`, pushed to `out`.
 fn move_errata(page: &ChessPage, at: MoveAt, m: &MoveInline, index: Option<&ReferenceIndex>, numbers: &mut Sequence<'_>, out: &mut Vec<Erratum>) {
-    let printed = format!("{}{}", m.number.map(|n| n.text()).unwrap_or_default(), m.text);
-    let number = number_in_game(m).map(|n| n.text()).unwrap_or_default();
-    let row = |issue: Issue, expected: String, detail: String, pgn: Option<RefNode>| Erratum {
+    let (printed, number) = (printed(m), number_text(m));
+    let row = |issue: Issue, expected: String, detail: String| Erratum {
         at,
         issue,
         number: number.clone(),
@@ -248,19 +247,19 @@ fn move_errata(page: &ChessPage, at: MoveAt, m: &MoveInline, index: Option<&Refe
         expected,
         detail,
         ocr: page.ocr,
-        pgn,
+        pgn: None,
     };
     for flag in &m.review {
         if let ReviewFlag::NotationMismatch { capture, check, mate, .. } = flag {
             let san = m.san.as_str();
             if *capture {
-                out.push(row(Issue::CaptureMark, san.to_owned(), format!("printed as a capture, but {san} takes nothing"), None));
+                out.push(row(Issue::CaptureMark, san.to_owned(), format!("printed as a capture, but {san} takes nothing")));
             }
             if *check {
-                out.push(row(Issue::CheckMark, san.to_owned(), format!("printed with a check, but {san} gives none"), None));
+                out.push(row(Issue::CheckMark, san.to_owned(), format!("printed with a check, but {san} gives none")));
             }
             if *mate {
-                out.push(row(Issue::MateMark, san.to_owned(), format!("printed as mate, but {san} does not mate"), None));
+                out.push(row(Issue::MateMark, san.to_owned(), format!("printed as mate, but {san} does not mate")));
             }
         }
     }
@@ -269,16 +268,47 @@ fn move_errata(page: &ChessPage, at: MoveAt, m: &MoveInline, index: Option<&Refe
         let detail =
             |expected: &str| if expected.is_empty() { format!("{said}, out of sequence") } else { format!("{said} where {expected} was expected") };
         let expected = numbers.expected(at.page, m.source_rect, &printed).unwrap_or_default();
-        out.push(row(Issue::MoveNumber, expected.clone(), detail(&expected), None));
+        out.push(row(Issue::MoveNumber, expected.clone(), detail(&expected)));
     }
-    if let Some(r) = m.reference.as_ref().filter(|r| r.kind == LinkKind::Conflict)
-        && born_digital(page)
-        && !repaired(m)
-    {
-        let node = r.game.zip(r.node).map(|(game, node)| RefNode { game, node });
-        let (expected, detail) = pgn_conflict(m, node, index);
-        out.push(row(Issue::BookPgn, expected, detail, node));
+    if born_digital(page) && !repaired(m) {
+        out.extend(conflict_row(page, at, m, index));
     }
+}
+
+/// Every move of `doc` in conflict with the book's PGN `index` it was linked to, in reading order,
+/// as a row each ([`Issue::BookPgn`]): the list the link's count is of ([`super::reference::LinkCounts`]),
+/// on every page and in every block. Where the errata keep to what may be the book's mistake (a
+/// born-digital page, no word repaired), this is every place the user has a choice to make.
+pub fn pgn_conflicts(doc: &ChessDoc, index: &ReferenceIndex) -> Vec<Erratum> {
+    let mut out = Vec::new();
+    for page in &doc.pages {
+        for (b, block) in page.blocks.iter().enumerate() {
+            for (i, inline) in block.inlines().iter().enumerate() {
+                if let Inline::Move(m) = inline {
+                    out.extend(conflict_row(page, MoveAt::new(page.index, b, i), m, Some(index)));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The row of move `m` at `at` of `page` when it is in conflict with the book's PGN.
+fn conflict_row(page: &ChessPage, at: MoveAt, m: &MoveInline, index: Option<&ReferenceIndex>) -> Option<Erratum> {
+    let r = m.reference.as_ref().filter(|r| r.kind == LinkKind::Conflict)?;
+    let pgn = r.game.zip(r.node).map(|(game, node)| RefNode { game, node });
+    let (expected, detail) = pgn_conflict(m, pgn, index);
+    Some(Erratum { at, issue: Issue::BookPgn, number: number_text(m), printed: printed(m), expected, detail, ocr: page.ocr, pgn })
+}
+
+/// Move `m` as printed, with the number printed before it.
+fn printed(m: &MoveInline) -> String {
+    format!("{}{}", m.number.map(|n| n.text()).unwrap_or_default(), m.text)
+}
+
+/// The number of `m` in its game ([`Erratum::number`]).
+fn number_text(m: &MoveInline) -> String {
+    number_in_game(m).map(|n| n.text()).unwrap_or_default()
 }
 
 /// The row of a `!` the engine refutes at `at` (plan A9-N17a: the review's, which holds the book's
@@ -288,8 +318,7 @@ fn move_errata(page: &ChessPage, at: MoveAt, m: &MoveInline, index: Option<&Refe
 pub fn engine_row(doc: &ChessDoc, at: MoveAt, printed: String, expected: String, detail: String) -> Option<Erratum> {
     let page = doc.pages.iter().find(|p| p.index == at.page)?;
     let m = at.find(doc)?;
-    let number = number_in_game(m).map(|n| n.text()).unwrap_or_default();
-    Some(Erratum { at, issue: Issue::RefutedSign, number, printed, expected, detail, ocr: page.ocr, pgn: None })
+    Some(Erratum { at, issue: Issue::RefutedSign, number: number_text(m), printed, expected, detail, ocr: page.ocr, pgn: None })
 }
 
 /// Whether the reader rewrote or could not settle the move's word: then its characters are not

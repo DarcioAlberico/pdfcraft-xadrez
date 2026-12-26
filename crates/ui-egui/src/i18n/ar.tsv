@@ -1377,6 +1377,13 @@ the move's comment	Move comment	تعليق النقلة
 	the book's PGN plays {move} from another position	يلعب PGN الكتاب {move} من وضعية أخرى
 	The document changed since it was read: list its errata again.	تغيّر المستند منذ قراءته: اسرد أخطاءه المطبعية من جديد.
 	Errata saved to {path}: {n}.	حُفظت الأخطاء المطبعية في {path}: {n}.
+	List conflicts with the book's PGN…	سرد التعارضات مع PGN الكتاب…
+	Reading was stopped: the conflicts were not listed.	أُوقفت القراءة: لم تُسرد التعارضات.
+	The document changed since it was read: list its conflicts again.	تغيّر المستند منذ قراءته: اسرد تعارضاته من جديد.
+	Conflicts saved to {path}: {n}.	حُفظت التعارضات في {path}: {n}.
+	Conflicts with the book's PGN	التعارضات مع PGN الكتاب
+	Decided ({n})	المحسومة ({n})
+	No move of the book is in conflict with its PGN.	لا توجد نقلة في الكتاب متعارضة مع PGN الخاص به.
 	Save the list…	حفظ القائمة…
 	The book's errata	أخطاء الكتاب المطبعية
 	Misprints: {n}	أخطاء مطبعية: {n}
