@@ -1345,6 +1345,13 @@ the move's comment	Move comment	手のコメント
 	the book's PGN plays {move} from another position	本の PGN では {move} が別の局面から指されています
 	The document changed since it was read: list its errata again.	読み取り後に文書が変更されました。誤植をもう一度一覧表示してください。
 	Errata saved to {path}: {n}.	誤植を {path} に保存しました: {n}。
+	List conflicts with the book's PGN…	本の PGN との矛盾を一覧表示…
+	Reading was stopped: the conflicts were not listed.	読み取りを中止しました。矛盾は一覧表示されていません。
+	The document changed since it was read: list its conflicts again.	読み取り後に文書が変更されました。矛盾をもう一度一覧表示してください。
+	Conflicts saved to {path}: {n}.	矛盾を {path} に保存しました: {n}。
+	Conflicts with the book's PGN	本の PGN との矛盾
+	Decided ({n})	決定済み ({n})
+	No move of the book is in conflict with its PGN.	本の PGN と矛盾する手はありません。
 	Save the list…	一覧を保存…
 	The book's errata	本の誤植
 	Misprints: {n}	誤植: {n}

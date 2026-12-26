@@ -37,6 +37,7 @@ use pdfcraft_engine::chess::pdfcraft_chessvision::doc::{Block, ChessDoc, Inline,
 use pdfcraft_engine::chess::reference_store::Choice;
 use pdfcraft_engine::chess::span::{GameSpanRead, MoveAt};
 
+use crate::chess_errata_ui::BookList;
 use crate::chess_export_ui::ExportFormat;
 use crate::theme::Tokens;
 use crate::{PdfCraftApp, theme};
@@ -134,9 +135,11 @@ pub enum JobKind {
     Bookmarks {
         stamp: ScanStamp,
     },
-    /// Every page read, and linked to the book's PGN, for its errata (plan A9-N19).
-    Errata {
+    /// Every page read, and linked to the book's PGN, for a list of it: its errata (plan A9-N19) or
+    /// its conflicts with the PGN.
+    List {
         key: Box<crate::chess_errata_ui::ReadKey>,
+        list: BookList,
     },
     #[cfg(not(target_arch = "wasm32"))]
     Export {
@@ -158,8 +161,8 @@ enum JobDone {
     Linked(Result<crate::chess_reference_ui::BookLink, String>),
     /// The whole book read, for its bookmarks, with the cipher the reading ended with.
     Outline(Result<pdfcraft_engine::chess::document::ChessDocument, String>),
-    /// The same, for its errata.
-    Errata(Result<pdfcraft_engine::chess::document::ChessDocument, String>),
+    /// The same, for a list of it.
+    List(Result<pdfcraft_engine::chess::document::ChessDocument, String>),
 }
 
 impl JobKind {
@@ -167,7 +170,7 @@ impl JobKind {
     /// ([`crate::chess_ui::ChessState::long`]); the others read a page or a few, in the page
     /// read's ([`crate::chess_ui::ChessState::reading`]).
     pub fn is_long(&self) -> bool {
-        matches!(self, JobKind::Export { .. } | JobKind::LinkBook { .. } | JobKind::Bookmarks { .. } | JobKind::Errata { .. })
+        matches!(self, JobKind::Export { .. } | JobKind::LinkBook { .. } | JobKind::Bookmarks { .. } | JobKind::List { .. })
     }
 
     /// What a job of this kind came to when its work could not run or did not end (`why`).
@@ -178,7 +181,7 @@ impl JobKind {
             JobKind::Export { .. } => JobDone::Export(Err(why)),
             JobKind::LinkBook { .. } => JobDone::Linked(Err(why)),
             JobKind::Bookmarks { .. } => JobDone::Outline(Err(why)),
-            JobKind::Errata { .. } => JobDone::Errata(Err(why)),
+            JobKind::List { .. } => JobDone::List(Err(why)),
         }
     }
 }
@@ -209,7 +212,8 @@ impl ChessJob {
             JobKind::Export { .. } => tl!("Exporting the chess document…"),
             JobKind::LinkBook { .. } => tl!("Aligning the book to the PGN…"),
             JobKind::Bookmarks { .. } => tl!("Reading the book for its bookmarks…"),
-            JobKind::Errata { .. } => tl!("Reading the book for its errata…"),
+            JobKind::List { list: BookList::Errata, .. } => tl!("Reading the book for its errata…"),
+            JobKind::List { list: BookList::Conflicts, .. } => tl!("Aligning the book to the PGN…"),
         }
     }
 
@@ -219,7 +223,7 @@ impl ChessJob {
         let said = match self.kind {
             JobKind::Export { .. } => tl!("Exporting the chess document: page {done} of {of}"),
             JobKind::Bookmarks { .. } => tl!("Reading the book for its bookmarks: page {done} of {of}"),
-            JobKind::Errata { .. } => tl!("Reading the book for its errata: page {done} of {of}"),
+            JobKind::List { list: BookList::Errata, .. } => tl!("Reading the book for its errata: page {done} of {of}"),
             _ => tl!("Aligning the book to the PGN: page {done} of {of}"),
         };
         // The page it is on, as the scan's row says it: one more than those done, at most the last.
@@ -327,6 +331,8 @@ pub enum TextAction {
     /// Go to page `page` (0-based) and put game `game` of the book's PGN on the board at its start
     /// (R6d: the PGN's games list).
     PgnGameAt { game: usize, page: Option<usize> },
+    /// List conflicts with the book's PGN…, of the whole book.
+    Conflicts,
     /// The user's choice for a move in conflict with the PGN (R6e).
     Decide { at: MoveAt, san: String, san_read: String, choice: pdfcraft_engine::chess::reference_store::Choice },
     /// Chess ▸ Check with the engine… (plan A9-N17b; desktop only).
@@ -421,6 +427,10 @@ fn text_menu(
                 .clicked()
             {
                 action = Some(TextAction::LinkBook);
+            }
+            // Every page's conflicts in one list; the tab shows its page's.
+            if entry(ui, tl!("List conflicts with the book's PGN…").into()).clicked() {
+                action = Some(TextAction::Conflicts);
             }
         }
     }
@@ -1316,6 +1326,18 @@ impl PdfCraftApp {
     /// show what the book printed that its moves do not bear out ([`crate::chess_errata_ui`]). A
     /// book read already, and unchanged since, is shown at once.
     pub(crate) fn list_book_errata(&mut self) {
+        self.list_of_book(BookList::Errata);
+    }
+
+    /// Chess ▸ List conflicts with the book's PGN…: the same reading, for the moves the PGN plays from
+    /// another position ([`crate::chess_conflicts_ui`]).
+    pub(crate) fn list_book_conflicts(&mut self) {
+        self.list_of_book(BookList::Conflicts);
+    }
+
+    /// Read the active document's whole book, linked to its PGN, and show `list` of it; a reading
+    /// made for either list, of a book unchanged since, serves both.
+    fn list_of_book(&mut self, list: BookList) {
         let Some((_, id)) = self.active_ids() else { return };
         if !self.may_copy(id) {
             return;
@@ -1325,8 +1347,11 @@ impl PdfCraftApp {
         if self.book_pgn_indexing(id) {
             return self.inform(tl!("The book's PGN is still being read: try again in a moment.").to_string());
         }
+        if list == BookList::Conflicts && index.is_none() {
+            return self.inform(tl!("This document keeps no book's PGN.").to_string());
+        }
         let Some(key) = crate::chess_errata_ui::ReadKey::of(self, id, index.as_ref()) else { return };
-        if self.reopen_book_errata(&key) {
+        if self.reopen_book_list(&key, list) {
             return;
         }
         if self.chess.long.is_some() {
@@ -1337,13 +1362,13 @@ impl PdfCraftApp {
         let book = self.chess_cipher(id);
         let settings = self.chess_scan_settings();
         self.show_chess_progress();
-        self.start_chess_job(id, JobKind::Errata { key: Box::new(key) }, move |s, id, ctl| {
+        self.start_chess_job(id, JobKind::List { key: Box::new(key), list }, move |s, id, ctl| {
             let options = OcrOptions::new(mode).with_book(book.as_ref());
             let mut read = read_whole_book(s, id, pages, &settings, &options, ctl);
             if let (Ok(read), Some(index)) = (read.as_mut(), index.as_deref()) {
                 reference::link(&mut read.doc, index);
             }
-            JobDone::Errata(read)
+            JobDone::List(read)
         });
     }
 
@@ -1409,7 +1434,8 @@ impl PdfCraftApp {
         let said = match job.kind {
             JobKind::LinkBook { .. } => tl!("Aligning was stopped: the book's link is as it was."),
             JobKind::Bookmarks { .. } => tl!("Reading was stopped: no bookmark was added."),
-            JobKind::Errata { .. } => tl!("Reading was stopped: the errata were not listed."),
+            JobKind::List { list: BookList::Errata, .. } => tl!("Reading was stopped: the errata were not listed."),
+            JobKind::List { list: BookList::Conflicts, .. } => tl!("Reading was stopped: the conflicts were not listed."),
             _ => tl!("The export was stopped: nothing was written."),
         };
         // Dropping it asks its work to stop; its thread ends at its next block of pages.
@@ -1583,10 +1609,10 @@ impl PdfCraftApp {
                     Err(e) => self.post_error(e),
                 }
             }
-            (JobKind::Errata { key }, JobDone::Errata(read)) => match read {
+            (JobKind::List { key, list }, JobDone::List(read)) => match read {
                 Ok(read) => {
                     self.keep_chess_cipher(job.doc, read.cipher);
-                    self.show_book_errata(job.doc, *key, read.doc, read.needs_ocr.len());
+                    self.show_book_list(job.doc, *key, list, Arc::new(read.doc), read.needs_ocr.len());
                 }
                 Err(e) => self.post_error(e),
             },
@@ -1628,6 +1654,7 @@ impl PdfCraftApp {
             TextAction::BookPgn(false) => self.clear_book_pgn(),
             TextAction::SiblingPgn => self.use_sibling_pgn(),
             TextAction::LinkBook => self.link_whole_book(),
+            TextAction::Conflicts => self.list_book_conflicts(),
             TextAction::Decide { at, san, san_read, choice } => self.decide_book_move(at, san, san_read, choice),
             TextAction::PgnGameAt { game, page } => {
                 let Some((vi, id)) = self.active_ids() else { return };

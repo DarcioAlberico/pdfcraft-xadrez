@@ -21,6 +21,7 @@ mod chess;
 mod chess_area;
 mod chess_bookmarks;
 mod chess_cache;
+mod chess_conflicts;
 mod chess_corrections;
 mod chess_crop;
 mod chess_errata;

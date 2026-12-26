@@ -1862,7 +1862,7 @@ fn the_books_pgn_controls_fit_1366x768_light_and_dark_and_are_named() {
         // Named in words: the two moves read from the PGN, and only they.
         assert_eq!(h.get_all_by_label_contains(", read from the book's PGN").count(), 2, "{theme}");
         // The menu (plan A9-I9): on screen, Align again before the export and Remove last; the
-        // keyboard goes from Align again to the export, then to Remove.
+        // keyboard goes from Align again through the entries to Remove.
         text_menu(&mut h);
         for label in ["Remove the book's PGN", "Align again", "Export book…"] {
             let r = h.get_all_by_label_contains(label).last().expect(label).rect();
@@ -1872,8 +1872,10 @@ fn the_books_pgn_controls_fit_1366x768_light_and_dark_and_are_named() {
         assert!(y(&h, "Align again") < y(&h, "Export book…") && y(&h, "Export book…") < y(&h, "Remove the book's PGN"), "{theme}");
         h.get_by_label("Align again").focus();
         h.run_steps(1);
-        // Then the engine's check and its list (plan A9-N17b), before Remove.
-        for next in ["Export book…", "Check with the engine…", "Divergences (0)", "Remove the book's PGN"] {
+        // The whole book's conflicts, under Align; then the export, the engine's check and its list
+        // (plan A9-N17b), before Remove.
+        for next in ["List conflicts with the book's PGN…", "Export book…", "Check with the engine…", "Divergences (0)", "Remove the book's PGN"]
+        {
             h.key_press(egui::Key::Tab);
             h.run_steps(1);
             assert!(h.get_by_label(next).is_focused(), "{theme}: {next} next");

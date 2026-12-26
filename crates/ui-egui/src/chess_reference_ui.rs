@@ -737,17 +737,23 @@ impl PdfCraftApp {
     /// A9-L1b).
     pub(crate) fn decide_book_move(&mut self, at: MoveAt, san: String, san_read: String, choice: Choice) {
         let Some((_, id)) = self.active_ids() else { return };
+        // The page as the Text tab read it: the move's ordinal there finds it in a later reading.
+        let page = self.chess.text_of(id).and_then(|t| t.chess.pages.iter().find(|p| p.index == at.page)).cloned();
+        self.keep_book_decision(id, page.as_ref(), at, san, san_read, choice);
+    }
+
+    /// Keep the choice for the move at `at` of document `id`, on `page` as it was read
+    /// ([`Self::decide_book_move`]).
+    pub(crate) fn keep_book_decision(&mut self, id: DocId, page: Option<&ChessPage>, at: MoveAt, san: String, san_read: String, choice: Choice) {
         let Some(doc) = self.session.get(id) else { return };
         let (keys, pages) = (doc.doc_keys(), doc.info.pages.len());
         // The PGN's move it is in conflict with, as the PGN writes it (plan A9-G4, R6-10).
-        let pgn_san = self.conflict_pgn_move(id, at).unwrap_or_default();
-        // The page as the Text tab read it: the move's ordinal there finds it in a later reading.
-        let page = self.chess.text_of(id).and_then(|t| t.chess.pages.iter().find(|p| p.index == at.page)).cloned();
+        let pgn_san = page.and_then(|p| self.conflict_pgn_move(id, p, at)).unwrap_or_default();
         let mut decision = Decision::new(at, san, san_read, pgn_san, choice);
-        if let Some(page) = &page {
+        if let Some(page) = page {
             decision = decision.placed_on(page);
         }
-        let decided = self.book_pgn_place(id).and_then(|write| self.chess.book_pgns.store.decide(write, &keys, pages, decision, page.as_ref()));
+        let decided = self.book_pgn_place(id).and_then(|write| self.chess.book_pgns.store.decide(write, &keys, pages, decision, page));
         match decided {
             Ok(loaded) => {
                 self.say_book_pgn_set_aside(&loaded);
@@ -760,13 +766,11 @@ impl PdfCraftApp {
         }
     }
 
-    /// The book's PGN's move that the move at `at` of document `id`, as the Text tab read its page,
-    /// is linked to (in conflict, the same move from another position), as the PGN writes it.
-    fn conflict_pgn_move(&self, id: DocId, at: MoveAt) -> Option<String> {
+    /// The book's PGN's move that the move at `at` of document `id`, on `page` as it was read, is
+    /// linked to (in conflict, the same move from another position), as the PGN writes it.
+    fn conflict_pgn_move(&self, id: DocId, page: &ChessPage, at: MoveAt) -> Option<String> {
         use pdfcraft_engine::chess::pdfcraft_chessvision::doc::Inline;
         use pdfcraft_engine::chess::pdfcraft_chessvision::doc::reference::RefNode;
-        let text = self.chess.text_of(id)?;
-        let page = text.chess.pages.iter().find(|p| p.index == at.page)?;
         let block = page.blocks.get(usize::try_from(at.block).ok()?)?;
         let Inline::Move(m) = block.inlines().get(usize::try_from(at.inline).ok()?)? else { return None };
         let r = m.reference.as_ref()?;

@@ -1308,6 +1308,13 @@ the move's comment	Move comment	Комментарий к ходу
 	the book's PGN plays {move} from another position	PGN книги играет {move} из другой позиции
 	The document changed since it was read: list its errata again.	Документ изменился после чтения: перечислите его опечатки заново.
 	Errata saved to {path}: {n}.	Опечатки сохранены в {path}: {n}.
+	List conflicts with the book's PGN…	Перечислить конфликты с PGN книги…
+	Reading was stopped: the conflicts were not listed.	Чтение остановлено: конфликты не перечислены.
+	The document changed since it was read: list its conflicts again.	Документ изменился после чтения: перечислите его конфликты заново.
+	Conflicts saved to {path}: {n}.	Конфликты сохранены в {path}: {n}.
+	Conflicts with the book's PGN	Конфликты с PGN книги
+	Decided ({n})	Решённые ({n})
+	No move of the book is in conflict with its PGN.	Ни один ход книги не находится в конфликте с её PGN.
 	Save the list…	Сохранить список…
 	The book's errata	Опечатки книги
 	Misprints: {n}	Опечатки: {n}

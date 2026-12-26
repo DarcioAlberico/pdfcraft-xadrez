@@ -6,3 +6,4 @@ Cada passo do plano A9 (`../plano-analise-9.md`) que muda algo visível corrige 
 
 | Passo | PR | Capítulo da ajuda | O que mudou |
 |---|---|---|---|
+| Conflitos com o PGN do livro inteiro | #478 | 1, 6 | O texto já está na fonte; faltam a figura do menu **Xadrez** (item novo **Listar os conflitos com o PGN do livro…**), a do diálogo e o PDF novo. |

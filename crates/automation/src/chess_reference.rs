@@ -67,7 +67,7 @@ fn loaded_reply(loaded: &Loaded) -> Value {
         "at": pgn.map(|p| p.at),
         "games": pgn.map(|p| p.games),
         "moves": pgn.map(|p| p.moves),
-        // The user's choices on moves in conflict with it, made in the app (R6e).
+        // The user's choices on moves in conflict with it (R6e), made in the app or by chess_reference_decide.
         "decisions": pgn.map(|_| loaded.file.decisions.len()),
     });
     crate::chess_corrections::with_store_notes(reply, loaded)
@@ -104,7 +104,7 @@ impl Automation {
     }
 
     /// The document's keys and pages.
-    fn reference_keys(&self, id: DocId) -> Result<(DocKeys, usize)> {
+    pub(crate) fn reference_keys(&self, id: DocId) -> Result<(DocKeys, usize)> {
         let doc = self.session.get(id).ok_or_else(|| failed("no such document"))?;
         Ok((doc.doc_keys(), doc.info.pages.len()))
     }

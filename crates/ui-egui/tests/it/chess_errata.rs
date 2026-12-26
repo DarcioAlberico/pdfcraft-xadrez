@@ -234,3 +234,113 @@ fn a_book_without_errata_says_so() {
     h.run_steps(2);
     assert!(files.requests().is_empty(), "nothing to save");
 }
+
+/// Two pages, each with a 2.Nf3 the book's PGN plays from another position.
+fn book_in_conflict() -> Vec<u8> {
+    pdf(&[helv(100.0, 11.0, "1.e4 e5 \\(1...c5 2.Nf3\\) 2.Nf3 Nc6 3.Bb5"), helv(300.0, 11.0, "1.e4 e5 \\(1...c5 2.Nf3\\) 2.Nf3 Nc6 3.Bb5")])
+}
+
+const PGN: &str = "[White \"Ruy\"]\n\n1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 *\n";
+
+/// List the conflicts, and whether the book was read for it.
+fn list_conflicts(h: &mut Harness<'static, PdfCraftApp>) -> bool {
+    h.state_mut().chess.job_scanned = None;
+    assert!(h.state_mut().execute(&egui::Context::default(), "chess.conflicts"));
+    h.run_steps(3);
+    h.state().chess.job_scanned.is_some()
+}
+
+fn store(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("pdfcraft-conflicts-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// The conflicts of every page in one list: a choice made in it is kept with the PGN, so it counts as
+/// decided there, in the errata and when the list is asked again; the errata's reading serves the
+/// list and the other way round. Show in PDF outlines the move on its page, and Save the list…
+/// writes the rows shown with their choice.
+#[test]
+fn the_conflicts_with_the_pgn_are_listed_and_decided_for_the_whole_book() {
+    let dir = store("list");
+    let csv = Path::new("out/conflicts.csv");
+    let (mut h, files) = harness(book_in_conflict(), ScriptedFiles::answering([Picked::Paths(vec![csv.to_path_buf()])]));
+    // Without a PGN there is nothing to be in conflict with: said, and nothing read.
+    assert!(!list_conflicts(&mut h));
+    assert_eq!(h.state().said().unwrap_or_default(), "This document keeps no book's PGN.");
+    let (_, id) = h.state().active_ids().unwrap();
+    h.state_mut().chess.book_pgns.use_folder(dir.clone());
+    h.state_mut().set_book_pgn(id, "book.pgn", PGN.as_bytes());
+    h.run_steps(4);
+
+    assert!(list(&mut h), "read for the errata");
+    h.get_by_label("To check: 2");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!list_conflicts(&mut h), "the errata's reading serves the conflicts");
+    h.get_by_label("Conflicts with the book's PGN");
+    h.get_by_label("To review (2)");
+    h.get_by_label("Decided (0)");
+    h.get_by_label("Show in PDF, p. 2 · 2.Nf3, the book's PGN plays 2.Nf3 from another position · Ruy");
+    shot(&mut h, "conflicts-dialog.png");
+
+    let (book, pgn) = ("Keep the book's move, p. 1 · 2.Nf3", "Use the PGN's move, p. 2 · 2.Nf3");
+    h.get_by_label(book).click();
+    h.run_steps(3);
+    h.get_by_label("To review (1)");
+    h.get_by_label("Decided (1)");
+    let decisions = |h: &Harness<'static, PdfCraftApp>| h.state().session.chess_book_pgn(id).unwrap().decisions.list.len();
+    assert_eq!(decisions(&h), 1);
+    // Those decided left out, the other is the one saved.
+    h.get_by_label("Decided (1)").click();
+    h.run_steps(2);
+    assert!(h.query_by_label(book).is_none());
+    h.get_by_label("Save the list…").click();
+    h.run_steps(4);
+    let text = String::from_utf8(files.file(csv).unwrap()).unwrap();
+    assert!(text.starts_with("\u{feff}page,page_label,move,printed,pgn_move,game,"), "{text}");
+    assert!(text.lines().count() == 2 && text.contains("\r\n2,2,2.,2.Nf3,2.Nf3,Ruy,") && text.ends_with(",text,\r\n"), "{text}");
+    assert_eq!(files.requests()[0].file_name.as_deref(), Some("book.conflicts.csv"));
+    h.get_by_label(pgn).click();
+    h.run_steps(3);
+    h.get_by_label("Decided (2)").click();
+    // The dialog grows back with its rows, and settles, before one is clicked.
+    h.run_steps(5);
+
+    h.get_by_label_contains("Show in PDF, p. 2").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Conflicts with the book's PGN").is_none(), "closed, to show the page");
+    let (page, rect, _) = h.state().views[0].session.flash.expect("the move is outlined");
+    assert!(page == 1 && rect[1] < 500.0 && rect[3] > 500.0, "{page} {rect:?}");
+    // The move kept as the book prints it is no erratum; the other is still one to check.
+    assert!(!list(&mut h));
+    h.get_by_label("To check: 1");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!list_conflicts(&mut h), "not read again for the choices made");
+    h.get_by_label("Decided (2)");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!((decisions(&h), h.state().session.get(id).unwrap().can_undo()), (2, None), "the document is not changed");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// From the Text tab's menu, where the PGN is; a book the PGN has whole says it has no conflict.
+#[test]
+fn a_book_without_conflicts_says_so() {
+    let dir = store("none");
+    let (mut h, _) = harness(pdf(&[helv(100.0, 11.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6")]), ScriptedFiles::answering([]));
+    let (_, id) = h.state().active_ids().unwrap();
+    h.state_mut().chess.book_pgns.use_folder(dir.clone());
+    h.state_mut().set_book_pgn(id, "book.pgn", PGN.as_bytes());
+    h.state_mut().choose_right_panel(Some(RightPanel::Chess));
+    h.run_steps(3);
+    h.get_by_label("Text").click();
+    h.run_steps(4);
+    h.get_by_label("More Text tab actions").click();
+    h.run_steps(2);
+    h.get_by_label("List conflicts with the book's PGN…").click();
+    h.run_steps(4);
+    h.get_by_label("No move of the book is in conflict with its PGN.");
+    let _ = std::fs::remove_dir_all(dir);
+}

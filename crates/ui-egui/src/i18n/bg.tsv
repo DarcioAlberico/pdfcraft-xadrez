@@ -1303,6 +1303,13 @@ the move's comment	Move comment	Коментар към хода
 	the book's PGN plays {move} from another position	PGN на книгата играе {move} от друга позиция
 	The document changed since it was read: list its errata again.	Документът се промени, откакто беше прочетен: изброете печатните му грешки отново.
 	Errata saved to {path}: {n}.	Печатните грешки са запазени в {path}: {n}.
+	List conflicts with the book's PGN…	Списък на конфликтите с PGN на книгата…
+	Reading was stopped: the conflicts were not listed.	Четенето беше спряно: конфликтите не са изброени.
+	The document changed since it was read: list its conflicts again.	Документът се промени, откакто беше прочетен: изброете конфликтите му отново.
+	Conflicts saved to {path}: {n}.	Конфликтите са запазени в {path}: {n}.
+	Conflicts with the book's PGN	Конфликти с PGN на книгата
+	Decided ({n})	Решени ({n})
+	No move of the book is in conflict with its PGN.	Никой ход от книгата не е в конфликт с нейния PGN.
 	Save the list…	Запазване на списъка…
 	The book's errata	Печатни грешки в книгата
 	Misprints: {n}	Печатни грешки: {n}

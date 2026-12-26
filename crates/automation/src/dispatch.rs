@@ -986,6 +986,8 @@ impl Automation {
             "chess_replace_diagram" => self.chess_replace_diagram(&a)?,
             "chess_document" => self.chess_document(&a)?,
             "chess_errata" => self.chess_errata(&a)?,
+            "chess_conflicts" => self.chess_conflicts(&a)?,
+            "chess_reference_decide" => self.chess_reference_decide(&a)?,
             "chess_add_lichess_links" => self.chess_add_lichess_links(&a)?,
             "chess_export_html" => self.chess_export_html(&a)?,
             "chess_export_epub" => self.chess_export_epub(&a)?,

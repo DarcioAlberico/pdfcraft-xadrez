@@ -1339,6 +1339,13 @@ the move's comment	Move comment	此着法的评论
 	the book's PGN plays {move} from another position	本书的 PGN 从另一局面走 {move}
 	The document changed since it was read: list its errata again.	文档在读取后已更改：请重新列出勘误。
 	Errata saved to {path}: {n}.	勘误已保存到 {path}：{n}。
+	List conflicts with the book's PGN…	列出与本书的 PGN 的冲突…
+	Reading was stopped: the conflicts were not listed.	已停止读取：未列出冲突。
+	The document changed since it was read: list its conflicts again.	文档在读取后已更改：请重新列出冲突。
+	Conflicts saved to {path}: {n}.	冲突已保存到 {path}：{n}。
+	Conflicts with the book's PGN	与本书的 PGN 的冲突
+	Decided ({n})	已决定（{n}）
+	No move of the book is in conflict with its PGN.	本书没有与其 PGN 冲突的着法。
 	Save the list…	保存列表…
 	The book's errata	本书的勘误
 	Misprints: {n}	印刷错误：{n}

@@ -1366,6 +1366,13 @@ the move's comment	Move comment	Komentar k potezi
 	the book's PGN plays {move} from another position	PGN knjige igra {move} iz druge pozicije
 	The document changed since it was read: list its errata again.	Dokument se je od branja spremenil: znova izpišite njegova errata.
 	Errata saved to {path}: {n}.	Errata shranjena v {path}: {n}.
+	List conflicts with the book's PGN…	Izpiši spore s PGN knjige …
+	Reading was stopped: the conflicts were not listed.	Branje je bilo ustavljeno: spori niso bili izpisani.
+	The document changed since it was read: list its conflicts again.	Dokument se je od branja spremenil: znova izpišite njegove spore.
+	Conflicts saved to {path}: {n}.	Spori shranjeni v {path}: {n}.
+	Conflicts with the book's PGN	Spori s PGN knjige
+	Decided ({n})	Odločeni ({n})
+	No move of the book is in conflict with its PGN.	Nobena poteza knjige ni v sporu z njenim PGN.
 	Save the list…	Shrani seznam …
 	The book's errata	Errata knjige
 	Misprints: {n}	Tiskovne napake: {n}

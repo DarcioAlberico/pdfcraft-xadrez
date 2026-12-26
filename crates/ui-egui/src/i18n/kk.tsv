@@ -1366,6 +1366,13 @@ the move's comment	Move comment	Жүріс түсініктемесі
 	the book's PGN plays {move} from another position	кітаптың PGN файлы {move} жүрісін басқа позициядан ойнайды
 	The document changed since it was read: list its errata again.	Құжат оқылғаннан кейін өзгерді: баспа қателерін қайта тізімдеңіз.
 	Errata saved to {path}: {n}.	Баспа қателері {path} ішіне сақталды: {n}.
+	List conflicts with the book's PGN…	Кітаптың PGN файлымен қайшылықтарды тізімдеу…
+	Reading was stopped: the conflicts were not listed.	Оқу тоқтатылды: қайшылықтар тізімделмеді.
+	The document changed since it was read: list its conflicts again.	Құжат оқылғаннан кейін өзгерді: қайшылықтарын қайта тізімдеңіз.
+	Conflicts saved to {path}: {n}.	Қайшылықтар {path} ішіне сақталды: {n}.
+	Conflicts with the book's PGN	Кітаптың PGN файлымен қайшылықтар
+	Decided ({n})	Шешілгендер ({n})
+	No move of the book is in conflict with its PGN.	Кітаптың бірде-бір жүрісі оның PGN файлымен қайшылықта емес.
 	Save the list…	Тізімді сақтау…
 	The book's errata	Кітаптың баспа қателері
 	Misprints: {n}	Баспа қателері: {n}

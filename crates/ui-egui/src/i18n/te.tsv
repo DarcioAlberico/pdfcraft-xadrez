@@ -1268,6 +1268,13 @@ the move's comment	Move comment	ఎత్తు వ్యాఖ్య
 	the book's PGN plays {move} from another position	పుస్తకం PGN {move} ను వేరే స్థితి నుండి ఆడుతుంది
 	The document changed since it was read: list its errata again.	చదివినప్పటి నుండి పత్రం మారింది: దాని అచ్చుతప్పులను మళ్లీ జాబితా చేయండి.
 	Errata saved to {path}: {n}.	అచ్చుతప్పులు {path}లో సేవ్ చేయబడ్డాయి: {n}.
+	List conflicts with the book's PGN…	పుస్తకం PGN తో వైరుధ్యాల జాబితా చూపించు…
+	Reading was stopped: the conflicts were not listed.	చదవడం ఆపబడింది: వైరుధ్యాల జాబితా చేయబడలేదు.
+	The document changed since it was read: list its conflicts again.	చదివినప్పటి నుండి పత్రం మారింది: దాని వైరుధ్యాలను మళ్లీ జాబితా చేయండి.
+	Conflicts saved to {path}: {n}.	వైరుధ్యాలు {path}లో సేవ్ చేయబడ్డాయి: {n}.
+	Conflicts with the book's PGN	పుస్తకం PGN తో వైరుధ్యాలు
+	Decided ({n})	నిర్ణయించినవి ({n})
+	No move of the book is in conflict with its PGN.	పుస్తకంలోని ఏ ఎత్తూ దాని PGN తో వైరుధ్యంలో లేదు.
 	Save the list…	జాబితాను సేవ్ చేయండి…
 	The book's errata	పుస్తకం అచ్చుతప్పులు
 	Misprints: {n}	అచ్చుతప్పులు: {n}

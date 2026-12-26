@@ -1374,6 +1374,13 @@ the move's comment	Move comment	Bình luận của nước đi
 	the book's PGN plays {move} from another position	PGN của sách đi {move} từ một thế cờ khác
 	The document changed since it was read: list its errata again.	Tài liệu đã thay đổi kể từ khi được đọc: hãy liệt kê lại lỗi in.
 	Errata saved to {path}: {n}.	Đã lưu lỗi in vào {path}: {n}.
+	List conflicts with the book's PGN…	Liệt kê xung đột với PGN của sách…
+	Reading was stopped: the conflicts were not listed.	Đã dừng đọc: chưa liệt kê xung đột.
+	The document changed since it was read: list its conflicts again.	Tài liệu đã thay đổi kể từ khi được đọc: hãy liệt kê lại các xung đột.
+	Conflicts saved to {path}: {n}.	Đã lưu các xung đột vào {path}: {n}.
+	Conflicts with the book's PGN	Xung đột với PGN của sách
+	Decided ({n})	Đã quyết định ({n})
+	No move of the book is in conflict with its PGN.	Không có nước đi nào của sách xung đột với PGN của nó.
 	Save the list…	Lưu danh sách…
 	The book's errata	Lỗi in của sách
 	Misprints: {n}	Lỗi in: {n}
