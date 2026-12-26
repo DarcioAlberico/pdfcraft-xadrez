@@ -73,6 +73,7 @@ mod javascript;
 mod knife;
 mod layer_actions;
 mod legacy_settings;
+mod link_actions;
 mod links;
 mod macos_localizations;
 mod marks;

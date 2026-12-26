@@ -2,7 +2,7 @@
 
 **Status:** uma correção em área do upstream (`crates/cos`) feita no fork, à espera da decisão D24 do `plano-analise-9.md` (levar ou não ao `storytold/pdfcraft` na próxima sincronização). Nada aqui foi enviado ao upstream.
 
-**Histórico de revisões:** 2026-12-25 — sincronização com o upstream `5843caa8`. 2026-12-24 — sincronização com o upstream `e8577e80` (0.23.1). 2026-11-11 — primeira versão, com o `/ID` dos documentos novos (plano A9, G1).
+**Histórico de revisões:** 2026-12-26 — sincronização com o upstream `a4a84089`. 2026-12-25 — sincronização com o upstream `5843caa8`. 2026-12-24 — sincronização com o upstream `e8577e80` (0.23.1). 2026-11-11 — primeira versão, com o `/ID` dos documentos novos (plano A9, G1).
 
 Cada nota diz o defeito, a correção no fork, o teste e o que o upstream veria de diferente. O fork não abre PR no upstream (o `upstream` tem push desativado, `blueprint.md` D3); a nota é o material para quem decidir levar.
 
@@ -38,3 +38,12 @@ Onze commits em quatro arquivos, sem conflito:
 - **Exportar tabelas (#7304):** `crates/export/src/layout.rs` — um parágrafo longe da tabela não entra mais nela como cabeçalho ou total.
 - **Texto vertical (#7280):** `crates/edit/src/text/rewrite.rs` — formatar só uma parte de uma coluna de texto vertical é recusado, em vez de desarrumar a coluna.
 - **Xadrez:** nenhum dos dois trechos é usado pela leitura dos livros nem pelas exportações do xadrez (o DOCX e o RTF delas saem de `reading_flow`).
+
+## Sincronização de 2026-12-26 (`5843caa8` → `a4a84089`, edição 1.4.1)
+
+129 commits (sem contar os merges) em 126 arquivos, três conflitos:
+
+- **`panels/side_panels.rs`, `set_shown`:** ficou a versão do upstream, com o caso do painel encaixado na borda do documento (#11133), e o fork continua a fechar a lista de lances junto da coluna em que ela está (`chess_dock::close_moves_with`), agora antes dos dois modos de fechar.
+- **`crates/edit/src/tests.rs`** e **`parity/acrobat-features.toml`:** os dois lados acrescentaram; ficaram os dois.
+- **Leitura das fontes:** `crates/fonts/src/pdf.rs` mudou a procura do glifo nas fontes não simbólicas com tabela Mac Roman (#10000). É o trecho que a leitura dos livros usa; ver a comparação abaixo.
+- **Leitura dos livros comparada:** @@CMP@@
