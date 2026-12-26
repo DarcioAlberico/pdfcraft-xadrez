@@ -1341,6 +1341,7 @@ the move's comment	Move comment	A lépés megjegyzése
 	Where the reading and the book disagree: the mistake may be the reading's.	Ahol az olvasás és a könyv eltér: a hiba az olvasásé is lehet.
 	Pages with no text to read: {n}	Olvasható szöveg nélküli oldalak: {n}
 	No misprint and nothing to check was found in the book.	A könyvben nem található nyomdahiba, és nincs ellenőrizendő sem.
+	page read by OCR	OCR-rel olvasott oldal
 	More board actions	További táblaműveletek
 	Back to the moves	Vissza a lépésekhez
 	Back to the moves (Esc)	Vissza a lépésekhez (Esc)

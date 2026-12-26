@@ -1346,6 +1346,7 @@ the move's comment	Move comment	此着法的评论
 	Where the reading and the book disagree: the mistake may be the reading's.	读取结果与本书不一致之处：错误可能出自读取。
 	Pages with no text to read: {n}	没有可读文本的页面：{n}
 	No misprint and nothing to check was found in the book.	未在本书中发现印刷错误或需要核对之处。
+	page read by OCR	页面由 OCR 读取
 	More board actions	更多棋盘操作
 	Back to the moves	返回着法
 	Back to the moves (Esc)	返回着法 (Esc)

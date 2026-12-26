@@ -1373,6 +1373,7 @@ the move's comment	Move comment	Жүріс түсініктемесі
 	Where the reading and the book disagree: the mistake may be the reading's.	Оқылған мәтін мен кітап сәйкес келмейтін жерлер: қате оқудан болуы мүмкін.
 	Pages with no text to read: {n}	Оқитын мәтіні жоқ беттер: {n}
 	No misprint and nothing to check was found in the book.	Кітаптан баспа қатесі де, тексеретін ештеңе де табылмады.
+	page read by OCR	бет OCR арқылы оқылды
 	More board actions	Тақтаның басқа әрекеттері
 	Back to the moves	Жүрістерге оралу
 	Back to the moves (Esc)	Жүрістерге оралу (Esc)

@@ -1296,10 +1296,19 @@ impl PdfCraftApp {
         let mode = self.chess_origin(id).ocr_mode();
         let book = self.chess_cipher(id);
         let settings = self.chess_scan_settings();
+        self.show_chess_progress();
         self.start_chess_job(id, JobKind::Bookmarks { stamp }, move |s, id, ctl| {
             let options = OcrOptions::new(mode).with_book(book.as_ref());
             JobDone::Outline(read_whole_book(s, id, pages, &settings, &options, ctl))
         });
+    }
+
+    /// Show the Chess column, where a whole book's reading says how far it is and has its Stop: asked
+    /// from the menu with the column closed, nothing else would say the book is being read.
+    fn show_chess_progress(&mut self) {
+        if self.right() != Some(crate::RightPanel::Chess) && !self.chess_window_detached() {
+            self.choose_right_panel(Some(crate::RightPanel::Chess));
+        }
     }
 
     /// Chess ▸ List the book's errata… (plan A9-N19): read every page of the active document as
@@ -1327,6 +1336,7 @@ impl PdfCraftApp {
         let mode = self.chess_origin(id).ocr_mode();
         let book = self.chess_cipher(id);
         let settings = self.chess_scan_settings();
+        self.show_chess_progress();
         self.start_chess_job(id, JobKind::Errata { key: Box::new(key) }, move |s, id, ctl| {
             let options = OcrOptions::new(mode).with_book(book.as_ref());
             let mut read = read_whole_book(s, id, pages, &settings, &options, ctl);

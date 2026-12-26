@@ -1275,6 +1275,7 @@ the move's comment	Move comment	ఎత్తు వ్యాఖ్య
 	Where the reading and the book disagree: the mistake may be the reading's.	చదివినది, పుస్తకం ఏకీభవించని చోట్లు: తప్పు చదవడంలోనిది కావచ్చు.
 	Pages with no text to read: {n}	చదవడానికి వచనం లేని పేజీలు: {n}
 	No misprint and nothing to check was found in the book.	పుస్తకంలో అచ్చుతప్పు గానీ, తనిఖీ చేయాల్సినది గానీ కనబడలేదు.
+	page read by OCR	పేజీ OCR ద్వారా చదవబడింది
 	Chapters	అధ్యాయాలు
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	అధ్యాయాలు: {chapters} · ఆటలు: {games} · అభ్యాసాలు: {exercises}
 	Chess OCR failed: {e}	చదరంగం OCR విఫలమైంది: {e}

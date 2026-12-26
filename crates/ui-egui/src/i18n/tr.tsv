@@ -1342,6 +1342,7 @@ the move's comment	Move comment	Hamlenin yorumu
 	Where the reading and the book disagree: the mistake may be the reading's.	Okuma ile kitabın uyuşmadığı yerler: hata okumadan kaynaklanıyor olabilir.
 	Pages with no text to read: {n}	Okunacak metni olmayan sayfalar: {n}
 	No misprint and nothing to check was found in the book.	Kitapta baskı hatası veya denetlenecek bir şey bulunamadı.
+	page read by OCR	sayfa OCR ile okundu
 	More board actions	Diğer tahta eylemleri
 	Back to the moves	Hamlelere dön
 	Back to the moves (Esc)	Hamlelere dön (Esc)

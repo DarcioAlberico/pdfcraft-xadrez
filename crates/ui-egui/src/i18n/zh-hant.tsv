@@ -1247,6 +1247,7 @@ the move's comment	Move comment	此著法的評論
 	Where the reading and the book disagree: the mistake may be the reading's.	讀取結果與本書不一致之處：錯誤可能出自讀取。
 	Pages with no text to read: {n}	沒有可讀文字的頁面：{n}
 	No misprint and nothing to check was found in the book.	未在本書中發現印刷錯誤或需要核對之處。
+	page read by OCR	頁面由 OCR 讀取
 	Chapters	章節
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	章節：{chapters} · 對局：{games} · 習題：{exercises}
 	Chess OCR failed: {e}	西洋棋 OCR 失敗：{e}

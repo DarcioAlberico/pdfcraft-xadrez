@@ -1346,6 +1346,7 @@ the move's comment	Move comment	Коментар до ходу
 	Where the reading and the book disagree: the mistake may be the reading's.	Де читання і книга розходяться: помилка може бути в читанні.
 	Pages with no text to read: {n}	Сторінки без тексту для читання: {n}
 	No misprint and nothing to check was found in the book.	У книзі не знайдено ні друкарських помилок, ні місць для перевірки.
+	page read by OCR	сторінку прочитано за допомогою OCR
 	More board actions	Інші дії з дошкою
 	Back to the moves	Назад до ходів
 	Back to the moves (Esc)	Назад до ходів (Esc)
