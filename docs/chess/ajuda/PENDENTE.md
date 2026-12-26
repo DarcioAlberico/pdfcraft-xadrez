@@ -6,4 +6,4 @@ Cada passo do plano A9 (`../plano-analise-9.md`) que muda algo visível corrige 
 
 | Passo | PR | Capítulo da ajuda | O que mudou |
 |---|---|---|---|
-| Erratas do livro no app (A9-N19) | — | 3 (o menu **Mais ações de xadrez**) | O texto já está nos dois HTML; faltam refazer os dois PDFs, a figura `05-mais-acoes.png` / `05-more-actions.png` (o menu ganhou **Listar as erratas do livro…**) e uma figura do diálogo. |
+| Erratas do livro no app (A9-N19) | #473 | 3 (o menu **Mais ações de xadrez**) | O texto já está nos dois HTML; faltam refazer os dois PDFs, a figura `05-mais-acoes.png` / `05-more-actions.png` (o menu ganhou **Listar as erratas do livro…**) e uma figura do diálogo. |
