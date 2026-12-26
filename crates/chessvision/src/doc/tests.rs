@@ -428,6 +428,32 @@ fn a_caption_that_is_the_open_games_next_move_is_played() {
 }
 
 #[test]
+fn a_caption_goes_back_to_the_move_its_diagram_shows() {
+    // Two answers to 2.Nf3, each with 3.Bb5; the diagram after the second line's analysis is of
+    // the first line (after `2...Nc6 3.Bb5`), though the second can play the caption's move too.
+    let first = "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1";
+    let read = |fen: &str, after: &str| {
+        let text = page_text(vec![
+            line(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6"),
+            line(34.0, "2...d6 3.Bb5+ c6"),
+            line(230.0, "Position after: 3.Bb5"),
+            line(250.0, after),
+        ]);
+        build_page(&input(0, &text, &[reading(0, 60.0, fen, true, true)], &[], &[]))
+    };
+    let doc = read(first, "3...Nf6 4.O-O");
+    assert!(moves(&doc.pages[0]).iter().all(|(_, s)| *s == MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+    assert_eq!(doc.games.len(), 1);
+    let written = pgn::write_game(&doc.games[0].score);
+    assert!(written.contains("3. Bb5 a6 (3... Nf6 4. O-O)"), "{written}");
+    // The second line's own diagram: the reading stays on it.
+    let second = "rnbqkbnr/ppp2ppp/3p4/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 1";
+    let written = pgn::write_game(&read(second, "3...Nd7 4.O-O").games[0].score);
+    assert!(written.contains("3... Nd7 4. O-O"), "{written}");
+    assert!(written.contains("2... d6 3. Bb5+ c6"), "{written}");
+}
+
+#[test]
 fn a_caption_needs_its_cue_its_piece_in_place_and_an_agreeing_side() {
     let fen = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 1";
     let caption = |words: &str, assumed: bool| {

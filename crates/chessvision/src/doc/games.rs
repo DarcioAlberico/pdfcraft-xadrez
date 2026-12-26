@@ -33,6 +33,9 @@
 //!   (White to move at 12 after `11...Ba6`), and is [`MoveStatus::Caption`]. A reading whose side
 //!   was not assumed and says otherwise keeps its side, and the move is read as any other; so is
 //!   one the open game can play (a diagram reprinting the game's position names its next move).
+//!   When the diagram shows a move the open game already has, and the caption names it, the game
+//!   goes on from that move, whichever line was read last ([`shown_move`]): the diagram says which
+//!   of the lines the caption repeats the move of.
 //! - **Trust.** Only an accepted reading is trusted (blueprint §2). A legal reading that did not
 //!   pass the gate (including one the decoder repaired) still seeds its game, so its moves are
 //!   checked against the best position there is, but the game is marked untrusted and flagged
@@ -1517,6 +1520,30 @@ fn after_caption(seed: &Seed, number: MoveNumber, san: &San) -> Option<Seed> {
     Some(Seed { fen: Some(Fen::from(after)), side_assumed: false, ..seed.clone() })
 }
 
+/// The move of `score` that `fen` shows just played and a caption names as `san`, numbered
+/// `number`. When it was read more than once, the one played where `line` reads the caption, else
+/// the last one read. `None` when the game does not have the move yet.
+fn shown_move(score: &GameScore, line: &Line, fen: &Fen, number: MoveNumber, san: &San) -> Option<usize> {
+    let shown = fen.placement_key();
+    let shows = |b: &Board| Fen::from_board(b).placement_key() == shown;
+    // The position after `san` played after move `at` is the diagram's.
+    let leads = |at: Option<usize>| {
+        score.board_after(at).is_some_and(|mut b| {
+            let Ok(mv) = san.to_move(&b) else { return false };
+            b.try_play(mv).is_ok() && shows(&b)
+        })
+    };
+    let ply = ply_of(number);
+    let is_it = |i: &usize| {
+        score.nodes.get(*i).is_some_and(|node| node.ply == ply && score.board_after(Some(*i)).is_some_and(|b| shows(&b)) && leads(node.parent))
+    };
+    let here = match decide(score, line, Some(number)) {
+        Decision::Play(at) => score.children(at).iter().copied().find(is_it),
+        _ => None,
+    };
+    here.or_else(|| (0..score.nodes.len()).rev().find(is_it))
+}
+
 /// A printed move as the walker's rules see it (plan A9-L9): the move, and what the text before
 /// it left (prose words and the last of them, a lone ellipsis, a separator).
 struct MoveSeen<'a> {
@@ -1532,6 +1559,8 @@ struct MoveSeen<'a> {
     separator: Separator,
     /// A rule put the move on the bold line ([`Placement::BoldLine`]).
     on_bold_line: bool,
+    /// It is a caption's, and names the move its diagram shows ([`Walker::go_to_shown`]).
+    captioned: bool,
 }
 
 impl<'a> MoveSeen<'a> {
@@ -1547,6 +1576,7 @@ impl<'a> MoveSeen<'a> {
             ellipsis: false,
             separator: Separator::None,
             on_bold_line: false,
+            captioned: false,
         }
     }
 }
@@ -1721,7 +1751,10 @@ fn played(game: &mut Game, open: &mut Open, gi: usize, seen: &MoveSeen, at: Opti
     if let Some(line) = open.lines.last_mut() {
         *line = Line { cursor: Some(node), moved: true, skipped: 0, last_ok: true, ..Line::default() };
     }
-    if open.lines.len() == 1 {
+    if seen.captioned {
+        // Read before: the caption's weight is the caption's, not the book's main line.
+        open.strayed = open.bold_tip != Some(node);
+    } else if open.lines.len() == 1 {
         weigh_main_line(game, open, node, bold);
     }
     let n = game.score.nodes.get(node);
@@ -1819,6 +1852,25 @@ impl Walker {
         self.open.as_ref().is_some_and(|open| {
             self.games.get(open.game).is_some_and(|game| open.lines.last().is_some_and(|line| playable(&game.score, line, number, san)))
         })
+    }
+
+    /// Take the line being read to the move the waiting diagram shows and its caption names,
+    /// numbered `number` ([`shown_move`]), when the open game has it. Whether it does.
+    /// Not inside a bracket: what follows there is that variation's.
+    fn go_to_shown(&mut self, number: Option<MoveNumber>, san: &San) -> bool {
+        let (Anchor::Seed(seed), Some(n)) = (&self.anchor, number) else { return false };
+        let (Some(fen), Some(open)) = (seed.fen.as_ref(), self.open.as_mut()) else { return false };
+        let Some(game) = self.games.get(open.game) else { return false };
+        let [line] = open.lines.as_mut_slice() else { return false };
+        let Some(node) = shown_move(&game.score, line, fen, n, san) else { return false };
+        *line = Line {
+            cursor: Some(node),
+            moved: true,
+            pending: std::mem::take(&mut line.pending),
+            after_variations: line.after_variations,
+            ..Line::default()
+        };
+        true
     }
 
     /// Whether a game is being read.
@@ -2293,7 +2345,9 @@ impl Walker {
         seen.prose_word = self.prose_word.take();
         seen.ellipsis = std::mem::take(&mut self.ellipsis);
         seen.separator = std::mem::take(&mut self.separator);
-        for rule in MOVE_RULES {
+        // The diagram said where the move is: no rule moves the line elsewhere.
+        let rules: &[MoveRule] = if seen.captioned { &[] } else { &MOVE_RULES };
+        for rule in rules {
             let placement = match self.open.as_ref().and_then(|open| Some((open, self.games.get(open.game)?))) {
                 Some((open, game)) => rule(&RuleInput { rules: self.rules, fragment: self.fragment, score: &game.score, open, seen: &seen }),
                 None => return MoveOutcome::status(MoveStatus::Unchecked),
@@ -2328,6 +2382,7 @@ impl Walker {
         // The move a "position after" caption names: not played, it settles the diagram's side
         // and number. Its cue is the diagram's caption, not text of a game.
         let cued = std::mem::take(&mut self.caption) && !self.fragment;
+        seen.captioned = cued && self.go_to_shown(number, san);
         let open_plays = cued && self.open_plays(number, san);
         if cued
             && !open_plays
