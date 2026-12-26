@@ -1194,6 +1194,8 @@ castling	long	uzun
 	You chose the book's PGN's move: its game is the one to follow here.	Kitabın PGN'inin hamlesini seçtiniz: burada onun oyunu geçerli.
 	Use the PGN's move	PGN'in hamlesini kullan
 	Keep the book's move	Kitabın hamlesini koru
+	Undo the choice	Seçimi geri al
+	The choice was not undone: {e}	Seçim geri alınamadı: {e}
 	The choice was not kept: {e}	Seçim saklanmadı: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} bu PDF'nin yanında: Satranç paneli onu kitabın PGN'i olarak kullanmayı öneriyor.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} bu PDF'nin yanında. Kitabın PGN'i olarak kullanılsın mı?

@@ -1236,6 +1236,8 @@ castling	long	طويل
 	You chose the book's PGN's move: its game is the one to follow here.	اخترت نقلة PGN الكتاب: مباراته هي المعتمدة هنا.
 	Use the PGN's move	استخدام نقلة PGN
 	Keep the book's move	الاحتفاظ بنقلة الكتاب
+	Undo the choice	التراجع عن الاختيار
+	The choice was not undone: {e}	تعذّر التراجع عن الاختيار: {e}
 	The choice was not kept: {e}	لم يُحفظ الاختيار: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} بجانب ملف PDF هذا: تعرض لوحة الشطرنج استخدامه بوصفه PGN الكتاب.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} بجانب ملف PDF هذا. هل تستخدمه بوصفه PGN الكتاب؟

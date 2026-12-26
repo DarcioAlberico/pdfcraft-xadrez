@@ -1132,6 +1132,8 @@ castling	long	długa
 	You chose the book's PGN's move: its game is the one to follow here.	Wybrano posunięcie z PGN książki: tu obowiązuje jego partia.
 	Use the PGN's move	Użyj posunięcia z PGN
 	Keep the book's move	Zachowaj posunięcie z książki
+	Undo the choice	Cofnij wybór
+	The choice was not undone: {e}	Nie cofnięto wyboru: {e}
 	The choice was not kept: {e}	Wybór nie został zachowany: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} leży obok tego PDF: panel Szachy proponuje użycie go jako PGN książki.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} leży obok tego PDF. Użyć go jako PGN książki?

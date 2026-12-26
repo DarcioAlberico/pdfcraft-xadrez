@@ -1205,6 +1205,8 @@ castling	long	grand
 	You chose the book's PGN's move: its game is the one to follow here.	Vous avez choisi le coup du PGN du livre : c'est sa partie qui compte ici.
 	Use the PGN's move	Utiliser le coup du PGN
 	Keep the book's move	Garder le coup du livre
+	Undo the choice	Annuler le choix
+	The choice was not undone: {e}	Le choix n'a pas été annulé : {e}
 	The choice was not kept: {e}	Le choix n'a pas été conservé : {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} se trouve à côté de ce PDF : le panneau Échecs propose de l'utiliser comme PGN du livre.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} se trouve à côté de ce PDF. L'utiliser comme PGN du livre ?

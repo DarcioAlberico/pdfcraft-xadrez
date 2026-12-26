@@ -1198,6 +1198,8 @@ castling	long	довга
 	You chose the book's PGN's move: its game is the one to follow here.	Ви вибрали хід із PGN книги: тут діє його партія.
 	Use the PGN's move	Узяти хід із PGN
 	Keep the book's move	Залишити хід книги
+	Undo the choice	Скасувати вибір
+	The choice was not undone: {e}	Вибір не скасовано: {e}
 	The choice was not kept: {e}	Вибір не збережено: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} лежить поруч із цим PDF: панель «Шахи» пропонує використати його як PGN книги.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} лежить поруч із цим PDF. Використати його як PGN книги?

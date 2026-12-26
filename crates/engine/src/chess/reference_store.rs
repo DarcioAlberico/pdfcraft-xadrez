@@ -34,6 +34,12 @@
 //! same move. A save as another file keeps them. A decision that can't be read is left out and
 //! counted, the others kept.
 //!
+//! **A choice undone, and which of two stands.** A decision keeps when it was made (`made`, seconds
+//! since 1970, always past the one it replaces), and one undone is remembered with when it was
+//! (`undone`): two copies of a document's file are merged by it, the later standing, so a choice
+//! changed or undone here is not brought back by the file of the name before, which is merged in at
+//! every reading and never written. A decision made before `made` was kept is older than any with it.
+//!
 //! **A page read differently** (plan A9-L1b, §2.6, §2.10). A new reading may cut a page into other
 //! blocks (A9-L1a, L3), so a move's place changes. Each decision also keeps its move's ordinal
 //! among the page's moves printed the same (`ordinal`), and is found on the page as read now by
@@ -110,6 +116,11 @@ pub struct Decision {
     /// which stands for the move by its own SAN.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pgn_san: Option<String>,
+    /// When it was made (or undone, in [`ReferenceFile::undone`]), in seconds since 1970, past the
+    /// one it replaced: which of two copies' choices stands. `None` in a decision made before it
+    /// was kept, which is older than any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<u64>,
     /// Fields a later build of this version wrote, kept as they are while the decision is.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -121,7 +132,13 @@ impl Decision {
     pub fn new(at: MoveAt, san: String, san_read: String, pgn_san: String, choice: Choice) -> Decision {
         let san_read = Some(san_read).filter(|s| !s.is_empty());
         let pgn_san = Some(pgn_san).filter(|s| !s.is_empty());
-        Decision { at, san, san_read, ordinal: None, choice, pgn_san, other: Map::new() }
+        Decision { at, san, san_read, ordinal: None, choice, pgn_san, made: None, other: Map::new() }
+    }
+
+    /// This decision, made at `at` (seconds since 1970).
+    pub fn made_at(mut self, at: u64) -> Decision {
+        self.made = Some(at);
+        self
     }
 
     /// This decision with its move's ordinal on `page`, the page it is made on as read now
@@ -219,6 +236,7 @@ fn rematch(decisions: &mut [Decision], page: &ChessPage) -> usize {
         let Some(m) = move_on(page, at).filter(|m| m.read_san().len() <= MAX_SAN) else { continue };
         let placed = Decision {
             pgn_san: d.pgn_san.clone(),
+            made: d.made,
             other: d.other.clone(),
             ..Decision::new(at, d.san.clone(), m.read_san().to_owned(), String::new(), d.choice).placed_on(page)
         };
@@ -228,6 +246,21 @@ fn rematch(decisions: &mut [Decision], page: &ChessPage) -> usize {
         }
     }
     changed
+}
+
+/// Take `d`, undone, among those `undone`, the later where its move was undone before; past
+/// [`MAX_DECISIONS`] the oldest goes.
+fn remember_undone(undone: &mut Vec<Decision>, d: Decision) {
+    if undone.iter().any(|u| u.same_move(&d) && u.made >= d.made) {
+        return;
+    }
+    undone.retain(|u| !u.same_move(&d));
+    if undone.len() >= MAX_DECISIONS
+        && let Some(oldest) = undone.iter().enumerate().min_by_key(|(_, u)| u.made).map(|(i, _)| i)
+    {
+        undone.remove(oldest);
+    }
+    undone.push(d);
 }
 
 /// A document's decisions as kept, to find on its pages as read (plan A9-L1b, §2.6): the
@@ -404,6 +437,9 @@ pub struct ReferenceFile {
     pub removed: Option<u64>,
     /// The user's decisions on moves in conflict with the PGN (R6e).
     pub decisions: Vec<Decision>,
+    /// The decisions undone ([`ReferenceFile::undo`]), as they were kept, each with when it was
+    /// undone ([`Decision::made`]): another copy's, older, does not bring them back.
+    pub undone: Vec<Decision>,
     /// The reading of the newest build that wrote the file (`doc::READER_VERSION`, plan A9 §2.10,
     /// L1b); 0 for a file written before it was kept. A file a later reading wrote is read only
     /// here, and none of its decisions is applied ([`Decisions::on_page`]): their places and
@@ -436,6 +472,8 @@ struct Written<'a> {
     removed: Option<u64>,
     #[serde(skip_serializing_if = "<[Decision]>::is_empty")]
     decisions: &'a [Decision],
+    #[serde(skip_serializing_if = "<[Decision]>::is_empty")]
+    undone: &'a [Decision],
     reader_version: u32,
     #[serde(flatten)]
     other: &'a Map<String, Value>,
@@ -451,6 +489,7 @@ impl ReferenceFile {
             pgn: None,
             removed: None,
             decisions: Vec::new(),
+            undone: Vec::new(),
             reader_version: READER_VERSION,
             other: Map::new(),
         }
@@ -537,7 +576,14 @@ impl ReferenceFile {
         let decisions: Vec<Decision> =
             decisions.into_iter().filter_map(|v| serde_json::from_value::<Decision>(v).ok()).filter(Decision::names_a_move).collect();
         let skipped = total.saturating_sub(decisions.len());
-        Ok((ReferenceFile { format: FORMAT.into(), version: VERSION, doc, pgn, removed, decisions, reader_version, other: fields }, skipped))
+        // One that can't be read only leaves its choice to another copy: not counted.
+        let undone = match fields.remove("undone") {
+            Some(Value::Array(list)) => list,
+            _ => Vec::new(),
+        };
+        let undone = undone.into_iter().take(MAX_DECISIONS).filter_map(|v| serde_json::from_value::<Decision>(v).ok()).filter(Decision::names_a_move);
+        let undone = undone.collect();
+        Ok((ReferenceFile { format: FORMAT.into(), version: VERSION, doc, pgn, removed, decisions, undone, reader_version, other: fields }, skipped))
     }
 
     /// Take the decisions made on `page` to their moves in its reading now (plan A9-L1b, §2.6):
@@ -546,17 +592,34 @@ impl ReferenceFile {
         rematch(&mut self.decisions, page)
     }
 
-    /// Keep `decision` in place of the one on the same move. Refused past [`MAX_DECISIONS`].
-    pub fn decide(&mut self, decision: Decision) -> Result<(), ReferenceStoreError> {
+    /// Keep `decision` in place of the one on the same move, and made after it whatever the clock
+    /// says. Refused past [`MAX_DECISIONS`].
+    pub fn decide(&mut self, mut decision: Decision) -> Result<(), ReferenceStoreError> {
         if !decision.names_a_move() {
             return Err(ReferenceStoreError::NoMove);
         }
+        let before = self.decisions.iter().chain(&self.undone).filter(|d| d.same_move(&decision)).filter_map(|d| d.made).max();
+        decision.made = decision.made.max(before.map(|t| t.saturating_add(1)));
         self.decisions.retain(|d| !d.same_move(&decision));
         if self.decisions.len() >= MAX_DECISIONS {
             return Err(ReferenceStoreError::TooManyDecisions);
         }
         self.decisions.push(decision);
         Ok(())
+    }
+
+    /// Undo the choice made on the move at `at` of `page`, as read now, at `now` (seconds since
+    /// 1970): every decision found there ([`Decision::find`]; an earlier one is not to show in its
+    /// place) goes to those undone. How many there were.
+    pub fn undo(&mut self, page: &ChessPage, at: MoveAt, now: u64) -> usize {
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.decisions).into_iter().partition(|d| d.find(page) == Some(at));
+        self.decisions = kept;
+        let n = gone.len();
+        for d in gone {
+            let made = d.made.map_or(now, |t| now.max(t.saturating_add(1)));
+            remember_undone(&mut self.undone, d.made_at(made));
+        }
+        n
     }
 
     /// Keep `pgn` in place of the PGN kept. The decisions stay (decision D25): with the same PGN
@@ -578,6 +641,7 @@ impl ReferenceFile {
         if had {
             self.removed = Some(at);
             self.decisions.clear();
+            self.undone.clear();
         }
         had
     }
@@ -589,8 +653,9 @@ impl ReferenceFile {
 
     /// Take `theirs` in (the file of the name before plan A9-G3a, or another copy): the PGN kept
     /// or removed the later wins (a tie keeps this one's). While a PGN is kept, each side's
-    /// decisions are kept (decision D25: they outlive a change of PGN), the winner's where both
-    /// decided on a move; a removal the later takes them all away.
+    /// decisions are kept (decision D25: they outlive a change of PGN), the later made where both
+    /// decided on a move (the winner's, when neither says), but for those the other side undid
+    /// since; a removal the later takes them all away.
     pub fn merge(&mut self, theirs: &ReferenceFile) {
         let (mut first, mut second) = (self.decisions.clone(), theirs.decisions.clone());
         if theirs.changed_at() > self.changed_at() {
@@ -601,17 +666,25 @@ impl ReferenceFile {
         if self.pgn.is_none() {
             if self.removed.is_some() {
                 self.decisions.clear();
+                self.undone.clear();
             }
             return;
         }
+        for d in &theirs.undone {
+            remember_undone(&mut self.undone, d.clone());
+        }
         for d in second {
-            if first.len() >= MAX_DECISIONS {
-                break;
-            }
-            if !first.iter().any(|kept| kept.same_move(&d)) {
+            if let Some(kept) = first.iter_mut().find(|kept| kept.same_move(&d)) {
+                if d.made > kept.made {
+                    *kept = d;
+                }
+            } else if first.len() < MAX_DECISIONS {
                 first.push(d);
             }
         }
+        first.retain(|d| !self.undone.iter().any(|u| u.same_move(d) && u.made > d.made));
+        // The later made last: the one that stands when a page's reading finds two on one move.
+        first.sort_by_key(|d| d.made);
         self.decisions = first;
     }
 
@@ -624,6 +697,7 @@ impl ReferenceFile {
             pgn: self.pgn.as_ref(),
             removed: self.removed,
             decisions: &self.decisions,
+            undone: &self.undone,
             // This build's reading wrote it (a later reading's file is never written here).
             reader_version: READER_VERSION,
             other: &self.other,
@@ -778,6 +852,24 @@ impl<B: StoreBackend> DocStore<Reference, B> {
             f.decide(decision)
         })?;
         Ok(l)
+    }
+
+    /// Undo the choice made on the move at `at` of `page`, as read now, at `now` (seconds since
+    /// 1970; [`ReferenceFile::undo`]): the file as kept, and whether there was one. With none,
+    /// nothing is written; refused as [`Self::decide`] is.
+    pub fn undo(&self, keys: &DocKeys, pages: usize, page: &ChessPage, at: MoveAt, now: u64) -> Result<(bool, Loaded), ReferenceStoreError> {
+        let kept = self.load(keys, pages)?;
+        if let Some(v) = kept.newer {
+            return Err(ReferenceStoreError::Newer(v));
+        }
+        if kept.file.pgn.is_none() {
+            return Err(ReferenceStoreError::NoPgn);
+        }
+        if !kept.file.decisions.iter().any(|d| d.find(page) == Some(at)) {
+            return Ok((false, kept));
+        }
+        let (n, l) = self.update(keys, pages, |f| Ok::<_, ReferenceStoreError>(f.undo(page, at, now)))?;
+        Ok((n > 0, l))
     }
 
     /// Take the decisions made on `page`, as read now, to their moves there and write them (plan

@@ -1109,6 +1109,14 @@ fn the_conflicts_with_the_books_pgn_are_listed_and_decided() {
         (&json!(0), &json!(0), &json!(1), &json!([])),
         "{review:#}"
     );
+    // Undone, it is to review again, and its row an erratum again; undone twice, there was none.
+    let undone = ok(&mut a, "chess_reference_decide", place("none"));
+    assert_eq!((&undone["choice"], &undone["undone"], &undone["decisions"]), (&Value::Null, &json!(true), &json!(0)), "{undone:#}");
+    assert_eq!(ok(&mut a, "chess_reference_decide", place("none"))["undone"], false);
+    let list = ok(&mut a, "chess_conflicts", json!({ "doc": doc, "lang": "en" }));
+    assert_eq!((&list["review"], &list["decided"], &list["conflicts"][0]["choice"]), (&json!(1), &json!(0), &Value::Null), "{list:#}");
+    assert_eq!(ok(&mut a, "chess_errata", json!({ "doc": doc, "lang": "en" }))["rows"], 1);
+    ok(&mut a, "chess_reference_decide", place("pgn"));
     // To a file inside the root, never outside.
     ok(&mut a, "chess_conflicts", json!({ "doc": doc, "lang": "en", "format": "markdown", "out": "conflicts.md", "title": "Line" }));
     let md = std::fs::read_to_string(root.join("conflicts.md")).unwrap();

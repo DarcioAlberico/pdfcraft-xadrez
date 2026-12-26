@@ -1213,6 +1213,8 @@ castling	long	lang
 	You chose the book's PGN's move: its game is the one to follow here.	Sie haben den Zug der PGN des Buchs gewählt: deren Partie gilt hier.
 	Use the PGN's move	Zug der PGN übernehmen
 	Keep the book's move	Zug des Buchs behalten
+	Undo the choice	Auswahl rückgängig machen
+	The choice was not undone: {e}	Die Auswahl wurde nicht rückgängig gemacht: {e}
 	The choice was not kept: {e}	Die Wahl wurde nicht gespeichert: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} liegt neben diesem PDF: Der Schach-Bereich bietet an, sie als PGN des Buchs zu verwenden.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} liegt neben diesem PDF. Als PGN des Buchs verwenden?

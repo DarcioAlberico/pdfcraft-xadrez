@@ -6,7 +6,7 @@
 //! The reading is the errata's ([`crate::chess_errata_ui`]): made for one list, it serves the other
 //! while the book is unchanged. A row says the move and its page, the PGN's move and the game that
 //! plays it, and has the user's choice (**Use the PGN's move** or **Keep the book's move**, kept with
-//! the PGN as the Text tab's menu keeps it) and **Show in PDF**, which closes the dialog. Two boxes
+//! the PGN as the Text tab's menu keeps it; **Undo** takes it back) and **Show in PDF**, which closes the dialog. Two boxes
 //! leave out the rows to review or those decided; **Save the list…** writes the rows shown.
 
 use std::sync::Arc;
@@ -48,7 +48,8 @@ impl BookConflicts {
 /// What was clicked in a row.
 enum Clicked {
     Show,
-    Choose(Choice),
+    /// The choice made, or `None` to undo it.
+    Choose(Option<Choice>),
 }
 
 impl PdfCraftApp {
@@ -75,8 +76,8 @@ impl PdfCraftApp {
         };
     }
 
-    /// Keep `choice` for row `i` of the list.
-    fn choose_conflict(&mut self, list: &BookConflicts, i: usize, choice: Choice) {
+    /// Keep `choice` (`None`: undo the one made) for row `i` of the list.
+    fn choose_conflict(&mut self, list: &BookConflicts, i: usize, choice: Option<Choice>) {
         let Some(at) = list.rows.get(i).map(|c| c.row.at) else { return };
         let Some(m) = at.find(&list.read) else { return };
         let page = list.read.pages.iter().find(|p| p.index == at.page);
@@ -113,7 +114,8 @@ pub(crate) fn prompt(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let t = crate::theme::Tokens::get(ctx);
     let (mut save, mut close, mut clicked) = (false, false, None);
     let shown = crate::widgets::show_titled_modal(ctx, "chess-conflicts", tl!("Conflicts with the book's PGN"), |ui| {
-        ui.set_max_width(520.0);
+        // Wide enough for the two choices and Undo in the language with the longest (Greek).
+        ui.set_max_width(550.0);
         let decided = list.rows.iter().filter(|c| c.choice.is_some()).count();
         let review = list.rows.len().saturating_sub(decided);
         ui.horizontal_wrapped(|ui| {
@@ -210,7 +212,15 @@ fn row(app: &PdfCraftApp, ui: &mut egui::Ui, t: &crate::theme::Tokens, doc: DocI
                     let name = format!("{label}, {head}");
                     radio.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, &name));
                     if radio.clicked() && !selected {
-                        clicked = Some(Clicked::Choose(choice));
+                        clicked = Some(Clicked::Choose(Some(choice)));
+                    }
+                }
+                if c.choice.is_some() {
+                    let undo = ui.button(tl!("Undo"));
+                    let name = format!("{}, {head}", tl!("Undo the choice"));
+                    undo.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                    if undo.clicked() {
+                        clicked = Some(Clicked::Choose(None));
                     }
                 }
             });

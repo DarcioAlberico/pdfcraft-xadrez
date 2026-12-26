@@ -1173,6 +1173,8 @@ castling	long	పెద్ద
 	You chose the book's PGN's move: its game is the one to follow here.	మీరు పుస్తకం PGN ఎత్తును ఎంచుకున్నారు: ఇక్కడ దాని ఆటే చెల్లుతుంది.
 	Use the PGN's move	PGN ఎత్తును ఉపయోగించండి
 	Keep the book's move	పుస్తకం ఎత్తును ఉంచండి
+	Undo the choice	ఎంపికను రద్దు చేయి
+	The choice was not undone: {e}	ఎంపిక రద్దు కాలేదు: {e}
 	The choice was not kept: {e}	ఎంపిక భద్రపరచబడలేదు: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} ఈ PDF పక్కన ఉంది: చదరంగం ప్యానెల్ దాన్ని పుస్తకం PGN గా ఉపయోగించమని సూచిస్తుంది.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} ఈ PDF పక్కన ఉంది. దాన్ని పుస్తకం PGN గా ఉపయోగించాలా?

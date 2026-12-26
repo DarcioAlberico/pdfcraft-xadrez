@@ -1239,6 +1239,8 @@ castling	long	ilgoji
 	You chose the book's PGN's move: its game is the one to follow here.	Pasirinkote knygos PGN ėjimą: čia galioja jo partija.
 	Use the PGN's move	Naudoti PGN ėjimą
 	Keep the book's move	Palikti knygos ėjimą
+	Undo the choice	Atšaukti pasirinkimą
+	The choice was not undone: {e}	Pasirinkimas neatšauktas: {e}
 	The choice was not kept: {e}	Pasirinkimas neišsaugotas: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} yra šalia šio PDF: Šachmatų skydelis siūlo jį naudoti kaip knygos PGN.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} yra šalia šio PDF. Naudoti jį kaip knygos PGN?

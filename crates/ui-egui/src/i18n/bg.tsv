@@ -1162,6 +1162,8 @@ castling	long	дълга
 	You chose the book's PGN's move: its game is the one to follow here.	Избрахте хода от PGN на книгата: тук важи неговата партия.
 	Use the PGN's move	Използване на хода от PGN
 	Keep the book's move	Запазване на хода от книгата
+	Undo the choice	Отмяна на избора
+	The choice was not undone: {e}	Изборът не беше отменен: {e}
 	The choice was not kept: {e}	Изборът не беше запазен: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} е до този PDF: панелът „Шах“ предлага да се използва като PGN на книгата.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} е до този PDF. Да се използва ли като PGN на книгата?

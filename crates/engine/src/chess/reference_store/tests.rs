@@ -189,7 +189,16 @@ fn a_saved_document_keeps_its_pgn_under_its_new_keys() {
 }
 
 fn decision(inline: u32, choice: Choice) -> Decision {
-    Decision { at: MoveAt { page: 2, block: 1, inline }, san: "Bb5".into(), san_read: None, ordinal: None, choice, pgn_san: None, other: Map::new() }
+    Decision {
+        at: MoveAt { page: 2, block: 1, inline },
+        san: "Bb5".into(),
+        san_read: None,
+        ordinal: None,
+        choice,
+        pgn_san: None,
+        made: None,
+        other: Map::new(),
+    }
 }
 
 /// Every move counts as one the PGN has.
@@ -800,6 +809,82 @@ fn a_merge_keeps_both_sides_decisions_across_pgns() {
     gone.remove(300);
     merged.merge(&gone);
     assert_eq!((merged.pgn.is_none(), merged.decisions.len()), (true, 0));
+}
+
+/// The choices on the moves of `page`, in reading order.
+fn shown(file: &ReferenceFile, page: &ChessPage) -> Vec<(u32, u32, Choice)> {
+    let mut found: Vec<_> = Decisions::of(file).on_page(page).found.iter().map(|(at, c)| (at.block, at.inline, *c)).collect();
+    found.sort_by_key(|(b, i, _)| (*b, *i));
+    found
+}
+
+/// A choice undone stays undone: over the file of the name before, merged in at every reading, and
+/// with the page cut into other blocks since; only its move's, and one made again stands. With no
+/// choice on the move, or no PGN, nothing is written.
+#[test]
+fn a_choice_undone_is_not_brought_back_by_the_file_of_the_name_before() {
+    let dir = temp_dir("undo");
+    let store = DirStore::new(&dir);
+    let at = |block: u32, inline: u32| MoveAt { page: 1, block, inline };
+    let before = page(1, &[&[Some(("Nf3", "Nf3")), Some(("Nf3", "Nf3")), Some(("e4", "e4"))]]);
+    assert!(matches!(store.undo(&keys(), 10, &before, at(0, 0), 500), Err(ReferenceStoreError::NoPgn)));
+    assert!(!dir.exists(), "nothing written");
+    let made = |at: MoveAt, choice: Choice| Decision::new(at, "Nf3".into(), "Nf3".into(), "Nf3".into(), choice);
+    let mut theirs = ReferenceFile::new(DocRecord::new(&keys(), 10), kept_at(PGN, 100));
+    theirs.decide(made(at(0, 0), Choice::Book).placed_on(&before)).unwrap();
+    theirs.decide(made(at(0, 1), Choice::Book).placed_on(&before)).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(name_before(&keys())), theirs.to_bytes().unwrap()).unwrap();
+
+    // The page read otherwise now, and its choices taken to their moves there.
+    let now = page(1, &[&[None], &[Some(("Nf3", "Nf3")), Some(("Nf3", "Nf3")), Some(("e4", "e4"))]]);
+    store.rematch(&keys(), 10, &now).unwrap().expect("moved");
+    let read = || store.load(&keys(), 10).unwrap().file;
+    assert_eq!(shown(&read(), &now), [(1, 0, Choice::Book), (1, 1, Choice::Book)]);
+    let (undone, l) = store.undo(&keys(), 10, &now, at(1, 0), 500).unwrap();
+    assert!(undone);
+    assert_eq!(shown(&l.file, &now), [(1, 1, Choice::Book)]);
+    assert_eq!(shown(&read(), &now), [(1, 1, Choice::Book)], "not brought back");
+    let written = folder(&dir);
+    assert!(!store.undo(&keys(), 10, &now, at(1, 0), 600).unwrap().0, "none to undo");
+    assert!(!store.undo(&keys(), 10, &now, at(1, 2), 600).unwrap().0);
+    assert_eq!(folder(&dir), written, "nothing written");
+    // Made again, with a clock set back since: it stands, and so does changing the other.
+    store.decide(&keys(), 10, made(at(1, 0), Choice::Pgn).made_at(5).placed_on(&now), Some(&now)).unwrap();
+    store.decide(&keys(), 10, made(at(1, 1), Choice::Pgn).made_at(5).placed_on(&now), Some(&now)).unwrap();
+    assert_eq!(shown(&read(), &now), [(1, 0, Choice::Pgn), (1, 1, Choice::Pgn)]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Changes held in memory while another writer had the folder are merged in later, into what it
+/// has: a choice changed or undone meanwhile stands, whichever side the merge starts from. The
+/// undone go with the PGN when it is removed.
+#[test]
+fn the_later_of_two_copies_choices_stands() {
+    let p = page(1, &[&[Some(("Nf3", "Nf3")), Some(("e4", "e4")), Some(("d4", "d4"))]]);
+    let made = |i: u32, san: &str, choice: Choice, t: u64| {
+        Decision::new(MoveAt { page: 1, block: 0, inline: i }, san.into(), san.into(), san.into(), choice).made_at(t).placed_on(&p)
+    };
+    let mut kept_there = ReferenceFile::new(DocRecord::new(&keys(), 10), kept_at(PGN, 100));
+    kept_there.decide(made(0, "Nf3", Choice::Book, 200)).unwrap();
+    kept_there.decide(made(1, "e4", Choice::Book, 200)).unwrap();
+    kept_there.decide(made(2, "d4", Choice::Book, 200)).unwrap();
+    let mut held = kept_there.clone();
+    held.decide(made(0, "Nf3", Choice::Pgn, 200)).unwrap();
+    assert_eq!(held.undo(&p, MoveAt { page: 1, block: 0, inline: 1 }, 200), 1, "in the same second");
+    for (mut a, b) in [(kept_there.clone(), held.clone()), (held.clone(), kept_there.clone())] {
+        a.merge(&b);
+        assert_eq!(shown(&a, &p), [(0, 0, Choice::Pgn), (0, 2, Choice::Book)]);
+        let Read::File(back) = ReferenceFile::read(&a.to_bytes().unwrap()) else { panic!("read back") };
+        assert_eq!(back, a);
+    }
+    held.remove(300);
+    assert!(held.undone.is_empty());
+    // Undone entries that can't be read are left out, and the file is still read.
+    let bytes = kept_there.to_bytes().unwrap();
+    let odd = String::from_utf8(bytes).unwrap().replacen("\"decisions\":", "\"undone\":[1,{\"page\":-1}],\"decisions\":", 1);
+    let Parsed::File { file, skipped: 0 } = ReferenceFile::parse(odd.as_bytes()) else { panic!("read") };
+    assert_eq!((file.undone.len(), file.decisions.len()), (0, 3));
 }
 
 #[allow(dead_code)]

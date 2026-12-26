@@ -1193,6 +1193,8 @@ castling	long	hosszú
 	You chose the book's PGN's move: its game is the one to follow here.	A könyv PGN-jének lépését választotta: itt annak játszmája érvényes.
 	Use the PGN's move	A PGN lépésének használata
 	Keep the book's move	A könyv lépésének megtartása
+	Undo the choice	A választás visszavonása
+	The choice was not undone: {e}	A választás visszavonása nem sikerült: {e}
 	The choice was not kept: {e}	A választás nem lett tárolva: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	A(z) {name} a PDF mellett van: a Sakk panel felajánlja, hogy a könyv PGN-jeként használja.
 	{name} sits beside this PDF. Use it as the book's PGN?	A(z) {name} a PDF mellett van. Használja a könyv PGN-jeként?
