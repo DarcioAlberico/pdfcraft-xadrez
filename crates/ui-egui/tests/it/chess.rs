@@ -1454,6 +1454,7 @@ fn a_move_in_conflict_with_the_pgn_takes_the_users_choice() {
         h.get_by_label_contains("1 in conflict (1 to review).");
         right_click_contains(&mut h, "f3");
         assert!(h.query_by_label("Keep the book's move").is_some());
+        assert!(h.query_by_label("Undo the choice").is_none(), "none made yet");
         h.get_by_label("Use the PGN's move").click();
         h.run_steps(3);
         h.get_by_label_contains("1 in conflict (0 to review).");
@@ -1463,9 +1464,17 @@ fn a_move_in_conflict_with_the_pgn_takes_the_users_choice() {
         h.run_steps(3);
         h.get_by_label_contains("1 in conflict (0 to review).");
     }
-    // Opened again, the choice is found with the PGN.
+    // Opened again, the choice is found with the PGN; undone, it is to review, then and after.
+    {
+        let mut h = book_pgn_harness("chapter.pdf", None, pdf.clone(), dir.join("reference"));
+        h.get_by_label_contains("1 in conflict (0 to review).");
+        right_click_contains(&mut h, "f3");
+        h.get_by_label("Undo the choice").click();
+        h.run_steps(3);
+        h.get_by_label_contains("1 in conflict (1 to review).");
+    }
     let h = book_pgn_harness("chapter.pdf", None, pdf, dir.join("reference"));
-    h.get_by_label_contains("1 in conflict (0 to review).");
+    h.get_by_label_contains("1 in conflict (1 to review).");
     let _ = std::fs::remove_dir_all(dir);
 }
 

@@ -1160,6 +1160,8 @@ castling	long	μεγάλο
 	You chose the book's PGN's move: its game is the one to follow here.	Επιλέξατε την κίνηση του PGN του βιβλίου: εδώ ισχύει η παρτίδα του.
 	Use the PGN's move	Χρήση της κίνησης του PGN
 	Keep the book's move	Διατήρηση της κίνησης του βιβλίου
+	Undo the choice	Αναίρεση της επιλογής
+	The choice was not undone: {e}	Η επιλογή δεν αναιρέθηκε: {e}
 	The choice was not kept: {e}	Η επιλογή δεν φυλάχτηκε: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	Το {name} βρίσκεται δίπλα σε αυτό το PDF: ο πίνακας Σκάκι προτείνει να χρησιμοποιηθεί ως PGN του βιβλίου.
 	{name} sits beside this PDF. Use it as the book's PGN?	Το {name} βρίσκεται δίπλα σε αυτό το PDF. Να χρησιμοποιηθεί ως PGN του βιβλίου;

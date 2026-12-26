@@ -1167,6 +1167,8 @@ castling	long	длинная
 	You chose the book's PGN's move: its game is the one to follow here.	Вы выбрали ход из PGN книги: здесь действует его партия.
 	Use the PGN's move	Взять ход из PGN
 	Keep the book's move	Оставить ход книги
+	Undo the choice	Отменить выбор
+	The choice was not undone: {e}	Выбор не отменён: {e}
 	The choice was not kept: {e}	Выбор не сохранён: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} лежит рядом с этим PDF: панель «Шахматы» предлагает использовать его как PGN книги.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} лежит рядом с этим PDF. Использовать его как PGN книги?

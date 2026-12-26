@@ -1145,6 +1145,8 @@ castling	long	長
 	You chose the book's PGN's move: its game is the one to follow here.	你選擇了本書 PGN 的著法：此處以其對局為準。
 	Use the PGN's move	使用 PGN 的著法
 	Keep the book's move	保留書中的著法
+	Undo the choice	復原選擇
+	The choice was not undone: {e}	未能復原選擇：{e}
 	The choice was not kept: {e}	未能儲存選擇：{e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} 位於此 PDF 旁：西洋棋面板可將其用作本書的 PGN。
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} 位於此 PDF 旁。要將其用作本書的 PGN 嗎？

@@ -1211,6 +1211,8 @@ castling	long	lungo
 	You chose the book's PGN's move: its game is the one to follow here.	Hai scelto la mossa del PGN del libro: vale la sua partita qui.
 	Use the PGN's move	Usa la mossa del PGN
 	Keep the book's move	Tieni la mossa del libro
+	Undo the choice	Annulla la scelta
+	The choice was not undone: {e}	La scelta non è stata annullata: {e}
 	The choice was not kept: {e}	La scelta non è stata salvata: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} è accanto a questo PDF: il pannello Scacchi propone di usarlo come PGN del libro.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} è accanto a questo PDF. Usarlo come PGN del libro?

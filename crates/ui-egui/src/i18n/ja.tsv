@@ -1204,6 +1204,8 @@ castling	long	ロング
 	You chose the book's PGN's move: its game is the one to follow here.	本の PGN の手を選びました。ここではその対局に従います。
 	Use the PGN's move	PGN の手を使う
 	Keep the book's move	本の手を残す
+	Undo the choice	選択を取り消す
+	The choice was not undone: {e}	選択を取り消せませんでした: {e}
 	The choice was not kept: {e}	選択を保存できませんでした: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} がこの PDF の隣にあります。チェス パネルで本の PGN として使えます。
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} がこの PDF の隣にあります。本の PGN として使いますか?

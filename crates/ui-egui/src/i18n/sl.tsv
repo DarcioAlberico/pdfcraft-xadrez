@@ -1225,6 +1225,8 @@ castling	long	dolga
 	You chose the book's PGN's move: its game is the one to follow here.	Izbrali ste potezo iz PGN knjige: tu velja njegova partija.
 	Use the PGN's move	Uporabi potezo iz PGN
 	Keep the book's move	Obdrži potezo iz knjige
+	Undo the choice	Razveljavi izbiro
+	The choice was not undone: {e}	Izbira ni bila razveljavljena: {e}
 	The choice was not kept: {e}	Izbira ni bila shranjena: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} je ob tem PDF: plošča Šah ponuja, da ga uporabite kot PGN knjige.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} je ob tem PDF. Ga uporabim kot PGN knjige?

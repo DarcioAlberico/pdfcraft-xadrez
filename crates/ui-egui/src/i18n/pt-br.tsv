@@ -1211,6 +1211,8 @@ castling	long	longo
 	You chose the book's PGN's move: its game is the one to follow here.	Você escolheu o lance do PGN do livro: a partida dele é a que vale aqui.
 	Use the PGN's move	Usar o lance do PGN
 	Keep the book's move	Manter o lance do livro
+	Undo the choice	Desfazer a escolha
+	The choice was not undone: {e}	A escolha não foi desfeita: {e}
 	The choice was not kept: {e}	A escolha não foi guardada: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} está ao lado deste PDF: o painel Xadrez oferece usá-lo como PGN do livro.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} está ao lado deste PDF. Usá-lo como PGN do livro?

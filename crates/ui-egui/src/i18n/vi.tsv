@@ -1233,6 +1233,8 @@ castling	long	xa
 	You chose the book's PGN's move: its game is the one to follow here.	Bạn đã chọn nước của PGN sách: ván cờ của nó là ván áp dụng ở đây.
 	Use the PGN's move	Dùng nước của PGN
 	Keep the book's move	Giữ nước của sách
+	Undo the choice	Hoàn tác lựa chọn
+	The choice was not undone: {e}	Chưa hoàn tác được lựa chọn: {e}
 	The choice was not kept: {e}	Lựa chọn chưa được lưu: {e}
 	{name} sits beside this PDF: the Chess panel offers to use it as the book's PGN.	{name} nằm cạnh PDF này: bảng Cờ vua đề nghị dùng nó làm PGN của sách.
 	{name} sits beside this PDF. Use it as the book's PGN?	{name} nằm cạnh PDF này. Dùng nó làm PGN của sách?

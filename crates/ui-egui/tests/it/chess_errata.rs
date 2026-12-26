@@ -291,6 +291,37 @@ fn the_conflicts_with_the_pgn_are_listed_and_decided_for_the_whole_book() {
     h.get_by_label("Decided (1)");
     let decisions = |h: &Harness<'static, PdfCraftApp>| h.state().session.chess_book_pgn(id).unwrap().decisions.list.len();
     assert_eq!(decisions(&h), 1);
+    shot(&mut h, "conflicts-decided.png");
+    // The choice and its Undo fit under Show in PDF, however long a language says them.
+    // (Those with the chess texts, but for Telugu: the fonts of the tests have none of its letters.)
+    for lang in [
+        "ar", "bg", "cs", "de", "el", "es", "fr", "hu", "it", "ja", "kk", "lt", "pl", "pt-br", "ru", "sl", "tr", "uk", "vi", "zh-hans", "zh-hant",
+        "en",
+    ] {
+        h.state_mut().set_option(&egui::Context::default(), "language", lang).unwrap();
+        h.run_steps(4);
+        let rects = |role| h.get_all_by_role(role).map(|n| n.rect()).collect::<Vec<_>>();
+        let radio = rects(egui::accesskit::Role::RadioButton).into_iter().min_by(|a, b| a.min.y.total_cmp(&b.min.y)).expect(lang);
+        let buttons = rects(egui::accesskit::Role::Button);
+        let show = buttons.iter().filter(|r| r.max.y < radio.min.y && r.min.y > radio.min.y - 70.0 && r.intersects(radio.expand(600.0)));
+        let show = show.map(|r| (r.min.x, r.max.x)).max_by(|a, b| a.1.total_cmp(&b.1)).expect(lang);
+        let undo = buttons.iter().filter(|r| (r.center().y - radio.center().y).abs() < 6.0 && r.min.x > radio.max.x);
+        let undo = undo.min_by(|a, b| a.min.x.total_cmp(&b.min.x)).expect(lang);
+        assert!(undo.width() > 20.0 && undo.max.x <= show.1 + 1.0, "{lang}: {undo:?} past {show:?}");
+        if ["de", "el", "ar"].contains(&lang) {
+            shot(&mut h, &format!("conflicts-decided-{lang}.png"));
+        }
+    }
+    // Undone in its row, it is to review again; then made again.
+    let undo = "Undo the choice, p. 1 · 2.Nf3";
+    h.get_by_label(undo).click();
+    h.run_steps(3);
+    h.get_by_label("To review (2)");
+    assert!(h.query_by_label(undo).is_none(), "only where there is a choice");
+    assert_eq!(decisions(&h), 0);
+    h.get_by_label(book).click();
+    h.run_steps(3);
+    assert_eq!(decisions(&h), 1);
     // Those decided left out, the other is the one saved.
     h.get_by_label("Decided (1)").click();
     h.run_steps(2);

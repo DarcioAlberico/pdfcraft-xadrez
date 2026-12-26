@@ -87,6 +87,12 @@ impl UiStore<Reference> {
         self.change(write, keys, pages, |place| in_store!(place, s => s.decide(keys, pages, decision, page)).map_err(|e| e.to_string()))
     }
 
+    fn undo(&mut self, write: bool, keys: &DocKeys, pages: usize, page: &ChessPage, at: MoveAt) -> Result<Loaded, String> {
+        self.change(write, keys, pages, |place| {
+            in_store!(place, s => s.undo(keys, pages, page, at, now())).map(|(_, l)| l).map_err(|e| e.to_string())
+        })
+    }
+
     /// The decisions made on `page` taken to its moves as read now (plan A9-L1b); nothing is
     /// written when none moved, nor while what was saved before is still to be kept aside (the
     /// next reading tries again).
@@ -731,29 +737,46 @@ impl PdfCraftApp {
         let _ = name;
     }
 
-    /// Keep the user's choice for the move at `at` printed `san`, in conflict with the active
+    /// Keep the user's choice (`None`: undo it) for the move at `at` printed `san`, in conflict with the active
     /// document's book's PGN (R6e): the book's move stands, or the PGN's is the one to follow. It
     /// keeps the move's ordinal on the page the Text tab read, so a later reading finds it (plan
     /// A9-L1b).
-    pub(crate) fn decide_book_move(&mut self, at: MoveAt, san: String, san_read: String, choice: Choice) {
+    pub(crate) fn decide_book_move(&mut self, at: MoveAt, san: String, san_read: String, choice: Option<Choice>) {
         let Some((_, id)) = self.active_ids() else { return };
         // The page as the Text tab read it: the move's ordinal there finds it in a later reading.
         let page = self.chess.text_of(id).and_then(|t| t.chess.pages.iter().find(|p| p.index == at.page)).cloned();
         self.keep_book_decision(id, page.as_ref(), at, san, san_read, choice);
     }
 
-    /// Keep the choice for the move at `at` of document `id`, on `page` as it was read
-    /// ([`Self::decide_book_move`]).
-    pub(crate) fn keep_book_decision(&mut self, id: DocId, page: Option<&ChessPage>, at: MoveAt, san: String, san_read: String, choice: Choice) {
+    /// Keep the choice (`None`: undo it) for the move at `at` of document `id`, on `page` as it was
+    /// read ([`Self::decide_book_move`]).
+    pub(crate) fn keep_book_decision(
+        &mut self,
+        id: DocId,
+        page: Option<&ChessPage>,
+        at: MoveAt,
+        san: String,
+        san_read: String,
+        choice: Option<Choice>,
+    ) {
         let Some(doc) = self.session.get(id) else { return };
         let (keys, pages) = (doc.doc_keys(), doc.info.pages.len());
         // The PGN's move it is in conflict with, as the PGN writes it (plan A9-G4, R6-10).
         let pgn_san = page.and_then(|p| self.conflict_pgn_move(id, p, at)).unwrap_or_default();
-        let mut decision = Decision::new(at, san, san_read, pgn_san, choice);
-        if let Some(page) = page {
-            decision = decision.placed_on(page);
-        }
-        let decided = self.book_pgn_place(id).and_then(|write| self.chess.book_pgns.store.decide(write, &keys, pages, decision, page));
+        let place = self.book_pgn_place(id);
+        let store = &mut self.chess.book_pgns.store;
+        let decided = match (choice, page) {
+            (Some(choice), _) => {
+                let mut decision = Decision::new(at, san, san_read, pgn_san, choice).made_at(now());
+                if let Some(page) = page {
+                    decision = decision.placed_on(page);
+                }
+                place.and_then(|write| store.decide(write, &keys, pages, decision, page))
+            }
+            (None, Some(page)) => place.and_then(|write| store.undo(write, &keys, pages, page, at)),
+            // The page is no longer read: no choice of it is shown to undo.
+            (None, None) => return,
+        };
         match decided {
             Ok(loaded) => {
                 self.say_book_pgn_set_aside(&loaded);
@@ -762,7 +785,10 @@ impl PdfCraftApp {
                     self.session.set_chess_book_pgn(id, Some(pgn));
                 }
             }
-            Err(e) => self.post_error(crate::i18n::fmt(tl!("The choice was not kept: {e}"), &[("e", &e)])),
+            Err(e) => {
+                let said = if choice.is_some() { tl!("The choice was not kept: {e}") } else { tl!("The choice was not undone: {e}") };
+                self.post_error(crate::i18n::fmt(said, &[("e", &e)]));
+            }
         }
     }
 

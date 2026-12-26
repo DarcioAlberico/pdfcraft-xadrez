@@ -333,8 +333,8 @@ pub enum TextAction {
     PgnGameAt { game: usize, page: Option<usize> },
     /// List conflicts with the book's PGN…, of the whole book.
     Conflicts,
-    /// The user's choice for a move in conflict with the PGN (R6e).
-    Decide { at: MoveAt, san: String, san_read: String, choice: pdfcraft_engine::chess::reference_store::Choice },
+    /// The user's choice for a move in conflict with the PGN (R6e); `None` undoes it.
+    Decide { at: MoveAt, san: String, san_read: String, choice: Option<pdfcraft_engine::chess::reference_store::Choice> },
     /// Chess ▸ Check with the engine… (plan A9-N17b; desktop only).
     CheckWithEngine,
     /// Continue the document's check that stopped: only the positions it had not asked.
@@ -693,9 +693,13 @@ fn move_menu(ui: &mut egui::Ui, v: &MoveView, m: &MoveInline) -> Option<TextActi
         ui.separator();
         for (c, label) in [(Choice::Pgn, tl!("Use the PGN's move")), (Choice::Book, tl!("Keep the book's move"))] {
             if v.choice != Some(c) && ui.button(label).clicked() {
-                action = Some(TextAction::Decide { at: v.at, san: m.san.clone(), san_read: m.read_san().to_owned(), choice: c });
+                action = Some(TextAction::Decide { at: v.at, san: m.san.clone(), san_read: m.read_san().to_owned(), choice: Some(c) });
                 ui.close();
             }
+        }
+        if v.choice.is_some() && ui.button(tl!("Undo the choice")).clicked() {
+            action = Some(TextAction::Decide { at: v.at, san: m.san.clone(), san_read: m.read_san().to_owned(), choice: None });
+            ui.close();
         }
     }
     action

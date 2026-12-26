@@ -2,7 +2,7 @@
 //! does, links them to the book's PGN and lists every move the PGN plays from another position
 //! (`pdfcraft_engine::chess::conflicts`), with the user's choice where one was made; as rows to go
 //! through, or as CSV or Markdown, inline or to a file confined to `--root`.
-//! `chess_reference_decide` keeps a choice for one of them, as the app's menu and list do.
+//! `chess_reference_decide` keeps or undoes a choice for one of them, as the app's menu and list do.
 
 use pdfcraft_engine::DocId;
 use pdfcraft_engine::chess::conflicts::{self, Conflict};
@@ -134,9 +134,12 @@ impl Automation {
         Ok(result)
     }
 
-    /// `chess_reference_decide`: keep the choice for a move in conflict with the book's PGN.
+    /// `chess_reference_decide`: keep the choice for a move in conflict with the book's PGN, or undo it.
     pub(crate) fn chess_reference_decide(&mut self, a: &Args) -> Result<Value> {
-        let choice = Choice::from_name(a.str("choice")?).ok_or_else(|| Args::wrong("choice", "\"book\" or \"pgn\""))?;
+        let choice = match a.str("choice")? {
+            "none" => None,
+            name => Some(Choice::from_name(name).ok_or_else(|| Args::wrong("choice", "\"book\", \"pgn\" or \"none\""))?),
+        };
         let store = self.reference_store(a)?;
         let id = self.doc(a)?.id;
         self.may_keep(a, id)?;
@@ -153,20 +156,24 @@ impl Automation {
             ));
         };
         let pgn_san = conflict.row.pgn.and_then(|n| l.pgn.index.san(n)).unwrap_or_default().to_owned();
-        let mut decision = Decision::new(at, m.san.clone(), m.read_san().to_owned(), pgn_san, choice);
-        let read = doc.pages.iter().find(|p| p.index == at.page);
-        if let Some(read) = read {
-            decision = decision.placed_on(read);
-        }
+        let read = doc.pages.iter().find(|p| p.index == at.page).ok_or_else(|| failed("the page was not read"))?;
         let (keys, pages) = self.reference_keys(id)?;
-        let kept = store.decide(&keys, pages, decision, read).map_err(failed)?;
+        let now = crate::chess_reference::now();
+        let (undone, kept) = match choice {
+            Some(choice) => {
+                let decision = Decision::new(at, m.san.clone(), m.read_san().to_owned(), pgn_san, choice).made_at(now).placed_on(read);
+                (false, store.decide(&keys, pages, decision, Some(read)).map_err(failed)?)
+            }
+            None => store.undo(&keys, pages, read, at, now).map_err(failed)?,
+        };
         Ok(json!({
             "page": u64::from(at.page).saturating_add(1),
             "block": at.block,
             "inline": at.inline,
             "printed": conflict.row.printed,
             "pgn_move": conflict.row.expected,
-            "choice": choice.name(),
+            "choice": choice.map(Choice::name),
+            "undone": undone,
             "decisions": kept.file.decisions.len(),
             "file": kept.name,
         }))
