@@ -46,4 +46,4 @@ Onze commits em quatro arquivos, sem conflito:
 - **`panels/side_panels.rs`, `set_shown`:** ficou a versão do upstream, com o caso do painel encaixado na borda do documento (#11133), e o fork continua a fechar a lista de lances junto da coluna em que ela está (`chess_dock::close_moves_with`), agora antes dos dois modos de fechar.
 - **`crates/edit/src/tests.rs`** e **`parity/acrobat-features.toml`:** os dois lados acrescentaram; ficaram os dois.
 - **Leitura das fontes:** `crates/fonts/src/pdf.rs` mudou a procura do glifo nas fontes não simbólicas com tabela Mac Roman (#10000). É o trecho que a leitura dos livros usa; ver a comparação abaixo.
-- **Leitura dos livros comparada:** @@CMP@@
+- **Leitura dos livros comparada:** 16 páginas do meio de cada um dos 38 livros do `bench38`, na 1.4.0 e nesta (`chess_document`, sem as cifras, correções e PGNs guardados): os 38 documentos e os 38 PGNs saem iguais byte a byte (608 páginas, 21.128 lances válidos, 489 marcados, 852 diagramas).
