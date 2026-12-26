@@ -428,6 +428,81 @@ fn a_caption_that_is_the_open_games_next_move_is_played() {
 }
 
 #[test]
+fn a_caption_goes_back_to_the_move_its_diagram_shows() {
+    // Two answers to 2.Nf3, each with 3.Bb5; the diagram after the second line's analysis is of
+    // the first line (after `2...Nc6 3.Bb5`), though the second can play the caption's move too.
+    let first = "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1";
+    let read = |fen: &str, after: &str| {
+        let text = page_text(vec![
+            line(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6"),
+            line(34.0, "2...d6 3.Bb5+ c6"),
+            line(230.0, "Position after: 3.Bb5"),
+            line(250.0, after),
+        ]);
+        build_page(&input(0, &text, &[reading(0, 60.0, fen, true, true)], &[], &[]))
+    };
+    let doc = read(first, "3...Nf6 4.O-O");
+    assert!(moves(&doc.pages[0]).iter().all(|(_, s)| *s == MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+    assert_eq!(doc.games.len(), 1);
+    let written = pgn::write_game(&doc.games[0].score);
+    assert!(written.contains("3. Bb5 a6 (3... Nf6 4. O-O)"), "{written}");
+    // The second line's own diagram: the reading stays on it.
+    let second = "rnbqkbnr/ppp2ppp/3p4/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 1";
+    let written = pgn::write_game(&read(second, "3...Nd7 4.O-O").games[0].score);
+    assert!(written.contains("3... Nd7 4. O-O"), "{written}");
+    assert!(written.contains("2... d6 3. Bb5+ c6"), "{written}");
+}
+
+#[test]
+fn a_labelled_line_starts_where_the_others_of_its_group_do() {
+    let read = |lines: &[&str]| {
+        let lines = lines.iter().zip(0u8..).map(|(l, i)| line(20.0 + 14.0 * f32::from(i), l)).collect();
+        let doc = build_page(&input(0, &page_text(lines), &[], &[], &[]));
+        assert!(moves(&doc.pages[0]).iter().all(|(_, s)| *s == MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+        assert_eq!(doc.games.len(), 1);
+        // The moves alone: what the lines are, not the labels and words in their comments.
+        let written = pgn::write_game(&doc.games[0].score);
+        let moves = written.split_once("\n\n").map_or("", |(_, m)| m);
+        let bare: Vec<&str> = moves.split('{').map(|part| part.rsplit('}').next().unwrap_or_default()).collect();
+        bare.concat().split_whitespace().collect::<Vec<_>>().join(" ").replace(" )", ")")
+    };
+    // After `B1)` the text goes back to `A)`'s line, from which `B2)`'s 3...Nf6 is no answer to
+    // 3.Bb5; and `C)` goes back past all of them.
+    let written =
+        read(&["1.e4 e5", "A) 2.Nc3 Nf6", "B) 2.Nf3 Nc6 3.Bb5", "B1) 3...a6 4.Ba4 d6 while 3.Bc4 Bc5", "B2) 3...Nf6 4.O-O", "C) 2.Bc4 Nf6"]);
+    assert_eq!(written, "1. e4 e5 2. Nc3 (2. Nf3 Nc6 3. Bb5 3... a6 (3... Nf6 4. O-O) 4. Ba4 d6) (2. Bc4 Nf6) 2... Nf6 3. Bc4 Bc5 *");
+    // A list of the lines, then each under its heading.
+    let written = read(&["1.e4 e5 2.Nf3 and now A) 2...Nc6 or B) 2...d6", "A) 2...Nc6 3.Bb5 a6", "B) 2...d6 3.d4"]);
+    assert!(written.contains("2... Nc6 (2... d6 3. d4) 3. Bb5 a6"), "{written}");
+    // Another part's `A)` starts its own group: its `B)` is not the first part's.
+    let written = read(&["1.e4 e5", "A) 2.Nc3 Nf6", "B) 2.Nf3 Nc6 3.Bb5 a6 4.Ba4", "A) 4...Nf6 5.O-O", "B) 4...d6 5.O-O"]);
+    assert!(written.contains("4... Nf6 (4... d6 5. O-O) 5. O-O"), "{written}");
+}
+
+#[test]
+fn a_label_says_its_group() {
+    for (label, group) in [("A", ("(A)", true)), ("C", ("(A)", false)), ("a", ("(a)", true)), ("b", ("(a)", false))] {
+        assert_eq!(games::label_group(label), group);
+    }
+    for (label, group) in [
+        ("A1", ("A", true)),
+        ("B10", ("B", false)),
+        ("A2221", ("A222", true)),
+        ("A2222", ("A222", false)),
+        ("B2.1", ("B2", true)),
+        ("A1.2.3", ("A1.2", false)),
+    ] {
+        assert_eq!(games::label_group(label), group);
+    }
+    assert_eq!(games::label_group(""), ("(A)", false));
+    assert_eq!(games::ending_label("or perhaps (B2)"), Some("B2"));
+    assert_eq!(games::ending_label("A)"), Some("A"));
+    for text in ["", ")", "(see game 3)", "A) or", "A12345678901234)", "é)"] {
+        assert_eq!(games::ending_label(text), None, "{text}");
+    }
+}
+
+#[test]
 fn a_caption_needs_its_cue_its_piece_in_place_and_an_agreeing_side() {
     let fen = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 1";
     let caption = |words: &str, assumed: bool| {
