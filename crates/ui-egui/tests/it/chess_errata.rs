@@ -159,6 +159,27 @@ fn the_books_errata_are_listed_and_lead_to_their_moves() {
     assert!(list(&mut h), "read again once the document changed");
 }
 
+/// A move under the fold: Show in PDF scrolls its page until the move is in sight, not to the
+/// page's top, where the outline would fade unseen.
+#[test]
+fn a_move_low_on_its_page_is_scrolled_into_sight() {
+    let low = pdf(&[helv(100.0, 11.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6"), helv(760.0, 11.0, "1.Nf3 d5 2.Ng5+ Qd6")]);
+    let (mut h, _) = harness(low, ScriptedFiles::answering([]));
+    h.state_mut().views[0].view.zoom = 2.0;
+    h.state_mut().views[0].view.fit = craft::pages::Fit::None;
+    h.run_steps(4);
+    assert!(list(&mut h));
+    h.get_by_label_contains("Show in PDF, p. 2").click();
+    h.run_steps(4);
+    let app = h.state();
+    let (page, rect, _) = app.views[0].session.flash.expect("the move is outlined");
+    let (_, id) = app.active_ids().unwrap();
+    let info = &app.session.get(id).unwrap().info;
+    let place = app.views[0].page_xform(page).expect("its page is drawn").user_rect(info, page, rect);
+    let window = app.views[0].viewport_rect();
+    assert!(page == 1 && window.contains_rect(place), "{place:?} in {window:?}");
+}
+
 /// Asked from the menu with the Chess column closed, the column opens: it says how far the reading
 /// is, and has its Stop.
 #[test]

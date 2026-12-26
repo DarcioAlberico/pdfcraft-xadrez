@@ -155,13 +155,10 @@ impl PdfCraftApp {
         let Some(e) = list.rows.get(i) else { return };
         let Ok(page) = usize::try_from(e.at.page) else { return };
         let rect = e.at.find(&list.read).and_then(|m| m.source_rect);
-        let rect = rect.map(|r| r.page_rect()).map(|r| [r.x0, r.y0, r.x1, r.y1]).filter(|r| r.iter().all(|v| v.is_finite()));
+        let rect = rect.map(|r| r.page_rect()).map(|r| [r.x0, r.y0, r.x1, r.y1]);
         let Some((vi, _)) = self.active_ids().filter(|(_, id)| *id == list.key.doc) else { return };
-        if let Some(view) = self.views.get_mut(vi) {
-            view.go_to_page(page);
-            if let Some(rect) = rect {
-                view.session.flash = Some((page, rect, 0.0));
-            }
+        if let (Some(view), Some(doc)) = (self.views.get_mut(vi), self.session.get(list.key.doc)) {
+            view.show_place(page, rect, &doc.info);
         }
     }
 }

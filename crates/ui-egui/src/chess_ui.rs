@@ -1691,9 +1691,8 @@ impl PdfCraftApp {
         }
         let Some(results) = self.chess.results_of_mut(id) else { return };
         results.reveal = !go;
-        if go && let Some(view) = self.views.get_mut(vi) {
-            view.go_to_page(page);
-            view.session.flash = Some((page, rect, 0.0));
+        if go && let (Some(view), Some(doc)) = (self.views.get_mut(vi), self.session.get(id)) {
+            view.show_place(page, Some(rect), &doc.info);
         }
         if !go {
             self.reveal_chess_diagrams();
