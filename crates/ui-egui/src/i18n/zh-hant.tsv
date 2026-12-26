@@ -1227,6 +1227,26 @@ the move's comment	Move comment	此著法的評論
 	Replace the chess bookmarks made before	取代先前建立的西洋棋書籤
 	Save the index of games…	儲存對局索引…
 	Index of games saved to {path}: {n}.	對局索引已儲存至 {path}：{n}。
+	List the book's errata…	列出本書的勘誤…
+	The book's PGN is still being read: try again in a moment.	仍在讀取本書的 PGN：請稍後再試。
+	Reading the book for its errata…	正在讀取本書以尋找勘誤…
+	Reading the book for its errata: page {done} of {of}	正在讀取本書以尋找勘誤：第 {done} 頁，共 {of} 頁
+	Reading was stopped: the errata were not listed.	讀取已中止：未列出勘誤。
+	printed as a capture, but {move} takes nothing	印為吃子，但 {move} 沒有吃子
+	printed with a check, but {move} gives none	印有將軍，但 {move} 沒有將軍
+	printed as mate, but {move} does not mate	印為將死，但 {move} 不是將死
+	out of sequence: {move} was expected	順序不符：應為 {move}
+	the book's PGN plays it from another position	本書的 PGN 從另一局面走這一著
+	the book's PGN plays {move} from another position	本書的 PGN 從另一局面走 {move}
+	The document changed since it was read: list its errata again.	文件在讀取後已變更：請重新列出勘誤。
+	Errata saved to {path}: {n}.	勘誤已儲存至 {path}：{n}。
+	Save the list…	儲存清單…
+	The book's errata	本書的勘誤
+	Misprints: {n}	印刷錯誤：{n}
+	To check: {n}	待核對：{n}
+	Where the reading and the book disagree: the mistake may be the reading's.	讀取結果與本書不一致之處：錯誤可能出自讀取。
+	Pages with no text to read: {n}	沒有可讀文字的頁面：{n}
+	No misprint and nothing to check was found in the book.	未在本書中發現印刷錯誤或需要核對之處。
 	Chapters	章節
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	章節：{chapters} · 對局：{games} · 習題：{exercises}
 	Chess OCR failed: {e}	西洋棋 OCR 失敗：{e}

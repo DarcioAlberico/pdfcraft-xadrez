@@ -1255,6 +1255,26 @@ the move's comment	Move comment	ఎత్తు వ్యాఖ్య
 	Replace the chess bookmarks made before	ఇంతకు ముందు చేసిన చదరంగం బుక్‌మార్క్‌లను భర్తీ చేయి
 	Save the index of games…	ఆటల సూచికను సేవ్ చేయి…
 	Index of games saved to {path}: {n}.	ఆటల సూచిక {path}లో సేవ్ చేయబడింది: {n}.
+	List the book's errata…	పుస్తకం అచ్చుతప్పుల జాబితా చూపించు…
+	The book's PGN is still being read: try again in a moment.	పుస్తకం PGN ఇంకా చదవబడుతోంది: కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.
+	Reading the book for its errata…	అచ్చుతప్పుల కోసం పుస్తకాన్ని చదువుతోంది…
+	Reading the book for its errata: page {done} of {of}	అచ్చుతప్పుల కోసం పుస్తకాన్ని చదువుతోంది: {of} లో పేజీ {done}
+	Reading was stopped: the errata were not listed.	చదవడం ఆపబడింది: అచ్చుతప్పుల జాబితా చేయబడలేదు.
+	printed as a capture, but {move} takes nothing	పట్టుగా ముద్రించబడింది, కానీ {move} దేనినీ పట్టదు
+	printed with a check, but {move} gives none	చెక్‌తో ముద్రించబడింది, కానీ {move} చెక్ ఇవ్వదు
+	printed as mate, but {move} does not mate	మేట్‌గా ముద్రించబడింది, కానీ {move} మేట్ చేయదు
+	out of sequence: {move} was expected	క్రమం తప్పింది: {move} ఆశించబడింది
+	the book's PGN plays it from another position	పుస్తకం PGN దీనిని వేరే స్థితి నుండి ఆడుతుంది
+	the book's PGN plays {move} from another position	పుస్తకం PGN {move} ను వేరే స్థితి నుండి ఆడుతుంది
+	The document changed since it was read: list its errata again.	చదివినప్పటి నుండి పత్రం మారింది: దాని అచ్చుతప్పులను మళ్లీ జాబితా చేయండి.
+	Errata saved to {path}: {n}.	అచ్చుతప్పులు {path}లో సేవ్ చేయబడ్డాయి: {n}.
+	Save the list…	జాబితాను సేవ్ చేయండి…
+	The book's errata	పుస్తకం అచ్చుతప్పులు
+	Misprints: {n}	అచ్చుతప్పులు: {n}
+	To check: {n}	తనిఖీ చేయాలి: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	చదివినది, పుస్తకం ఏకీభవించని చోట్లు: తప్పు చదవడంలోనిది కావచ్చు.
+	Pages with no text to read: {n}	చదవడానికి వచనం లేని పేజీలు: {n}
+	No misprint and nothing to check was found in the book.	పుస్తకంలో అచ్చుతప్పు గానీ, తనిఖీ చేయాల్సినది గానీ కనబడలేదు.
 	Chapters	అధ్యాయాలు
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	అధ్యాయాలు: {chapters} · ఆటలు: {games} · అభ్యాసాలు: {exercises}
 	Chess OCR failed: {e}	చదరంగం OCR విఫలమైంది: {e}

@@ -1333,6 +1333,26 @@ the move's comment	Move comment	Commentaire du coup
 	Replace the chess bookmarks made before	Remplacer les signets d’échecs créés auparavant
 	Save the index of games…	Enregistrer l’index des parties…
 	Index of games saved to {path}: {n}.	Index des parties enregistré dans {path} : {n}.
+	List the book's errata…	Lister les errata du livre…
+	The book's PGN is still being read: try again in a moment.	Le PGN du livre est encore en cours de lecture : réessayez dans un instant.
+	Reading the book for its errata…	Lecture du livre pour ses errata…
+	Reading the book for its errata: page {done} of {of}	Lecture du livre pour ses errata : page {done} sur {of}
+	Reading was stopped: the errata were not listed.	La lecture a été arrêtée : les errata n'ont pas été listés.
+	printed as a capture, but {move} takes nothing	imprimé comme une prise, mais {move} ne prend rien
+	printed with a check, but {move} gives none	imprimé avec un échec, mais {move} n'en donne aucun
+	printed as mate, but {move} does not mate	imprimé comme un mat, mais {move} ne mate pas
+	out of sequence: {move} was expected	hors séquence : {move} était attendu
+	the book's PGN plays it from another position	le PGN du livre le joue depuis une autre position
+	the book's PGN plays {move} from another position	le PGN du livre joue {move} depuis une autre position
+	The document changed since it was read: list its errata again.	Le document a changé depuis sa lecture : listez de nouveau ses errata.
+	Errata saved to {path}: {n}.	Errata enregistrés dans {path} : {n}.
+	Save the list…	Enregistrer la liste…
+	The book's errata	Errata du livre
+	Misprints: {n}	Fautes d'impression : {n}
+	To check: {n}	À vérifier : {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Là où la lecture et le livre divergent : l'erreur peut venir de la lecture.
+	Pages with no text to read: {n}	Pages sans texte à lire : {n}
+	No misprint and nothing to check was found in the book.	Aucune faute d'impression ni rien à vérifier n'a été trouvé dans le livre.
 	More board actions	Plus d’actions de l’échiquier
 	Back to the moves	Revenir aux coups
 	Back to the moves (Esc)	Revenir aux coups (Échap)

@@ -164,6 +164,8 @@ pub struct ChessState {
     pub(crate) review_uploads: std::sync::Arc<std::sync::Mutex<Vec<(DocId, String, Result<Vec<u8>, String>)>>>,
     /// The book's bookmarks, read and shown before they are made (plan A9-N6).
     pub(crate) bookmarks: Option<crate::chess_bookmarks_ui::BookmarksPreview>,
+    /// The errata of the book read last (plan A9-N19), kept while its dialog is closed.
+    pub(crate) errata: Option<crate::chess_errata_ui::BookErrata>,
     /// The file Open folder last showed (what tests see instead of the file manager).
     pub last_revealed: Option<std::path::PathBuf>,
     /// The Diagram tab's keys and what it says to screen readers (plan A8, P3c).
@@ -750,6 +752,8 @@ pub enum PanelAction {
     },
     /// Make the book's bookmarks… (plan A9-N6).
     Bookmarks,
+    /// List the book's errata… (plan A9-N19).
+    Errata,
 }
 
 /// One diagram's state: its label, and its mark's colour from the theme's state tokens (plan A8
@@ -1889,6 +1893,7 @@ impl PdfCraftApp {
             PanelAction::Review { import: false } => self.export_chess_review(),
             PanelAction::Review { import: true } => self.import_chess_review(),
             PanelAction::Bookmarks => self.read_book_for_bookmarks(),
+            PanelAction::Errata => self.list_book_errata(),
             PanelAction::GoToPage(page) => {
                 if let Some(view) = self.active_ids().and_then(|(vi, _)| self.views.get_mut(vi)) {
                     view.go_to_page(page);

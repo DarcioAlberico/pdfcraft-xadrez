@@ -1361,6 +1361,26 @@ the move's comment	Move comment	Bình luận của nước đi
 	Replace the chess bookmarks made before	Thay các dấu trang cờ vua đã tạo trước đó
 	Save the index of games…	Lưu mục lục ván đấu…
 	Index of games saved to {path}: {n}.	Đã lưu mục lục ván đấu vào {path}: {n}.
+	List the book's errata…	Liệt kê lỗi in của sách…
+	The book's PGN is still being read: try again in a moment.	PGN của sách vẫn đang được đọc: hãy thử lại sau giây lát.
+	Reading the book for its errata…	Đang đọc sách để tìm lỗi in…
+	Reading the book for its errata: page {done} of {of}	Đang đọc sách để tìm lỗi in: trang {done} / {of}
+	Reading was stopped: the errata were not listed.	Đã dừng đọc: chưa liệt kê lỗi in.
+	printed as a capture, but {move} takes nothing	được in là nước ăn quân, nhưng {move} không ăn gì
+	printed with a check, but {move} gives none	được in có chiếu, nhưng {move} không chiếu
+	printed as mate, but {move} does not mate	được in là chiếu hết, nhưng {move} không chiếu hết
+	out of sequence: {move} was expected	sai thứ tự: đáng lẽ là {move}
+	the book's PGN plays it from another position	PGN của sách đi nước này từ một thế cờ khác
+	the book's PGN plays {move} from another position	PGN của sách đi {move} từ một thế cờ khác
+	The document changed since it was read: list its errata again.	Tài liệu đã thay đổi kể từ khi được đọc: hãy liệt kê lại lỗi in.
+	Errata saved to {path}: {n}.	Đã lưu lỗi in vào {path}: {n}.
+	Save the list…	Lưu danh sách…
+	The book's errata	Lỗi in của sách
+	Misprints: {n}	Lỗi in: {n}
+	To check: {n}	Cần kiểm tra: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Chỗ bản đọc và sách không khớp: lỗi có thể do bản đọc.
+	Pages with no text to read: {n}	Trang không có văn bản để đọc: {n}
+	No misprint and nothing to check was found in the book.	Không tìm thấy lỗi in hay điều gì cần kiểm tra trong sách.
 	More board actions	Thao tác khác với bàn cờ
 	Back to the moves	Về các nước đi
 	Back to the moves (Esc)	Về các nước đi (Esc)

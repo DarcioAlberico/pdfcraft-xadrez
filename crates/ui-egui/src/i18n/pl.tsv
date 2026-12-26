@@ -1207,6 +1207,26 @@ the move's comment	Move comment	Komentarz do ruchu
 	Replace the chess bookmarks made before	Zastąp wcześniej utworzone zakładki szachowe
 	Save the index of games…	Zapisz indeks partii…
 	Index of games saved to {path}: {n}.	Indeks partii zapisano w {path}: {n}.
+	List the book's errata…	Wypisz erratę książki…
+	The book's PGN is still being read: try again in a moment.	PGN książki jest jeszcze odczytywany: spróbuj ponownie za chwilę.
+	Reading the book for its errata…	Odczytywanie książki dla erraty…
+	Reading the book for its errata: page {done} of {of}	Odczytywanie książki dla erraty: strona {done} z {of}
+	Reading was stopped: the errata were not listed.	Odczyt przerwano: nie wypisano erraty.
+	printed as a capture, but {move} takes nothing	wydrukowano jako bicie, ale {move} niczego nie bije
+	printed with a check, but {move} gives none	wydrukowano z szachem, ale {move} nie daje szacha
+	printed as mate, but {move} does not mate	wydrukowano jako mat, ale {move} nie daje mata
+	out of sequence: {move} was expected	poza kolejnością: oczekiwano {move}
+	the book's PGN plays it from another position	PGN książki gra go z innej pozycji
+	the book's PGN plays {move} from another position	PGN książki gra {move} z innej pozycji
+	The document changed since it was read: list its errata again.	Dokument zmienił się od odczytu: wypisz erratę ponownie.
+	Errata saved to {path}: {n}.	Erratę zapisano w {path}: {n}.
+	Save the list…	Zapisz listę…
+	The book's errata	Errata książki
+	Misprints: {n}	Błędy druku: {n}
+	To check: {n}	Do sprawdzenia: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Miejsca, w których odczyt i książka się różnią: błąd może leżeć po stronie odczytu.
+	Pages with no text to read: {n}	Strony bez tekstu do odczytania: {n}
+	No misprint and nothing to check was found in the book.	W książce nie znaleziono błędów druku ani niczego do sprawdzenia.
 	Chapters	Rozdziały
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	Rozdziały: {chapters} · Partie: {games} · Zadania: {exercises}
 	Chess OCR failed: {e}	OCR szachowy nie powiódł się: {e}

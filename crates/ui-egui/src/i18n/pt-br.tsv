@@ -1339,6 +1339,26 @@ the move's comment	Move comment	Comentário do lance
 	Replace the chess bookmarks made before	Substituir os marcadores de xadrez feitos antes
 	Save the index of games…	Salvar o índice de partidas…
 	Index of games saved to {path}: {n}.	Índice de partidas salvo em {path}: {n}.
+	List the book's errata…	Listar as erratas do livro…
+	The book's PGN is still being read: try again in a moment.	O PGN do livro ainda está sendo lido: tente de novo em instantes.
+	Reading the book for its errata…	Lendo o livro para as erratas…
+	Reading the book for its errata: page {done} of {of}	Lendo o livro para as erratas: página {done} de {of}
+	Reading was stopped: the errata were not listed.	A leitura foi interrompida: as erratas não foram listadas.
+	printed as a capture, but {move} takes nothing	impresso como captura, mas {move} não captura nada
+	printed with a check, but {move} gives none	impresso com xeque, mas {move} não dá xeque
+	printed as mate, but {move} does not mate	impresso como mate, mas {move} não dá mate
+	out of sequence: {move} was expected	fora de sequência: esperava-se {move}
+	the book's PGN plays it from another position	o PGN do livro o joga a partir de outra posição
+	the book's PGN plays {move} from another position	o PGN do livro joga {move} a partir de outra posição
+	The document changed since it was read: list its errata again.	O documento mudou desde que foi lido: liste as erratas de novo.
+	Errata saved to {path}: {n}.	Erratas salvas em {path}: {n}.
+	Save the list…	Salvar a lista…
+	The book's errata	Erratas do livro
+	Misprints: {n}	Erros impressos: {n}
+	To check: {n}	A conferir: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Onde a leitura e o livro discordam: o erro pode ser da leitura.
+	Pages with no text to read: {n}	Páginas sem texto para ler: {n}
+	No misprint and nothing to check was found in the book.	Nenhum erro impresso e nada a conferir foi encontrado no livro.
 	More board actions	Mais ações do tabuleiro
 	Back to the moves	Voltar para os lances
 	Back to the moves (Esc)	Voltar para os lances (Esc)

@@ -1367,6 +1367,26 @@ the move's comment	Move comment	Ėjimo komentaras
 	Replace the chess bookmarks made before	Pakeisti anksčiau sukurtas šachmatų žymeles
 	Save the index of games…	Įrašyti partijų rodyklę…
 	Index of games saved to {path}: {n}.	Partijų rodyklė įrašyta į {path}: {n}.
+	List the book's errata…	Išvardyti knygos klaidas…
+	The book's PGN is still being read: try again in a moment.	Knygos PGN dar skaitomas: po akimirkos bandykite dar kartą.
+	Reading the book for its errata…	Knyga skaitoma ieškant klaidų…
+	Reading the book for its errata: page {done} of {of}	Knyga skaitoma ieškant klaidų: {done} psl. iš {of}
+	Reading was stopped: the errata were not listed.	Skaitymas sustabdytas: klaidos neišvardytos.
+	printed as a capture, but {move} takes nothing	išspausdinta kaip kirtimas, bet {move} nieko nekerta
+	printed with a check, but {move} gives none	išspausdinta su šachu, bet {move} šacho neskelbia
+	printed as mate, but {move} does not mate	išspausdinta kaip matas, bet {move} mato neskelbia
+	out of sequence: {move} was expected	ne iš eilės: tikėtasi {move}
+	the book's PGN plays it from another position	knygos PGN jį žaidžia iš kitos pozicijos
+	the book's PGN plays {move} from another position	knygos PGN žaidžia {move} iš kitos pozicijos
+	The document changed since it was read: list its errata again.	Dokumentas pasikeitė po perskaitymo: išvardykite jo klaidas iš naujo.
+	Errata saved to {path}: {n}.	Klaidų sąrašas įrašytas į {path}: {n}.
+	Save the list…	Įrašyti sąrašą…
+	The book's errata	Knygos klaidos
+	Misprints: {n}	Spaudos klaidos: {n}
+	To check: {n}	Patikrinti: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Kur skaitymas ir knyga nesutampa: klaida gali būti skaitymo.
+	Pages with no text to read: {n}	Puslapiai be skaitomo teksto: {n}
+	No misprint and nothing to check was found in the book.	Knygoje nerasta nei spaudos klaidų, nei ko tikrinti.
 	More board actions	Daugiau lentos veiksmų
 	Back to the moves	Atgal į ėjimus
 	Back to the moves (Esc)	Atgal į ėjimus (Esc)

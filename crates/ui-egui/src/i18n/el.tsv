@@ -1235,6 +1235,26 @@ the move's comment	Move comment	Σχόλιο της κίνησης
 	Replace the chess bookmarks made before	Αντικατάσταση των σκακιστικών σελιδοδεικτών που δημιουργήθηκαν πριν
 	Save the index of games…	Αποθήκευση ευρετηρίου παρτίδων…
 	Index of games saved to {path}: {n}.	Το ευρετήριο παρτίδων αποθηκεύτηκε στο {path}: {n}.
+	List the book's errata…	Λίστα παροραμάτων του βιβλίου…
+	The book's PGN is still being read: try again in a moment.	Το PGN του βιβλίου διαβάζεται ακόμη: δοκιμάστε ξανά σε λίγο.
+	Reading the book for its errata…	Ανάγνωση του βιβλίου για τα παροράματα…
+	Reading the book for its errata: page {done} of {of}	Ανάγνωση του βιβλίου για τα παροράματα: σελίδα {done} από {of}
+	Reading was stopped: the errata were not listed.	Η ανάγνωση διακόπηκε: τα παροράματα δεν καταγράφηκαν.
+	printed as a capture, but {move} takes nothing	τυπώθηκε ως αιχμαλωσία, αλλά {move} δεν παίρνει τίποτα
+	printed with a check, but {move} gives none	τυπώθηκε με σαχ, αλλά {move} δεν δίνει σαχ
+	printed as mate, but {move} does not mate	τυπώθηκε ως ματ, αλλά {move} δεν κάνει ματ
+	out of sequence: {move} was expected	εκτός σειράς: αναμενόταν {move}
+	the book's PGN plays it from another position	το PGN του βιβλίου την παίζει από άλλη θέση
+	the book's PGN plays {move} from another position	το PGN του βιβλίου παίζει {move} από άλλη θέση
+	The document changed since it was read: list its errata again.	Το έγγραφο άλλαξε από τότε που διαβάστηκε: δημιουργήστε ξανά τη λίστα παροραμάτων.
+	Errata saved to {path}: {n}.	Τα παροράματα αποθηκεύτηκαν στο {path}: {n}.
+	Save the list…	Αποθήκευση λίστας…
+	The book's errata	Παροράματα του βιβλίου
+	Misprints: {n}	Τυπογραφικά λάθη: {n}
+	To check: {n}	Για έλεγχο: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Όπου η ανάγνωση και το βιβλίο διαφωνούν: το λάθος μπορεί να είναι της ανάγνωσης.
+	Pages with no text to read: {n}	Σελίδες χωρίς κείμενο για ανάγνωση: {n}
+	No misprint and nothing to check was found in the book.	Δεν βρέθηκε στο βιβλίο κανένα τυπογραφικό λάθος ούτε κάτι για έλεγχο.
 	Chapters	Κεφάλαια
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	Κεφάλαια: {chapters} · Παρτίδες: {games} · Ασκήσεις: {exercises}
 	Chess OCR failed: {e}	Το OCR σκακιού απέτυχε: {e}

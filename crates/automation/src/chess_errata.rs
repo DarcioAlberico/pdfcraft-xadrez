@@ -9,7 +9,6 @@ use pdfcraft_engine::chess::pdfcraft_chess::san::Lang;
 use pdfcraft_engine::chess::pdfcraft_chessvision::doc::errata::{self, Issue, Kind};
 use pdfcraft_engine::chess::pdfcraft_chessvision::doc::reference::{self, LinkKind};
 use pdfcraft_engine::chess::pdfcraft_chessvision::doc::{Inline, MoveAt, PageLabel};
-use pdfcraft_engine::chess::reference_store::Choice;
 use pdfcraft_engine::chess::review::{self, Computed, Found, Place};
 use serde_json::{Value, json};
 
@@ -63,10 +62,7 @@ impl Automation {
         let mut kept_as_printed: Vec<MoveAt> = Vec::new();
         if let Some(r) = &reference {
             let linked = reference::link(&mut read.doc, &r.index);
-            for page in &read.doc.pages {
-                let on = r.decisions.on_page(page);
-                kept_as_printed.extend(on.found.iter().filter(|(_, c)| *c == Choice::Book).map(|(at, _)| *at));
-            }
+            kept_as_printed = r.decisions.kept_as_printed(&read.doc.pages);
             reference_reply = crate::chess::reference_reply(&r.shown, &r.index, &linked);
         }
         let mut all = errata::errata(&read.doc, reference.as_ref().map(|r| &*r.index));
@@ -94,7 +90,7 @@ impl Automation {
             .filter(|i| matches!(i, Inline::Move(m) if m.reference.as_ref().is_some_and(|r| r.kind == LinkKind::Conflict)))
             .count();
         let not_judged = conflicts.saturating_sub(all.iter().filter(|e| e.issue == Issue::BookPgn).count());
-        let (found, set_aside): (Vec<_>, Vec<_>) = all.into_iter().partition(|e| !(e.issue == Issue::BookPgn && kept_as_printed.contains(&e.at)));
+        let (found, set_aside): (Vec<_>, Vec<_>) = all.into_iter().partition(|e| !e.set_aside_by(&kept_as_printed));
         // Counted before the filter, so a call for one kind still says how many of the other.
         let kinds: serde_json::Map<String, Value> =
             Kind::ALL.iter().map(|k| (k.name().to_owned(), json!(found.iter().filter(|e| e.issue.kind() == *k).count()))).collect();

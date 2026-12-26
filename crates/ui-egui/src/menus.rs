@@ -242,6 +242,7 @@ const CHESS: &[&str] = &[
     "chess.review.export",
     "chess.review.import",
     "chess.bookmarks",
+    "chess.errata",
     "chess.engine_review",
     SEP,
     "chess.find_material",

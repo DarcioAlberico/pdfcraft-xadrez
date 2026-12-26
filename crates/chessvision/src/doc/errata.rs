@@ -159,6 +159,14 @@ pub struct Erratum {
     pub pgn: Option<RefNode>,
 }
 
+impl Erratum {
+    /// Whether the user settled this row by keeping the book's move against its PGN (`kept`, the
+    /// moves kept): then the PGN is the one wrong, and the row is no erratum of the book.
+    pub fn set_aside_by(&self, kept: &[MoveAt]) -> bool {
+        self.issue == Issue::BookPgn && kept.contains(&self.at)
+    }
+}
+
 /// Whether `page` is born digital as far as its moves go: read from its own text layer, which was
 /// judged good, not from a picture of it.
 pub fn born_digital(page: &ChessPage) -> bool {

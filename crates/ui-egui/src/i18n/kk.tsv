@@ -1353,6 +1353,26 @@ the move's comment	Move comment	Жүріс түсініктемесі
 	Replace the chess bookmarks made before	Бұрын жасалған шахмат бетбелгілерін ауыстыру
 	Save the index of games…	Партиялар көрсеткішін сақтау…
 	Index of games saved to {path}: {n}.	Партиялар көрсеткіші {path} ішіне сақталды: {n}.
+	List the book's errata…	Кітаптың баспа қателерін тізімдеу…
+	The book's PGN is still being read: try again in a moment.	Кітаптың PGN файлы әлі оқылуда: сәлден кейін қайталап көріңіз.
+	Reading the book for its errata…	Баспа қателері үшін кітап оқылуда…
+	Reading the book for its errata: page {done} of {of}	Баспа қателері үшін кітап оқылуда: {of} беттің {done}-і
+	Reading was stopped: the errata were not listed.	Оқу тоқтатылды: баспа қателері тізімделмеді.
+	printed as a capture, but {move} takes nothing	алу деп басылған, бірақ {move} ештеңе алмайды
+	printed with a check, but {move} gives none	шахпен басылған, бірақ {move} шах бермейді
+	printed as mate, but {move} does not mate	мат деп басылған, бірақ {move} мат қоймайды
+	out of sequence: {move} was expected	реттен тыс: {move} күтілген
+	the book's PGN plays it from another position	кітаптың PGN файлы оны басқа позициядан ойнайды
+	the book's PGN plays {move} from another position	кітаптың PGN файлы {move} жүрісін басқа позициядан ойнайды
+	The document changed since it was read: list its errata again.	Құжат оқылғаннан кейін өзгерді: баспа қателерін қайта тізімдеңіз.
+	Errata saved to {path}: {n}.	Баспа қателері {path} ішіне сақталды: {n}.
+	Save the list…	Тізімді сақтау…
+	The book's errata	Кітаптың баспа қателері
+	Misprints: {n}	Баспа қателері: {n}
+	To check: {n}	Тексеру керек: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Оқылған мәтін мен кітап сәйкес келмейтін жерлер: қате оқудан болуы мүмкін.
+	Pages with no text to read: {n}	Оқитын мәтіні жоқ беттер: {n}
+	No misprint and nothing to check was found in the book.	Кітаптан баспа қатесі де, тексеретін ештеңе де табылмады.
 	More board actions	Тақтаның басқа әрекеттері
 	Back to the moves	Жүрістерге оралу
 	Back to the moves (Esc)	Жүрістерге оралу (Esc)

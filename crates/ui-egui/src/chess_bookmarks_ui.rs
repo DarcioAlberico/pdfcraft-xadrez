@@ -18,8 +18,8 @@
 
 use egui::RichText;
 use pdfcraft_engine::DocId;
+use pdfcraft_engine::chess::pdfcraft_chessvision::doc::ChessDoc;
 use pdfcraft_engine::chess::pdfcraft_chessvision::doc::bookmarks::{self, BookEntry, EntryKind, Include, IndexRow, MAX_TITLE_CHARS};
-use pdfcraft_engine::chess::pdfcraft_chessvision::doc::{ChessDoc, PageLabel};
 
 use crate::PdfCraftApp;
 
@@ -111,60 +111,17 @@ impl PdfCraftApp {
     }
 }
 
-/// The index of a book's games, ready to be written in the format the file's name asks for.
-struct GamesIndex {
-    rows: Vec<IndexRow>,
-    /// The pages as the book numbers them, by page index.
-    labels: Vec<String>,
-    /// The document's name, for the Markdown's heading.
-    title: String,
-}
-
-impl GamesIndex {
-    /// Markdown for a name ending in `.md` or `.markdown`; else CSV, with the byte order mark
-    /// Excel needs to read its accents.
-    fn bytes(&self, path: &std::path::Path) -> Vec<u8> {
-        let markdown = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"));
-        if markdown {
-            return bookmarks::index_markdown(&self.rows, &self.labels, &self.title).into_bytes();
-        }
-        [pdfcraft_engine::chess::pdfcraft_chess::pgn::BOM, bookmarks::index_csv(&self.rows, &self.labels).as_bytes()].concat()
-    }
-}
-
 impl PdfCraftApp {
     /// Save the index of games…: ask where (a download on the web), then write it there.
     fn save_games_index(&mut self, preview: &BookmarksPreview) {
-        if !self.may_copy(preview.doc) {
-            return;
-        }
-        let Some(doc) = self.session.get(preview.doc) else { return };
-        let labels: Vec<String> = doc.info.pages.iter().map(|p| p.label.clone()).collect();
-        let title = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_owned();
-        let name = format!("{title}.games.csv");
-        let index = GamesIndex { rows: preview.index.clone(), labels: PageLabel::with_folios(&labels, &preview.read), title };
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let dialog = craft::host::PickRequest::save("chess-games-index")
-                .title(tl!("Save the index of games…").to_string())
-                .filter("CSV", &["csv"])
-                .filter("Markdown", &["md"])
-                .file_name(name);
-            self.pick_first(dialog, None, move |app, _, path| app.write_games_index(&index, &path));
-        }
-        #[cfg(target_arch = "wasm32")]
-        self.write_games_index(&index, std::path::Path::new(&name));
-    }
-
-    /// Write `index` to `path` (a download on the web), and say so.
-    fn write_games_index(&mut self, index: &GamesIndex, path: &std::path::Path) {
-        let shown = path.display().to_string();
-        match self.host.files().write(path, &index.bytes(path), craft::host::WriteIntent::SaveAs) {
-            Ok(_) => {
-                self.inform(crate::i18n::fmt(tl!("Index of games saved to {path}: {n}."), &[("path", &shown), ("n", &index.rows.len().to_string())]))
-            }
-            Err(e) => self.post_error_fmt("Couldn't write {name}: {e}", &[("name", &shown), ("e", &e.to_string())]),
-        }
+        let Some((labels, title)) = self.book_table_names(preview.doc, &preview.read) else { return };
+        let table = crate::chess_table_file::TableFile {
+            csv: bookmarks::index_csv(&preview.index, &labels),
+            markdown: bookmarks::index_markdown(&preview.index, &labels, &title),
+            rows: preview.index.len(),
+            saved: tl!("Index of games saved to {path}: {n}."),
+        };
+        self.save_book_table(table, "chess-games-index", tl!("Save the index of games…"), format!("{title}.games.csv"));
     }
 }
 

@@ -1469,6 +1469,49 @@ fn a_move_in_conflict_with_the_pgn_takes_the_users_choice() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Plan A9-N19 in the app: with the book's PGN, the errata have the move it plays from another
+/// position, to check; once the user keeps the book's move the PGN is the one wrong, and the list
+/// has it no more, without reading the book again. Another PGN reads it again.
+#[test]
+fn a_conflict_kept_as_the_book_prints_it_is_no_erratum() {
+    let dir = corrections_dir("book-errata-conflict");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = book_pgn_harness("chapter.pdf", None, chapter_with("1.e4 e5 1...c5 2.Nf3"), dir.join("reference"));
+    let id = h.state().views[0].id;
+    let list = |h: &mut Harness<'static, PdfCraftApp>| {
+        h.state_mut().chess.job_scanned = None;
+        assert!(h.state_mut().execute(&egui::Context::default(), "chess.errata"));
+        h.run_steps(3);
+    };
+    let close = |h: &mut Harness<'static, PdfCraftApp>| {
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(h.query_by_label("The book's errata").is_none());
+    };
+    h.state_mut().set_book_pgn(id, "book.pgn", RUY_PGN.as_bytes());
+    h.run_steps(4);
+    list(&mut h);
+    h.get_by_label("Misprints: 0");
+    h.get_by_label("To check: 1");
+    h.get_by_label_contains("2.Nf3, the book's PGN plays 2.Nf3 from another position");
+    close(&mut h);
+    right_click_contains(&mut h, "f3");
+    h.get_by_label("Keep the book's move").click();
+    h.run_steps(3);
+    list(&mut h);
+    assert_eq!(h.state().chess.job_scanned, None, "the book is not read again");
+    h.get_by_label("To check: 0");
+    h.get_by_label("No misprint and nothing to check was found in the book.");
+    close(&mut h);
+    // The PGN taken away: what the reading was held to is gone.
+    h.state_mut().clear_book_pgn();
+    h.run_steps(3);
+    list(&mut h);
+    assert!(h.state().chess.job_scanned.is_some(), "read again without the PGN");
+    h.get_by_label("To check: 0");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Plan A9-G4 (decision D25, R6-10): a choice on a move in conflict keeps the PGN's move it was
 /// made against; loading another PGN keeps the choices (it used to drop them) and the notice says
 /// how many name a move the new PGN doesn't have; loading the first PGN again, the choice applies.

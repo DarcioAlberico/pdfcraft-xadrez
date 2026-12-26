@@ -26,6 +26,7 @@ mod chess_capture;
 mod chess_control;
 mod chess_discovery;
 mod chess_engine_review;
+mod chess_errata;
 mod chess_extras;
 mod chess_games;
 mod chess_golden;
