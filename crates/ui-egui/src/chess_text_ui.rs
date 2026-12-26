@@ -1604,10 +1604,9 @@ impl PdfCraftApp {
                 self.read_chess_text(page, ocr);
             }
             TextAction::Show(page, rect) => {
-                let Some((vi, _)) = self.active_ids() else { return };
-                if let Some(view) = self.views.get_mut(vi) {
-                    view.go_to_page(page);
-                    view.session.flash = Some((page, rect, 0.0));
+                let Some((vi, id)) = self.active_ids() else { return };
+                if let (Some(view), Some(doc)) = (self.views.get_mut(vi), self.session.get(id)) {
+                    view.show_place(page, Some(rect), &doc.info);
                 }
             }
             // The text's page, scanned first when the list doesn't hold it, whatever page is in view

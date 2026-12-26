@@ -954,12 +954,9 @@ impl PdfCraftApp {
                 _ => None,
             }),
         };
-        let rect = rect.map(|r| r.page_rect()).map(|r| [r.x0, r.y0, r.x1, r.y1]).filter(|r| r.iter().all(|v| v.is_finite()));
-        if let Some(view) = self.views.get_mut(vi) {
-            view.go_to_page(page);
-            if let Some(rect) = rect {
-                view.session.flash = Some((page, rect, 0.0));
-            }
+        let rect = rect.map(|r| r.page_rect()).map(|r| [r.x0, r.y0, r.x1, r.y1]);
+        if let (Some(view), Some(doc)) = (self.views.get_mut(vi), self.session.get(id)) {
+            view.show_place(page, rect, &doc.info);
         }
     }
 

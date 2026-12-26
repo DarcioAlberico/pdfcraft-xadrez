@@ -25,16 +25,40 @@ use egui::Key;
 use pdfcraft_engine::DocId;
 use pdfcraft_engine::chess::pdfcraft_chess::game::{NodePath, NodeSource};
 use pdfcraft_engine::chess::pdfcraft_chessvision::doc::{ChessDoc, GameOrigin, NodeRef};
-use pdfcraft_render::DestView;
+use pdfcraft_render::{DestView, DocInfo};
 
-use crate::PdfCraftApp;
 use crate::chess_board_ui::{BoardState, Source};
 use crate::chess_collection::{Opened, full_note};
 use crate::chess_history::ChessEdit;
 use crate::chess_tools::{ChessKey, Kind, Target, Tool};
+use crate::{DocView, PdfCraftApp};
 
 /// Room left above a move the page is scrolled to, in points.
 const ROOM_ABOVE: f32 = 72.0;
+
+impl DocView {
+    /// Whether `rect` (user space) of `page` is wholly in the window; never for a page the document
+    /// does not have.
+    fn place_on_screen(&self, page: usize, rect: [f32; 4], info: &DocInfo) -> bool {
+        page < info.pages.len() && self.page_xform(page).is_some_and(|xf| self.viewport_rect().contains_rect(xf.user_rect(info, page, rect)))
+    }
+
+    /// Show a place of the book: turn to its page, scrolled so that `rect` (user space) is in sight
+    /// unless it is already, and outline it. A list leads here (the errata, the divergences, the
+    /// text's moves, the diagrams): the page's top alone can leave the place under the fold, where
+    /// the outline fades unseen. With no place, or one that is not finite, the page only.
+    pub(crate) fn show_place(&mut self, page: usize, rect: Option<[f32; 4]>, info: &DocInfo) {
+        let Some(rect) = rect.filter(|r| r.iter().all(|v| v.is_finite())) else {
+            self.go_to_page(page);
+            return;
+        };
+        if self.current() != page || !self.place_on_screen(page, rect, info) {
+            let top = rect[1].max(rect[3]) + ROOM_ABOVE;
+            self.go_to_dest(page, DestView::Xyz { left: None, top: Some(top), zoom: None }, info);
+        }
+        self.session.flash = Some((page, rect, 0.0));
+    }
+}
 
 /// Follow, and what the page was last scrolled to.
 #[derive(Default)]
@@ -172,16 +196,16 @@ impl PdfCraftApp {
         }
         let Some(doc) = self.session.get(id) else { return false };
         let Some(view) = self.views.get_mut(vi) else { return false };
-        // `user_rect` reads the page's box: never for a page the document does not have.
         if page >= doc.info.pages.len() {
             return false;
         }
-        let on_screen = view.page_xform(page).is_some_and(|xf| view.viewport_rect().contains_rect(xf.user_rect(&doc.info, page, rect)));
-        if !on_screen {
-            let top = rect[1].max(rect[3]) + ROOM_ABOVE;
-            view.go_to_dest(page, DestView::Xyz { left: None, top: Some(top), zoom: None }, &doc.info);
+        let on_screen = view.place_on_screen(page, rect, &doc.info);
+        if on_screen {
+            // Following a game never moves a page that shows the move, also when it is not the one in front.
+            view.session.flash = Some((page, rect, 0.0));
+        } else {
+            view.show_place(page, Some(rect), &doc.info);
         }
-        view.session.flash = Some((page, rect, 0.0));
         self.chess.source.shown = Some(Shown { page, rect, scrolled: !on_screen });
         true
     }
