@@ -25,7 +25,8 @@
 //! first.
 //!
 //! A move with two issues (`Nxd8+` taking nothing and giving no check) has a row for each. On a
-//! page read by OCR a mark may be a misread character: each row says what its page was read from.
+//! page read by OCR a mark may be a misread character: each row says what its page was read from, and
+//! is a row to check ([`Erratum::kind`]).
 
 use std::fmt::Write as _;
 
@@ -124,8 +125,8 @@ impl Issue {
         }
     }
 
-    /// How sure a row of this issue is: a mark is the book's, a number or a conflict with the PGN
-    /// may be the reading's.
+    /// How sure a row of this issue is, on a page read from its text layer ([`Erratum::kind`]): a
+    /// mark is the book's, a number or a conflict with the PGN may be the reading's.
     pub fn kind(self) -> Kind {
         match self {
             Issue::CaptureMark | Issue::CheckMark | Issue::MateMark => Kind::Misprint,
@@ -160,6 +161,15 @@ pub struct Erratum {
 }
 
 impl Erratum {
+    /// How sure the row is: its issue's ([`Issue::kind`]), but for a mark on a page read by OCR,
+    /// which may be a misread character and is a row to check, never the book's misprint.
+    pub fn kind(&self) -> Kind {
+        match self.issue.kind() {
+            Kind::Misprint if self.ocr => Kind::Check,
+            kind => kind,
+        }
+    }
+
     /// Whether the user settled this row by keeping the book's move against its PGN (`kept`, the
     /// moves kept): then the PGN is the one wrong, and the row is no erratum of the book.
     pub fn set_aside_by(&self, kept: &[MoveAt]) -> bool {
@@ -192,7 +202,7 @@ pub fn errata(doc: &ChessDoc, index: Option<&ReferenceIndex>) -> Vec<Erratum> {
         }
     }
     // Stable: reading order within each kind.
-    out.sort_by_key(|e| e.issue.kind());
+    out.sort_by_key(|e| e.kind());
     out
 }
 
@@ -380,7 +390,7 @@ pub fn to_csv(errata: &[Erratum], labels: &[String]) -> String {
             e.expected.clone(),
             e.detail.clone(),
             (if e.ocr { "ocr" } else { "text" }).to_owned(),
-            e.issue.kind().name().to_owned(),
+            e.kind().name().to_owned(),
         ];
         let row: Vec<String> = fields.iter().map(|f| csv_field(f)).collect();
         out.push_str(&row.join(","));
@@ -413,7 +423,7 @@ pub fn to_markdown(errata: &[Erratum], labels: &[String], title: &str) -> String
             esc(&e.expected),
             esc(&e.detail),
             if e.ocr { "OCR" } else { "text layer" },
-            e.issue.kind().words(),
+            e.kind().words(),
         );
     }
     out

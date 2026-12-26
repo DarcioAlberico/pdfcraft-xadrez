@@ -1352,6 +1352,7 @@ the move's comment	Move comment	手のコメント
 	Where the reading and the book disagree: the mistake may be the reading's.	読み取りと本が一致しない箇所です。誤りは読み取り側にあるかもしれません。
 	Pages with no text to read: {n}	読み取るテキストのないページ: {n}
 	No misprint and nothing to check was found in the book.	本に誤植も確認が必要な箇所も見つかりませんでした。
+	page read by OCR	OCR で読み取ったページ
 	More board actions	盤のその他の操作
 	Back to the moves	指し手に戻る
 	Back to the moves (Esc)	指し手に戻る (Esc)

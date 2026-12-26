@@ -82,11 +82,11 @@ pub(crate) struct BookErrata {
 
 impl BookErrata {
     fn count(&self, kind: Kind) -> usize {
-        self.rows.iter().filter(|e| e.issue.kind() == kind).count()
+        self.rows.iter().filter(|e| e.kind() == kind).count()
     }
 
     fn shows(&self, e: &Erratum) -> bool {
-        match e.issue.kind() {
+        match e.kind() {
             Kind::Misprint => self.misprints,
             Kind::Check => self.check,
             // Made only from an engine's evaluations, which this list does not take.
@@ -242,7 +242,11 @@ fn row(app: &PdfCraftApp, ui: &mut egui::Ui, t: &crate::theme::Tokens, doc: DocI
         _ => e.expected.clone(),
     };
     let head = crate::i18n::fmt(tl!("p. {page} · {name}"), &[("page", &page), ("name", &printed)]);
-    let detail = said(e, &expected);
+    let mut detail = said(e, &expected);
+    if e.ocr {
+        detail.push_str(" · ");
+        detail.push_str(tl!("page read by OCR"));
+    }
     let mut clicked = false;
     ui.push_id(("chess-erratum", i), |ui| {
         ui.allocate_ui(egui::vec2(ui.available_width(), ROW), |ui| {

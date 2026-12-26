@@ -1227,6 +1227,7 @@ the move's comment	Move comment	Komentarz do ruchu
 	Where the reading and the book disagree: the mistake may be the reading's.	Miejsca, w których odczyt i książka się różnią: błąd może leżeć po stronie odczytu.
 	Pages with no text to read: {n}	Strony bez tekstu do odczytania: {n}
 	No misprint and nothing to check was found in the book.	W książce nie znaleziono błędów druku ani niczego do sprawdzenia.
+	page read by OCR	strona odczytana przez OCR
 	Chapters	Rozdziały
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	Rozdziały: {chapters} · Partie: {games} · Zadania: {exercises}
 	Chess OCR failed: {e}	OCR szachowy nie powiódł się: {e}

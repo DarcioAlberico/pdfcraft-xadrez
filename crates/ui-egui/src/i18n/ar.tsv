@@ -1384,6 +1384,7 @@ the move's comment	Move comment	تعليق النقلة
 	Where the reading and the book disagree: the mistake may be the reading's.	حيث تختلف القراءة عن الكتاب: قد يكون الخطأ من القراءة.
 	Pages with no text to read: {n}	صفحات بلا نص يُقرأ: {n}
 	No misprint and nothing to check was found in the book.	لم يُعثر في الكتاب على خطأ مطبعي ولا على ما يحتاج إلى تحقق.
+	page read by OCR	صفحة قُرئت بتقنية OCR
 	More board actions	إجراءات أخرى للرقعة
 	Back to the moves	العودة إلى النقلات
 	Back to the moves (Esc)	العودة إلى النقلات (Esc)

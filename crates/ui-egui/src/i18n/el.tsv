@@ -1255,6 +1255,7 @@ the move's comment	Move comment	Σχόλιο της κίνησης
 	Where the reading and the book disagree: the mistake may be the reading's.	Όπου η ανάγνωση και το βιβλίο διαφωνούν: το λάθος μπορεί να είναι της ανάγνωσης.
 	Pages with no text to read: {n}	Σελίδες χωρίς κείμενο για ανάγνωση: {n}
 	No misprint and nothing to check was found in the book.	Δεν βρέθηκε στο βιβλίο κανένα τυπογραφικό λάθος ούτε κάτι για έλεγχο.
+	page read by OCR	σελίδα που διαβάστηκε με OCR
 	Chapters	Κεφάλαια
 	Chapters: {chapters} · Games: {games} · Exercises: {exercises}	Κεφάλαια: {chapters} · Παρτίδες: {games} · Ασκήσεις: {exercises}
 	Chess OCR failed: {e}	Το OCR σκακιού απέτυχε: {e}

@@ -38,7 +38,7 @@ fn a_capture_on_an_empty_square_and_a_check_too_many_are_two_rows_with_page_and_
     // The same page read by OCR says so: a mark there may be a misread character.
     let ocr = errata(&page_doc(4, "1.Nf3 d5 2.Ng5+ Qd6 3.Ne6 Qb4 4.Nxd8 Kxd8", true), None);
     assert_eq!(ocr.len(), 2);
-    assert!(ocr.iter().all(|e| e.ocr) && to_csv(&ocr, &[]).lines().skip(1).all(|l| l.ends_with(",ocr,misprint")), "{ocr:?}");
+    assert!(ocr.iter().all(|e| e.ocr) && to_csv(&ocr, &[]).lines().skip(1).all(|l| l.ends_with(",ocr,check")), "{ocr:?}");
 }
 
 /// A mate mark on a move that only checks, and a number out of sequence, are rows of their own; a
@@ -143,7 +143,7 @@ fn a_move_cited_in_prose_against_the_books_pgn_is_to_check_and_a_mark_is_a_mispr
     link(&mut doc, &index);
     assert!(doc.pages.iter().all(crate::doc::errata::born_digital));
     let rows = errata(&doc, Some(&index));
-    let got: Vec<(&str, Issue, Kind)> = rows.iter().map(|e| (e.printed.as_str(), e.issue, e.issue.kind())).collect();
+    let got: Vec<(&str, Issue, Kind)> = rows.iter().map(|e| (e.printed.as_str(), e.issue, e.kind())).collect();
     assert_eq!(got, [("4.Bxa4", Issue::CaptureMark, Kind::Misprint), ("2.Nf3", Issue::BookPgn, Kind::Check)]);
     let csv = to_csv(&rows, &[]);
     let kinds: Vec<&str> = csv.lines().map(|l| l.rsplit(',').next().unwrap_or_default()).collect();
@@ -152,7 +152,7 @@ fn a_move_cited_in_prose_against_the_books_pgn_is_to_check_and_a_mark_is_a_mispr
     assert!(md.contains("| Read from | Kind |") && md.contains("| text layer | misprint |") && md.contains("| text layer | to check |"), "{md}");
     // A number out of sequence may be a line label the walk did not attach: to check too.
     let numbers = errata(&page_doc(0, "1.e4 e5 2.Nf3 Nc6 5.Bb5 a6", false), None);
-    assert_eq!(numbers.iter().map(|e| (e.issue, e.issue.kind())).collect::<Vec<_>>(), [(Issue::MoveNumber, Kind::Check)]);
+    assert_eq!(numbers.iter().map(|e| (e.issue, e.kind())).collect::<Vec<_>>(), [(Issue::MoveNumber, Kind::Check)]);
     assert_eq!(Kind::ALL.map(|k| Kind::from_name(k.name())), [Some(Kind::Misprint), Some(Kind::Check), Some(Kind::Engine)]);
     assert_eq!(Kind::from_name("all"), None);
 }

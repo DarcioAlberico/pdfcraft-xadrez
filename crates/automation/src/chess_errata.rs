@@ -93,8 +93,8 @@ impl Automation {
         let (found, set_aside): (Vec<_>, Vec<_>) = all.into_iter().partition(|e| !e.set_aside_by(&kept_as_printed));
         // Counted before the filter, so a call for one kind still says how many of the other.
         let kinds: serde_json::Map<String, Value> =
-            Kind::ALL.iter().map(|k| (k.name().to_owned(), json!(found.iter().filter(|e| e.issue.kind() == *k).count()))).collect();
-        let rows: Vec<_> = found.into_iter().filter(|e| only.is_none_or(|k| e.issue.kind() == k)).collect();
+            Kind::ALL.iter().map(|k| (k.name().to_owned(), json!(found.iter().filter(|e| e.kind() == *k).count()))).collect();
+        let rows: Vec<_> = found.into_iter().filter(|e| only.is_none_or(|k| e.kind() == k)).collect();
         if let Some(o) = reference_reply.as_object_mut() {
             o.insert("kept_as_printed".into(), json!(set_aside.len()));
             o.insert("not_judged".into(), json!(not_judged));

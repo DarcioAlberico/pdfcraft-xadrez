@@ -159,6 +159,16 @@ fn the_books_errata_are_listed_and_lead_to_their_moves() {
     assert!(list(&mut h), "read again once the document changed");
 }
 
+/// Asked from the menu with the Chess column closed, the column opens: it says how far the reading
+/// is, and has its Stop.
+#[test]
+fn the_reading_shows_the_chess_column() {
+    let (mut h, _) = harness(book(), ScriptedFiles::answering([]));
+    assert_ne!(h.state().right(), Some(RightPanel::Chess));
+    assert!(list(&mut h));
+    assert_eq!(h.state().right(), Some(RightPanel::Chess));
+}
+
 /// Save the list… writes the kinds shown, CSV (with the mark Excel needs) or Markdown as the
 /// name's extension says, and the dialog stays; a cancelled picker writes nothing and a failed
 /// write is said.
