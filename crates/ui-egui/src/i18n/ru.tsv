@@ -1295,6 +1295,26 @@ the move's comment	Move comment	Комментарий к ходу
 	Replace the chess bookmarks made before	Заменить созданные ранее шахматные закладки
 	Save the index of games…	Сохранить указатель партий…
 	Index of games saved to {path}: {n}.	Указатель партий сохранён в {path}: {n}.
+	List the book's errata…	Перечислить опечатки книги…
+	The book's PGN is still being read: try again in a moment.	PGN книги ещё читается: повторите попытку чуть позже.
+	Reading the book for its errata…	Чтение книги для поиска опечаток…
+	Reading the book for its errata: page {done} of {of}	Чтение книги для поиска опечаток: страница {done} из {of}
+	Reading was stopped: the errata were not listed.	Чтение остановлено: опечатки не перечислены.
+	printed as a capture, but {move} takes nothing	напечатано как взятие, но {move} ничего не берёт
+	printed with a check, but {move} gives none	напечатано с шахом, но {move} шаха не даёт
+	printed as mate, but {move} does not mate	напечатано как мат, но {move} мата не даёт
+	out of sequence: {move} was expected	вне последовательности: ожидалось {move}
+	the book's PGN plays it from another position	PGN книги играет его из другой позиции
+	the book's PGN plays {move} from another position	PGN книги играет {move} из другой позиции
+	The document changed since it was read: list its errata again.	Документ изменился после чтения: перечислите его опечатки заново.
+	Errata saved to {path}: {n}.	Опечатки сохранены в {path}: {n}.
+	Save the list…	Сохранить список…
+	The book's errata	Опечатки книги
+	Misprints: {n}	Опечатки: {n}
+	To check: {n}	Проверить: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Где чтение и книга расходятся: ошибка может быть в чтении.
+	Pages with no text to read: {n}	Страницы без текста для чтения: {n}
+	No misprint and nothing to check was found in the book.	В книге не найдено ни опечаток, ни мест для проверки.
 	More board actions	Другие действия с доской
 	Back to the moves	Назад к ходам
 	Back to the moves (Esc)	Назад к ходам (Esc)

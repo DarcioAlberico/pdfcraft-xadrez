@@ -1331,6 +1331,26 @@ the move's comment	Move comment	Comentario de la jugada
 	Replace the chess bookmarks made before	Reemplazar los marcadores de ajedrez creados antes
 	Save the index of games…	Guardar el índice de partidas…
 	Index of games saved to {path}: {n}.	Índice de partidas guardado en {path}: {n}.
+	List the book's errata…	Listar las erratas del libro…
+	The book's PGN is still being read: try again in a moment.	El PGN del libro aún se está leyendo: inténtelo de nuevo en un momento.
+	Reading the book for its errata…	Leyendo el libro para sus erratas…
+	Reading the book for its errata: page {done} of {of}	Leyendo el libro para sus erratas: página {done} de {of}
+	Reading was stopped: the errata were not listed.	Se detuvo la lectura: no se listaron las erratas.
+	printed as a capture, but {move} takes nothing	impresa como captura, pero {move} no captura nada
+	printed with a check, but {move} gives none	impresa con jaque, pero {move} no da jaque
+	printed as mate, but {move} does not mate	impresa como mate, pero {move} no da mate
+	out of sequence: {move} was expected	fuera de secuencia: se esperaba {move}
+	the book's PGN plays it from another position	el PGN del libro la juega desde otra posición
+	the book's PGN plays {move} from another position	el PGN del libro juega {move} desde otra posición
+	The document changed since it was read: list its errata again.	El documento cambió desde que se leyó: vuelva a listar sus erratas.
+	Errata saved to {path}: {n}.	Erratas guardadas en {path}: {n}.
+	Save the list…	Guardar la lista…
+	The book's errata	Erratas del libro
+	Misprints: {n}	Errores de imprenta: {n}
+	To check: {n}	Por comprobar: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Donde la lectura y el libro no coinciden: el error puede ser de la lectura.
+	Pages with no text to read: {n}	Páginas sin texto que leer: {n}
+	No misprint and nothing to check was found in the book.	No se encontró en el libro ningún error de imprenta ni nada por comprobar.
 	More board actions	Más acciones del tablero
 	Back to the moves	Volver a las jugadas
 	Back to the moves (Esc)	Volver a las jugadas (Esc)

@@ -507,6 +507,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("chess.review.import", "Import a book's review…", CHESS, None, Copying, "folder_open"),
     // The book's outline from its reading, shown before it is made (plan A9-N6).
     c("chess.bookmarks", "Make the book's bookmarks…", CHESS, None, Assembly, "bookmark"),
+    // What the book printed that its own moves do not bear out, listed and saved (plan A9-N19).
+    c("chess.errata", "List the book's errata…", CHESS, None, Copying, "list-checks"),
     // The book's signs and goals checked by an engine the app runs, in a batch (plan A9-N17b):
     // desktop only, so the web's menus and palette leave it out.
     c("chess.engine_review", "Check with the engine…", CHESS, None, Copying, "gauge"),

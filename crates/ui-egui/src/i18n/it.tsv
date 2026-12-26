@@ -1339,6 +1339,26 @@ the move's comment	Move comment	Commento della mossa
 	Replace the chess bookmarks made before	Sostituisci i segnalibri di scacchi creati prima
 	Save the index of games…	Salva l’indice delle partite…
 	Index of games saved to {path}: {n}.	Indice delle partite salvato in {path}: {n}.
+	List the book's errata…	Elenca gli errata del libro…
+	The book's PGN is still being read: try again in a moment.	Il PGN del libro è ancora in lettura: riprova tra un momento.
+	Reading the book for its errata…	Lettura del libro per i suoi errata…
+	Reading the book for its errata: page {done} of {of}	Lettura del libro per i suoi errata: pagina {done} di {of}
+	Reading was stopped: the errata were not listed.	La lettura è stata interrotta: gli errata non sono stati elencati.
+	printed as a capture, but {move} takes nothing	stampata come cattura, ma {move} non cattura nulla
+	printed with a check, but {move} gives none	stampata con scacco, ma {move} non dà scacco
+	printed as mate, but {move} does not mate	stampata come matto, ma {move} non dà matto
+	out of sequence: {move} was expected	fuori sequenza: era attesa {move}
+	the book's PGN plays it from another position	il PGN del libro la gioca da un'altra posizione
+	the book's PGN plays {move} from another position	il PGN del libro gioca {move} da un'altra posizione
+	The document changed since it was read: list its errata again.	Il documento è cambiato da quando è stato letto: elenca di nuovo i suoi errata.
+	Errata saved to {path}: {n}.	Errata salvati in {path}: {n}.
+	Save the list…	Salva l'elenco…
+	The book's errata	Errata del libro
+	Misprints: {n}	Errori di stampa: {n}
+	To check: {n}	Da controllare: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Dove la lettura e il libro non concordano: l'errore può essere della lettura.
+	Pages with no text to read: {n}	Pagine senza testo da leggere: {n}
+	No misprint and nothing to check was found in the book.	Nel libro non è stato trovato alcun errore di stampa né nulla da controllare.
 	More board actions	Altre azioni della scacchiera
 	Back to the moves	Torna alle mosse
 	Back to the moves (Esc)	Torna alle mosse (Esc)

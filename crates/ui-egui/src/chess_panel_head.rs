@@ -90,6 +90,10 @@ pub(crate) fn header(ui: &mut egui::Ui, t: &Tokens, busy: bool, pages: usize, ru
             if widgets::menu_entry(ui, true, egui::Button::new(tl!("Make the book's bookmarks…"))).clicked() {
                 action = Some(PanelAction::Bookmarks);
             }
+            // What it printed that its moves do not bear out (plan A9-N19).
+            if widgets::menu_entry(ui, true, egui::Button::new(tl!("List the book's errata…"))).clicked() {
+                action = Some(PanelAction::Errata);
+            }
             // The book's review to and from another machine (plan A9-G5b).
             ui.separator();
             if widgets::menu_entry(ui, true, egui::Button::new(tl!("Export the book's review…"))).clicked() {

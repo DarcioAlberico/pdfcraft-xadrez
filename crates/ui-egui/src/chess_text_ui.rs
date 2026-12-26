@@ -134,6 +134,10 @@ pub enum JobKind {
     Bookmarks {
         stamp: ScanStamp,
     },
+    /// Every page read, and linked to the book's PGN, for its errata (plan A9-N19).
+    Errata {
+        key: Box<crate::chess_errata_ui::ReadKey>,
+    },
     #[cfg(not(target_arch = "wasm32"))]
     Export {
         format: ExportFormat,
@@ -154,6 +158,8 @@ enum JobDone {
     Linked(Result<crate::chess_reference_ui::BookLink, String>),
     /// The whole book read, for its bookmarks, with the cipher the reading ended with.
     Outline(Result<pdfcraft_engine::chess::document::ChessDocument, String>),
+    /// The same, for its errata.
+    Errata(Result<pdfcraft_engine::chess::document::ChessDocument, String>),
 }
 
 impl JobKind {
@@ -161,7 +167,7 @@ impl JobKind {
     /// ([`crate::chess_ui::ChessState::long`]); the others read a page or a few, in the page
     /// read's ([`crate::chess_ui::ChessState::reading`]).
     pub fn is_long(&self) -> bool {
-        matches!(self, JobKind::Export { .. } | JobKind::LinkBook { .. } | JobKind::Bookmarks { .. })
+        matches!(self, JobKind::Export { .. } | JobKind::LinkBook { .. } | JobKind::Bookmarks { .. } | JobKind::Errata { .. })
     }
 
     /// What a job of this kind came to when its work could not run or did not end (`why`).
@@ -172,6 +178,7 @@ impl JobKind {
             JobKind::Export { .. } => JobDone::Export(Err(why)),
             JobKind::LinkBook { .. } => JobDone::Linked(Err(why)),
             JobKind::Bookmarks { .. } => JobDone::Outline(Err(why)),
+            JobKind::Errata { .. } => JobDone::Errata(Err(why)),
         }
     }
 }
@@ -202,6 +209,7 @@ impl ChessJob {
             JobKind::Export { .. } => tl!("Exporting the chess document…"),
             JobKind::LinkBook { .. } => tl!("Aligning the book to the PGN…"),
             JobKind::Bookmarks { .. } => tl!("Reading the book for its bookmarks…"),
+            JobKind::Errata { .. } => tl!("Reading the book for its errata…"),
         }
     }
 
@@ -211,6 +219,7 @@ impl ChessJob {
         let said = match self.kind {
             JobKind::Export { .. } => tl!("Exporting the chess document: page {done} of {of}"),
             JobKind::Bookmarks { .. } => tl!("Reading the book for its bookmarks: page {done} of {of}"),
+            JobKind::Errata { .. } => tl!("Reading the book for its errata: page {done} of {of}"),
             _ => tl!("Aligning the book to the PGN: page {done} of {of}"),
         };
         // The page it is on, as the scan's row says it: one more than those done, at most the last.
@@ -1136,6 +1145,34 @@ fn boards(ctx: &egui::Context, chess: &ChessDoc, pieces: &pdfcraft_engine::chess
         .collect()
 }
 
+/// Read the `pages` pages of document `id` as the export does: the diagrams a block of pages at a
+/// time, so the panel says how far it is and Stop works between two blocks, then the text whole,
+/// its games across pages.
+fn read_whole_book(
+    s: &mut pdfcraft_engine::Session,
+    id: DocId,
+    pages: usize,
+    settings: &pdfcraft_engine::chess::ChessScanSettings,
+    options: &OcrOptions,
+    ctl: &crate::chess_job::JobCtl,
+) -> Result<pdfcraft_engine::chess::document::ChessDocument, String> {
+    /// Pages read at a time.
+    const BLOCK: usize = 16;
+    let all: Vec<usize> = (0..pages).collect();
+    ctl.progress(0, pages);
+    let mut done: usize = 0;
+    for block in all.chunks(BLOCK) {
+        // Stopped: the job was dropped, and what it says now is never seen.
+        if ctl.cancelled() {
+            return Err(String::new());
+        }
+        s.chess_scan(id, block, settings, true)?;
+        done = done.saturating_add(block.len());
+        ctl.progress(done, pages);
+    }
+    s.chess_document_with(id, &all, settings, None, options)
+}
+
 impl PdfCraftApp {
     /// Read page `page` of the active document as chess text for the Text tab (`ocr`: with chess
     /// OCR, as asked). Otherwise the page's text layer is read, quickly, unless the book is
@@ -1248,8 +1285,6 @@ impl PdfCraftApp {
     /// panel says how far it is), then show the bookmarks it gives before they are made
     /// ([`crate::chess_bookmarks_ui`]).
     pub(crate) fn read_book_for_bookmarks(&mut self) {
-        /// Pages read at a time.
-        const BLOCK: usize = 16;
         let Some((_, id)) = self.active_ids() else { return };
         if self.chess.long.is_some() {
             return self.inform(tl!("A chess document is already being read or exported").to_string());
@@ -1263,23 +1298,42 @@ impl PdfCraftApp {
         let settings = self.chess_scan_settings();
         self.start_chess_job(id, JobKind::Bookmarks { stamp }, move |s, id, ctl| {
             let options = OcrOptions::new(mode).with_book(book.as_ref());
-            let all: Vec<usize> = (0..pages).collect();
-            // The diagrams scanned a block at a time, so the panel says how far it is and Stop
-            // works between two blocks; the text is then read whole, its games across pages.
-            ctl.progress(0, pages);
-            let mut done: usize = 0;
-            for block in all.chunks(BLOCK) {
-                // Stopped: the job was dropped, and what it says now is never seen.
-                if ctl.cancelled() {
-                    return JobDone::Outline(Err(String::new()));
-                }
-                if let Err(e) = s.chess_scan(id, block, &settings, true) {
-                    return JobDone::Outline(Err(e));
-                }
-                done = done.saturating_add(block.len());
-                ctl.progress(done, pages);
+            JobDone::Outline(read_whole_book(s, id, pages, &settings, &options, ctl))
+        });
+    }
+
+    /// Chess ▸ List the book's errata… (plan A9-N19): read every page of the active document as
+    /// [`Self::read_book_for_bookmarks`] does, linked to the book's PGN when it keeps one, then
+    /// show what the book printed that its moves do not bear out ([`crate::chess_errata_ui`]). A
+    /// book read already, and unchanged since, is shown at once.
+    pub(crate) fn list_book_errata(&mut self) {
+        let Some((_, id)) = self.active_ids() else { return };
+        if !self.may_copy(id) {
+            return;
+        }
+        let index = self.book_pgn_index(id);
+        // Without it, the list would leave out the PGN's conflicts and not say so.
+        if self.book_pgn_indexing(id) {
+            return self.inform(tl!("The book's PGN is still being read: try again in a moment.").to_string());
+        }
+        let Some(key) = crate::chess_errata_ui::ReadKey::of(self, id, index.as_ref()) else { return };
+        if self.reopen_book_errata(&key) {
+            return;
+        }
+        if self.chess.long.is_some() {
+            return self.inform(tl!("A chess document is already being read or exported").to_string());
+        }
+        let Some(pages) = self.session.get(id).map(|d| d.info.pages.len()) else { return };
+        let mode = self.chess_origin(id).ocr_mode();
+        let book = self.chess_cipher(id);
+        let settings = self.chess_scan_settings();
+        self.start_chess_job(id, JobKind::Errata { key: Box::new(key) }, move |s, id, ctl| {
+            let options = OcrOptions::new(mode).with_book(book.as_ref());
+            let mut read = read_whole_book(s, id, pages, &settings, &options, ctl);
+            if let (Ok(read), Some(index)) = (read.as_mut(), index.as_deref()) {
+                reference::link(&mut read.doc, index);
             }
-            JobDone::Outline(s.chess_document_with(id, &all, &settings, None, &options))
+            JobDone::Errata(read)
         });
     }
 
@@ -1345,6 +1399,7 @@ impl PdfCraftApp {
         let said = match job.kind {
             JobKind::LinkBook { .. } => tl!("Aligning was stopped: the book's link is as it was."),
             JobKind::Bookmarks { .. } => tl!("Reading was stopped: no bookmark was added."),
+            JobKind::Errata { .. } => tl!("Reading was stopped: the errata were not listed."),
             _ => tl!("The export was stopped: nothing was written."),
         };
         // Dropping it asks its work to stop; its thread ends at its next block of pages.
@@ -1518,6 +1573,13 @@ impl PdfCraftApp {
                     Err(e) => self.post_error(e),
                 }
             }
+            (JobKind::Errata { key }, JobDone::Errata(read)) => match read {
+                Ok(read) => {
+                    self.keep_chess_cipher(job.doc, read.cipher);
+                    self.show_book_errata(job.doc, *key, read.doc, read.needs_ocr.len());
+                }
+                Err(e) => self.post_error(e),
+            },
             (_, JobDone::Export(Err(e))) => self.post_error_for("export", e),
             (_, JobDone::Read(Err(e)) | JobDone::Game(Err(e))) => self.post_error(e),
             _ => {}

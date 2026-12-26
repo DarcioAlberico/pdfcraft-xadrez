@@ -1318,6 +1318,26 @@ the move's comment	Move comment	Komentář k tahu
 	Replace the chess bookmarks made before	Nahradit dříve vytvořené šachové záložky
 	Save the index of games…	Uložit rejstřík partií…
 	Index of games saved to {path}: {n}.	Rejstřík partií uložen do {path}: {n}.
+	List the book's errata…	Vypsat errata knihy…
+	The book's PGN is still being read: try again in a moment.	PGN knihy se ještě načítá: zkuste to za chvíli znovu.
+	Reading the book for its errata…	Čte se kniha kvůli erratům…
+	Reading the book for its errata: page {done} of {of}	Čte se kniha kvůli erratům: strana {done} z {of}
+	Reading was stopped: the errata were not listed.	Čtení bylo zastaveno: errata nebyla vypsána.
+	printed as a capture, but {move} takes nothing	vytištěno jako braní, ale {move} nic nebere
+	printed with a check, but {move} gives none	vytištěno se šachem, ale {move} šach nedává
+	printed as mate, but {move} does not mate	vytištěno jako mat, ale {move} mat nedává
+	out of sequence: {move} was expected	mimo pořadí: očekávalo se {move}
+	the book's PGN plays it from another position	PGN knihy ho hraje z jiné pozice
+	the book's PGN plays {move} from another position	PGN knihy hraje {move} z jiné pozice
+	The document changed since it was read: list its errata again.	Dokument se od přečtení změnil: vypište jeho errata znovu.
+	Errata saved to {path}: {n}.	Errata uložena do {path}: {n}.
+	Save the list…	Uložit seznam…
+	The book's errata	Errata knihy
+	Misprints: {n}	Tiskové chyby: {n}
+	To check: {n}	Ke kontrole: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Kde se čtení a kniha neshodují: chyba může být ve čtení.
+	Pages with no text to read: {n}	Strany bez textu ke čtení: {n}
+	No misprint and nothing to check was found in the book.	V knize nebyla nalezena žádná tisková chyba ani nic ke kontrole.
 	More board actions	Další akce šachovnice
 	Back to the moves	Zpět na tahy
 	Back to the moves (Esc)	Zpět na tahy (Esc)

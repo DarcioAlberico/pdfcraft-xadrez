@@ -358,7 +358,7 @@ impl PdfCraftApp {
     /// A8, P3b3), the one about chess games the autosave doesn't keep (plan A9-G8), the one before
     /// the first redraw in the PDF (P3b4), the one before keeping a protected document's chess
     /// (plan A9-I1c), the export's (P9c), the one before importing another book's review (plan
-    /// A9-G5b), the book's bookmarks before they are made (plan A9-N6), and the assistant when
+    /// A9-G5b), the book's bookmarks before they are made (plan A9-N6), the book's errata (plan A9-N19), and the assistant when
     /// Analyze finds no engine (P7).
     pub(crate) fn chess_after_ui(&mut self, ctx: &egui::Context) {
         crate::chess_drafts::prompt(self, ctx);
@@ -371,6 +371,7 @@ impl PdfCraftApp {
         crate::chess_commands::sheet(self, ctx);
         crate::chess_review_ui::prompt(self, ctx);
         crate::chess_bookmarks_ui::prompt(self, ctx);
+        crate::chess_errata_ui::prompt(self, ctx);
         #[cfg(not(target_arch = "wasm32"))]
         crate::chess_engine_review::prompt(self, ctx);
         // The Library (plan A9-N15c), or its build's row while it is closed.

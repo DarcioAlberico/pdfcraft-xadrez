@@ -1341,6 +1341,26 @@ the move's comment	Move comment	Kommentar des Zugs
 	Replace the chess bookmarks made before	Früher erstellte Schach-Lesezeichen ersetzen
 	Save the index of games…	Partienverzeichnis speichern…
 	Index of games saved to {path}: {n}.	Partienverzeichnis gespeichert in {path}: {n}.
+	List the book's errata…	Druckfehler des Buchs auflisten…
+	The book's PGN is still being read: try again in a moment.	Die PGN des Buchs wird noch gelesen: Versuchen Sie es gleich noch einmal.
+	Reading the book for its errata…	Das Buch wird auf Druckfehler gelesen…
+	Reading the book for its errata: page {done} of {of}	Das Buch wird auf Druckfehler gelesen: Seite {done} von {of}
+	Reading was stopped: the errata were not listed.	Das Lesen wurde angehalten: Die Druckfehler wurden nicht aufgelistet.
+	printed as a capture, but {move} takes nothing	als Schlagzug gedruckt, aber {move} schlägt nichts
+	printed with a check, but {move} gives none	mit Schach gedruckt, aber {move} gibt keines
+	printed as mate, but {move} does not mate	als Matt gedruckt, aber {move} setzt nicht matt
+	out of sequence: {move} was expected	außer der Reihe: {move} wurde erwartet
+	the book's PGN plays it from another position	die PGN des Buchs spielt ihn aus einer anderen Stellung
+	the book's PGN plays {move} from another position	die PGN des Buchs spielt {move} aus einer anderen Stellung
+	The document changed since it was read: list its errata again.	Das Dokument hat sich seit dem Lesen geändert: Listen Sie seine Druckfehler erneut auf.
+	Errata saved to {path}: {n}.	Druckfehlerliste gespeichert in {path}: {n}.
+	Save the list…	Liste speichern…
+	The book's errata	Druckfehler des Buchs
+	Misprints: {n}	Druckfehler: {n}
+	To check: {n}	Zu prüfen: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Wo das Gelesene und das Buch nicht übereinstimmen: Der Fehler kann beim Lesen liegen.
+	Pages with no text to read: {n}	Seiten ohne lesbaren Text: {n}
+	No misprint and nothing to check was found in the book.	Im Buch wurden kein Druckfehler und nichts zu prüfen gefunden.
 	More board actions	Weitere Brett-Aktionen
 	Back to the moves	Zurück zu den Zügen
 	Back to the moves (Esc)	Zurück zu den Zügen (Esc)

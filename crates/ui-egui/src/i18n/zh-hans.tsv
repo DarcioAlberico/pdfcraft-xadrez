@@ -1326,6 +1326,26 @@ the move's comment	Move comment	此着法的评论
 	Replace the chess bookmarks made before	替换之前创建的国际象棋书签
 	Save the index of games…	保存对局索引…
 	Index of games saved to {path}: {n}.	对局索引已保存到 {path}：{n}。
+	List the book's errata…	列出本书的勘误…
+	The book's PGN is still being read: try again in a moment.	仍在读取本书的 PGN：请稍后重试。
+	Reading the book for its errata…	正在读取本书以查找勘误…
+	Reading the book for its errata: page {done} of {of}	正在读取本书以查找勘误：第 {done} 页，共 {of} 页
+	Reading was stopped: the errata were not listed.	已停止读取：未列出勘误。
+	printed as a capture, but {move} takes nothing	印为吃子，但 {move} 没有吃子
+	printed with a check, but {move} gives none	印有将军，但 {move} 没有将军
+	printed as mate, but {move} does not mate	印为将杀，但 {move} 不是将杀
+	out of sequence: {move} was expected	顺序不符：应为 {move}
+	the book's PGN plays it from another position	本书的 PGN 从另一局面走这一着
+	the book's PGN plays {move} from another position	本书的 PGN 从另一局面走 {move}
+	The document changed since it was read: list its errata again.	文档在读取后已更改：请重新列出勘误。
+	Errata saved to {path}: {n}.	勘误已保存到 {path}：{n}。
+	Save the list…	保存列表…
+	The book's errata	本书的勘误
+	Misprints: {n}	印刷错误：{n}
+	To check: {n}	待核对：{n}
+	Where the reading and the book disagree: the mistake may be the reading's.	读取结果与本书不一致之处：错误可能出自读取。
+	Pages with no text to read: {n}	没有可读文本的页面：{n}
+	No misprint and nothing to check was found in the book.	未在本书中发现印刷错误或需要核对之处。
 	More board actions	更多棋盘操作
 	Back to the moves	返回着法
 	Back to the moves (Esc)	返回着法 (Esc)

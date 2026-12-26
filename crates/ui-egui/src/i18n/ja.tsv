@@ -1332,6 +1332,26 @@ the move's comment	Move comment	手のコメント
 	Replace the chess bookmarks made before	以前に作成したチェスのしおりを置き換える
 	Save the index of games…	対局索引を保存…
 	Index of games saved to {path}: {n}.	対局索引を {path} に保存しました: {n}。
+	List the book's errata…	本の誤植を一覧表示…
+	The book's PGN is still being read: try again in a moment.	本の PGN をまだ読み込み中です。少ししてからもう一度お試しください。
+	Reading the book for its errata…	誤植を探すために本を読み取り中…
+	Reading the book for its errata: page {done} of {of}	誤植を探すために本を読み取り中: {done} / {of} ページ
+	Reading was stopped: the errata were not listed.	読み取りを中止しました。誤植は一覧表示されていません。
+	printed as a capture, but {move} takes nothing	駒を取る手として印刷されていますが、{move} は何も取りません
+	printed with a check, but {move} gives none	チェック付きで印刷されていますが、{move} はチェックになりません
+	printed as mate, but {move} does not mate	メイトとして印刷されていますが、{move} はメイトになりません
+	out of sequence: {move} was expected	順序外: {move} のはずです
+	the book's PGN plays it from another position	本の PGN では別の局面から指されています
+	the book's PGN plays {move} from another position	本の PGN では {move} が別の局面から指されています
+	The document changed since it was read: list its errata again.	読み取り後に文書が変更されました。誤植をもう一度一覧表示してください。
+	Errata saved to {path}: {n}.	誤植を {path} に保存しました: {n}。
+	Save the list…	一覧を保存…
+	The book's errata	本の誤植
+	Misprints: {n}	誤植: {n}
+	To check: {n}	要確認: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	読み取りと本が一致しない箇所です。誤りは読み取り側にあるかもしれません。
+	Pages with no text to read: {n}	読み取るテキストのないページ: {n}
+	No misprint and nothing to check was found in the book.	本に誤植も確認が必要な箇所も見つかりませんでした。
 	More board actions	盤のその他の操作
 	Back to the moves	指し手に戻る
 	Back to the moves (Esc)	指し手に戻る (Esc)

@@ -1192,6 +1192,7 @@ impl PdfCraftApp {
             "chess.review.export" => self.export_chess_review(),
             "chess.review.import" => self.import_chess_review(),
             "chess.bookmarks" => self.read_book_for_bookmarks(),
+            "chess.errata" => self.list_book_errata(),
             // Plan A9-N17b: the book checked by an engine (desktop only; never shown on the web).
             #[cfg(not(target_arch = "wasm32"))]
             "chess.engine_review" => self.open_engine_review(),

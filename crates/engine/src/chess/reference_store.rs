@@ -273,6 +273,13 @@ impl Decisions {
         out
     }
 
+    /// The moves of `pages` the user kept as the book printed them against the PGN
+    /// ([`Choice::Book`]): the PGN is the one wrong there, so they are no erratum of the book.
+    pub fn kept_as_printed(&self, pages: &[ChessPage]) -> Vec<MoveAt> {
+        let kept = |page| self.on_page(page).found.into_iter().filter(|(_, c)| *c == Choice::Book).map(|(at, _)| at);
+        pages.iter().flat_map(kept).collect()
+    }
+
     /// Whether [`ReferenceFile::rematch`] would change a decision made on `page`.
     pub fn need_rematch(&self, page: &ChessPage) -> bool {
         if self.reader_version > READER_VERSION {

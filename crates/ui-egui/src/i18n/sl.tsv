@@ -1353,6 +1353,26 @@ the move's comment	Move comment	Komentar k potezi
 	Replace the chess bookmarks made before	Zamenjaj prej ustvarjene šahovske zaznamke
 	Save the index of games…	Shrani kazalo partij…
 	Index of games saved to {path}: {n}.	Kazalo partij shranjeno v {path}: {n}.
+	List the book's errata…	Izpiši errata knjige …
+	The book's PGN is still being read: try again in a moment.	PGN knjige se še bere: poskusite znova čez trenutek.
+	Reading the book for its errata…	Branje knjige za njena errata …
+	Reading the book for its errata: page {done} of {of}	Branje knjige za njena errata: stran {done} od {of}
+	Reading was stopped: the errata were not listed.	Branje je bilo ustavljeno: errata niso bila izpisana.
+	printed as a capture, but {move} takes nothing	natisnjeno kot jemanje, vendar {move} ne vzame ničesar
+	printed with a check, but {move} gives none	natisnjeno s šahom, vendar {move} ne da šaha
+	printed as mate, but {move} does not mate	natisnjeno kot mat, vendar {move} ne matira
+	out of sequence: {move} was expected	zunaj zaporedja: pričakovano je bilo {move}
+	the book's PGN plays it from another position	PGN knjige jo igra iz druge pozicije
+	the book's PGN plays {move} from another position	PGN knjige igra {move} iz druge pozicije
+	The document changed since it was read: list its errata again.	Dokument se je od branja spremenil: znova izpišite njegova errata.
+	Errata saved to {path}: {n}.	Errata shranjena v {path}: {n}.
+	Save the list…	Shrani seznam …
+	The book's errata	Errata knjige
+	Misprints: {n}	Tiskovne napake: {n}
+	To check: {n}	Za preverjanje: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Kjer se branje in knjiga ne ujemata: napaka je lahko v branju.
+	Pages with no text to read: {n}	Strani brez besedila za branje: {n}
+	No misprint and nothing to check was found in the book.	V knjigi ni bilo najdene nobene tiskovne napake in ničesar za preverjanje.
 	More board actions	Več dejanj s šahovnico
 	Back to the moves	Nazaj na poteze
 	Back to the moves (Esc)	Nazaj na poteze (Esc)

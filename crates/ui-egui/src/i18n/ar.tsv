@@ -1364,6 +1364,26 @@ the move's comment	Move comment	تعليق النقلة
 	Replace the chess bookmarks made before	استبدال إشارات الشطرنج المرجعية المنشأة سابقًا
 	Save the index of games…	حفظ فهرس المباريات…
 	Index of games saved to {path}: {n}.	حُفظ فهرس المباريات في {path}: {n}.
+	List the book's errata…	سرد أخطاء الكتاب المطبعية…
+	The book's PGN is still being read: try again in a moment.	ما زالت قراءة PGN الكتاب جارية: حاول مرة أخرى بعد لحظة.
+	Reading the book for its errata…	تجري قراءة الكتاب لأخطائه المطبعية…
+	Reading the book for its errata: page {done} of {of}	تجري قراءة الكتاب لأخطائه المطبعية: الصفحة {done} من {of}
+	Reading was stopped: the errata were not listed.	أُوقفت القراءة: لم تُسرد الأخطاء المطبعية.
+	printed as a capture, but {move} takes nothing	طُبعت كأخذ، لكن {move} لا تأخذ شيئًا
+	printed with a check, but {move} gives none	طُبعت مع كش، لكن {move} لا تعطي كشًا
+	printed as mate, but {move} does not mate	طُبعت ككش مات، لكن {move} لا تعطي كش مات
+	out of sequence: {move} was expected	خارج التسلسل: كان المتوقع {move}
+	the book's PGN plays it from another position	يلعبها PGN الكتاب من وضعية أخرى
+	the book's PGN plays {move} from another position	يلعب PGN الكتاب {move} من وضعية أخرى
+	The document changed since it was read: list its errata again.	تغيّر المستند منذ قراءته: اسرد أخطاءه المطبعية من جديد.
+	Errata saved to {path}: {n}.	حُفظت الأخطاء المطبعية في {path}: {n}.
+	Save the list…	حفظ القائمة…
+	The book's errata	أخطاء الكتاب المطبعية
+	Misprints: {n}	أخطاء مطبعية: {n}
+	To check: {n}	للتحقق: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	حيث تختلف القراءة عن الكتاب: قد يكون الخطأ من القراءة.
+	Pages with no text to read: {n}	صفحات بلا نص يُقرأ: {n}
+	No misprint and nothing to check was found in the book.	لم يُعثر في الكتاب على خطأ مطبعي ولا على ما يحتاج إلى تحقق.
 	More board actions	إجراءات أخرى للرقعة
 	Back to the moves	العودة إلى النقلات
 	Back to the moves (Esc)	العودة إلى النقلات (Esc)

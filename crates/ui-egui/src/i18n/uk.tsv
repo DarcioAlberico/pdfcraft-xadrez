@@ -1326,6 +1326,26 @@ the move's comment	Move comment	Коментар до ходу
 	Replace the chess bookmarks made before	Замінити створені раніше шахові закладки
 	Save the index of games…	Зберегти покажчик партій…
 	Index of games saved to {path}: {n}.	Покажчик партій збережено в {path}: {n}.
+	List the book's errata…	Перелічити друкарські помилки книги…
+	The book's PGN is still being read: try again in a moment.	PGN книги ще читається: спробуйте знову за мить.
+	Reading the book for its errata…	Читання книги для пошуку друкарських помилок…
+	Reading the book for its errata: page {done} of {of}	Читання книги для пошуку друкарських помилок: сторінка {done} з {of}
+	Reading was stopped: the errata were not listed.	Читання зупинено: друкарські помилки не перелічено.
+	printed as a capture, but {move} takes nothing	надруковано як взяття, але {move} нічого не бере
+	printed with a check, but {move} gives none	надруковано з шахом, але {move} шаху не дає
+	printed as mate, but {move} does not mate	надруковано як мат, але {move} мату не дає
+	out of sequence: {move} was expected	поза послідовністю: очікувалося {move}
+	the book's PGN plays it from another position	PGN книги грає його з іншої позиції
+	the book's PGN plays {move} from another position	PGN книги грає {move} з іншої позиції
+	The document changed since it was read: list its errata again.	Документ змінився після читання: перелічіть його друкарські помилки знову.
+	Errata saved to {path}: {n}.	Друкарські помилки збережено в {path}: {n}.
+	Save the list…	Зберегти список…
+	The book's errata	Друкарські помилки книги
+	Misprints: {n}	Друкарські помилки: {n}
+	To check: {n}	Перевірити: {n}
+	Where the reading and the book disagree: the mistake may be the reading's.	Де читання і книга розходяться: помилка може бути в читанні.
+	Pages with no text to read: {n}	Сторінки без тексту для читання: {n}
+	No misprint and nothing to check was found in the book.	У книзі не знайдено ні друкарських помилок, ні місць для перевірки.
 	More board actions	Інші дії з дошкою
 	Back to the moves	Назад до ходів
 	Back to the moves (Esc)	Назад до ходів (Esc)
