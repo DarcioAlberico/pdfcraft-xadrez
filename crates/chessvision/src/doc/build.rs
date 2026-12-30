@@ -28,7 +28,7 @@
 use pdfcraft_chess::san::{FigurineSet, Lang, San, figurine};
 
 use super::fragment::{hyphen_join, join_hyphens};
-use super::games::{Key, Loc, Name, Seed, Walker};
+use super::games::{Key, Loc, Name, Seed, Walker, after_cue};
 use super::header::{GameHeader, bare_players_line, event_line, game_label, players_line};
 use super::{
     Block, BlockRole, ChessPage, DiagramBlock, HintKind, Inline, LangTag, MoveInline, MoveNumber, MoveStatus, PageInput, ReviewFlag, UserRect,
@@ -953,6 +953,11 @@ pub const MAX_PAGE_HEADINGS: usize = 16;
 /// page's moves waited for a diagram to start from (Chess Evolution 2013: 1,529 of 2,354 moves
 /// valid, 1,976 without them). Its first page has no page before it, so the head is a heading
 /// there, where the issue starts.
+///
+/// An opening book's head often holds moves (`Volume 8: 1.e4 e5`) and is read as a paragraph:
+/// walked, its moves began a game at every page break. Such a line ([`edge_line`]) is found the
+/// same way. One without moves is left in the text: a caption under the last diagram of every
+/// page (`White to move`) looks no different.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct RunningHeads {
     /// Newest last: each page's headings, their text with its spaces collapsed and their box.
@@ -966,8 +971,11 @@ impl RunningHeads {
         let mut running = Vec::new();
         let mut here = Vec::new();
         for (bi, block) in blocks.iter().enumerate() {
-            let Block::Heading { inlines, source_rect: Some(rect), .. } = block else { continue };
-            let text = heading_text(inlines);
+            let (text, rect) = match block {
+                Block::Heading { inlines, source_rect: Some(rect), .. } => (heading_text(inlines), rect),
+                Block::Paragraph { inlines, source_rect: Some(rect), .. } if at_edge(blocks, bi, rect) => (edge_line(inlines), rect),
+                _ => continue,
+            };
             if text.is_empty() {
                 continue;
             }
@@ -994,6 +1002,47 @@ fn heading_text(inlines: &[Inline]) -> String {
         .flat_map(str::split_whitespace)
         .collect();
     words.join(" ")
+}
+
+/// Most blocks between a running head and the page's edge ([`at_edge`]): the page's number, set
+/// apart, comes under a foot or over a head.
+const MAX_BEYOND_HEAD: usize = 1;
+
+/// Whether block `bi`, in box `rect`, is the page's first or last, or all but
+/// [`MAX_BEYOND_HEAD`] of the others lie on one side of it.
+fn at_edge(blocks: &[Block], bi: usize, rect: &UserRect) -> bool {
+    let others = || blocks.iter().enumerate().filter(|(o, _)| *o != bi).filter_map(|(_, b)| b.source_rect());
+    // User space: y grows upwards.
+    let not_under = others().filter(|r| r.y1 > rect.y0).count();
+    let not_over = others().filter(|r| r.y0 < rect.y1).count();
+    not_under <= MAX_BEYOND_HEAD || not_over <= MAX_BEYOND_HEAD
+}
+
+/// The words and moves of a paragraph that begins with words and holds moves, its spaces collapsed
+/// and the page's number at either end dropped; empty for any other, a diagram's caption
+/// (`Position after: 14.c4`) among them.
+fn edge_line(inlines: &[Inline]) -> String {
+    let mut words: Vec<&str> = Vec::new();
+    let mut moves = false;
+    for inline in inlines {
+        match inline {
+            Inline::Text { text, .. } | Inline::Link { text, .. } => words.extend(text.split_whitespace()),
+            Inline::Move(m) => {
+                if !words.iter().any(|w| w.chars().filter(|c| c.is_alphabetic()).count() > 2) || after_cue(&words.join(" ")) {
+                    return String::new();
+                }
+                moves = true;
+                words.extend(m.text.split_whitespace());
+            }
+            Inline::Nag { .. } => {}
+        }
+    }
+    let number = |w: &&&str| w.chars().all(|c| c.is_ascii_digit());
+    if words.last().as_ref().is_some_and(number) {
+        words.pop();
+    }
+    let from = usize::from(words.first().as_ref().is_some_and(number));
+    if moves { words.get(from..).unwrap_or_default().join(" ") } else { String::new() }
 }
 
 /// Whether two boxes sit at the same height: top and bottom each within half the first's height.
@@ -1146,6 +1195,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
     let last_diagram = blocks.iter().rposition(|b| matches!(b, Block::Diagram(_)));
     let skipped = heads.page(blocks);
     let mut headers = assign_roles(blocks);
+    let bold = bold_moves(blocks, &skipped);
     for (bi, block) in blocks.iter_mut().enumerate() {
         if skipped.contains(&bi) {
             continue;
@@ -1200,8 +1250,18 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                     })
                     .collect();
                 for k in 0..inlines.len() {
-                    if matches!(inlines.get(k), Some(Inline::Move(m)) if m.number.is_some()) {
-                        walker.look_ahead(run_after(inlines, k));
+                    if let Some(Inline::Move(m)) = inlines.get(k)
+                        && m.number.is_some()
+                    {
+                        let mut ahead = run_after(inlines, k);
+                        if m.bold {
+                            let line =
+                                bold.binary_search_by_key(&(bi, k), |b| b.0).ok().and_then(|at| bold.get(at..)).map(bold_line).unwrap_or_default();
+                            if line.len() > ahead.len() {
+                                ahead = line;
+                            }
+                        }
+                        walker.look_ahead(ahead);
                     }
                     let Some(inline) = inlines.get_mut(k) else { break };
                     match inline {
@@ -1255,6 +1315,44 @@ pub(super) fn run_after(inlines: &[Inline], k: usize) -> Vec<San> {
             }
             _ => break,
         }
+    }
+    out
+}
+
+/// A move in bold of the page: its block and its place in it, its number and its SAN as read.
+type BoldMove = ((usize, usize), Option<MoveNumber>, String);
+
+/// The page's moves in bold, in the text's order, its running heads (`skipped`) passed over.
+fn bold_moves(blocks: &[Block], skipped: &[usize]) -> Vec<BoldMove> {
+    let mut out = Vec::new();
+    for (bi, block) in blocks.iter().enumerate().filter(|(bi, _)| !skipped.contains(bi)) {
+        let Block::Paragraph { inlines, .. } = block else { continue };
+        for (k, inline) in inlines.iter().enumerate() {
+            if let Inline::Move(m) = inline
+                && m.bold
+            {
+                out.push(((bi, k), m.number, m.read_san().to_owned()));
+            }
+        }
+    }
+    out
+}
+
+/// The next moves of the line in bold that `moves` begin, whatever is printed between them: a book
+/// that sets its main line in bold comments on a move before it goes on. A move with another number
+/// than the next one's ends it.
+fn bold_line(moves: &[BoldMove]) -> Vec<San> {
+    let mut out = Vec::new();
+    let Some((_, Some(first), _)) = moves.first() else { return out };
+    let mut at = *first;
+    for (_, number, san) in moves.iter().skip(1).take(MAX_AHEAD) {
+        let Some(n) = (if at.black { at.number.checked_add(1) } else { Some(at.number) }) else { break };
+        at = MoveNumber { number: n, black: !at.black };
+        if number.is_some_and(|n| n != at) {
+            break;
+        }
+        let Ok(san) = San::read(san, Lang::En) else { break };
+        out.push(san);
     }
     out
 }
