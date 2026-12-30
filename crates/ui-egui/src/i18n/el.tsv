@@ -1138,6 +1138,9 @@ castling	long	μεγάλο
 	The book's PGN shows: {changes}	Το PGN του βιβλίου δείχνει: {changes}
 	Use the PGN's position	Χρήση της θέσης του PGN
 	Put the PGN's position on the board. It is kept only when you confirm it.	Βάζει τη θέση του PGN στη σκακιέρα. Φυλάσσεται μόνο όταν την επιβεβαιώσετε.
+	The moves after the diagram fit: {changes}	Οι κινήσεις μετά το διάγραμμα ταιριάζουν με: {changes}
+	Use the moves' position	Χρήση της θέσης των κινήσεων
+	Put this position on the board. It is kept only when you confirm it.	Βάζει αυτή τη θέση στη σκακιέρα. Φυλάσσεται μόνο όταν την επιβεβαιώσετε.
 	This game of the book's PGN can't be read.	Δεν ήταν δυνατή η ανάγνωση αυτής της παρτίδας του PGN του βιβλίου.
 	Use {name}	Χρήση του {name}
 	A PGN with the same name sits beside this PDF: keep it as the book's PGN.	Δίπλα σε αυτό το PDF υπάρχει PGN με το ίδιο όνομα: φυλάξτε το ως PGN του βιβλίου.

@@ -1214,6 +1214,9 @@ castling	long	طويل
 	The book's PGN shows: {changes}	يُظهر PGN الكتاب: {changes}
 	Use the PGN's position	استخدام وضعية PGN
 	Put the PGN's position on the board. It is kept only when you confirm it.	يضع وضعية PGN على الرقعة. لا تُحفظ إلا عندما تؤكدها.
+	The moves after the diagram fit: {changes}	النقلات التي بعد الرسم تناسب: {changes}
+	Use the moves' position	استخدام وضعية النقلات
+	Put this position on the board. It is kept only when you confirm it.	يضع هذه الوضعية على الرقعة. لا تُحفظ إلا عندما تؤكدها.
 	This game of the book's PGN can't be read.	تعذّرت قراءة هذه المباراة من PGN الكتاب.
 	Use {name}	استخدام {name}
 	A PGN with the same name sits beside this PDF: keep it as the book's PGN.	يوجد بجانب ملف PDF هذا ملف PGN بالاسم نفسه: احفظه بوصفه PGN الكتاب.

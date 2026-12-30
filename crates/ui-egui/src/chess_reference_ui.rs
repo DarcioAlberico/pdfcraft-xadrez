@@ -882,16 +882,34 @@ impl PdfCraftApp {
     }
 }
 
-/// The book's PGN's suggestion for a diagram: a position 1 or 2 squares from its reading, linked
-/// on its page or the pages beside it (`reference::link`, R3).
+/// Who suggests a position for a diagram.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SuggestedBy {
+    /// The book's PGN: a position 1 or 2 squares from the reading, linked on its page or the pages
+    /// beside it (`reference::link`, R3).
+    Pgn,
+    /// The moves printed after the diagram (`ReviewFlag::BoardFromMoves`).
+    Moves,
+}
+
+/// A position suggested for a diagram.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Suggestion {
+    pub by: SuggestedBy,
     pub fen: String,
-    /// The squares that differ: "e4: N → ·" (as read → as the PGN has it).
+    /// The squares that differ: "e4: N → ·" (as read → as suggested).
     pub changes: Vec<String>,
 }
 
-/// The suggestion for diagram `index` of `page` of document `id` in state `stamp`, when the Text
+impl Suggestion {
+    pub fn new(by: SuggestedBy, fen: &str, changes: &[pdfcraft_engine::chess::pdfcraft_chessvision::doc::SquareChange]) -> Suggestion {
+        let piece = |p: Option<char>| p.map_or_else(|| "·".to_owned(), |c| c.to_string());
+        let changes = changes.iter().map(|c| format!("{}: {} → {}", c.square, piece(c.from), piece(c.to))).collect();
+        Suggestion { by, fen: fen.to_owned(), changes }
+    }
+}
+
+/// The PGN's suggestion for diagram `index` of `page` of document `id` in state `stamp`, when the Text
 /// tab's reading of that page (`text`) has one.
 pub(crate) fn suggestion(
     text: Option<&crate::chess_text_ui::PageText>,
@@ -910,9 +928,7 @@ pub(crate) fn suggestion(
         .flat_map(|p| &p.blocks)
         .find_map(|b| if let Block::Diagram(d) = b { Some(d).filter(|d| d.number == index) } else { None })?;
     let r = d.reference.as_ref().filter(|r| r.kind == DiagramKind::Suggested)?;
-    let piece = |p: Option<char>| p.map_or_else(|| "·".to_owned(), |c| c.to_string());
-    let changes = r.changes.iter().map(|c| format!("{}: {} → {}", c.square, piece(c.from), piece(c.to))).collect();
-    Some(Suggestion { fen: r.fen.clone(), changes })
+    Some(Suggestion::new(SuggestedBy::Pgn, &r.fen, &r.changes))
 }
 
 impl PdfCraftApp {

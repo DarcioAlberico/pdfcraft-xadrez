@@ -67,21 +67,28 @@ fn board_side(room: f32, height: f32) -> f32 {
     side.clamp(MIN_BOARD, MAX_BOARD).min(room).max(0.0)
 }
 
-/// The book's PGN's suggestion (plan "Carregar PGN do livro", R6b): the squares it would change,
-/// and a button that puts its position on the board as an unconfirmed change, which the user
-/// confirms as any other. Nothing is kept until then.
+/// A suggestion of the book's PGN (plan "Carregar PGN do livro", R6b) or of the moves printed after
+/// the diagram: the squares it would change, and a button that puts its position on the board as an
+/// unconfirmed change, which the user confirms as any other. Nothing is kept until then.
 fn suggestion_row(ui: &mut egui::Ui, t: &Tokens, ed: &mut crate::chess_editor::DiagramEditor, s: &crate::chess_reference_ui::Suggestion) {
+    use crate::chess_reference_ui::SuggestedBy;
+    let (says, take, hint) = match s.by {
+        SuggestedBy::Pgn => (
+            tl!("The book's PGN shows: {changes}"),
+            tl!("Use the PGN's position"),
+            tl!("Put the PGN's position on the board. It is kept only when you confirm it."),
+        ),
+        SuggestedBy::Moves => (
+            tl!("The moves after the diagram fit: {changes}"),
+            tl!("Use the moves' position"),
+            tl!("Put this position on the board. It is kept only when you confirm it."),
+        ),
+    };
     ui.add_space(4.0);
-    ui.label(
-        RichText::new(crate::i18n::fmt(tl!("The book's PGN shows: {changes}"), &[("changes", &s.changes.join(", "))])).small().color(t.text_muted),
-    );
+    ui.add(egui::Label::new(RichText::new(crate::i18n::fmt(says, &[("changes", &s.changes.join(", "))])).small().color(t.text_muted)).wrap());
     // The same pieces on the same squares (plan A9-T1b: a key, not a slice of the FEN text).
     let shown = crate::chess_ui::same_pieces(&ed.fen(), &s.fen);
-    if ui
-        .add_enabled(!shown, egui::Button::new(tl!("Use the PGN's position")))
-        .on_hover_text(tl!("Put the PGN's position on the board. It is kept only when you confirm it."))
-        .clicked()
-    {
+    if ui.add_enabled(!shown, egui::Button::new(take)).on_hover_text(hint).clicked() {
         let flipped = ed.flipped;
         ed.show_draft(&s.fen, flipped);
     }
@@ -191,7 +198,10 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let confirm_only = app.chess.confirm_only;
     let mut hint = !app.chess.diagram_hint_seen;
     let board_keys = app.chess.diagram_keys.board.take();
-    let suggestion = crate::chess_reference_ui::suggestion(app.chess.text_of(id), id, current, page, index);
+    let mut suggestions = Vec::from_iter(crate::chess_reference_ui::suggestion(app.chess.text_of(id), id, current, page, index));
+    // What the moves say, of a diagram no person settled, unless the PGN says the same.
+    let of_moves = app.chess.told_by_moves(id, current, page, index).filter(|_| !kept);
+    suggestions.extend(of_moves.filter(|m| !suggestions.iter().any(|s| crate::chess_ui::same_pieces(&s.fen, &m.fen))));
     // The page's own picture of the diagram, for Original (plan A9-I0, finding A6-14).
     let picture = original_picture(app, id, page, index);
     let mut original = app.chess.diagram_original;
@@ -348,7 +358,7 @@ pub(crate) fn panel(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 ui.add(egui::Label::new(RichText::new(line).small()).wrap());
             }
             crate::chess_editor::second_readings(ui, ed);
-            if let Some(s) = &suggestion {
+            for s in &suggestions {
                 suggestion_row(ui, &t, ed, s);
             }
             crate::widgets::follow_focus(ui);

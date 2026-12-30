@@ -1476,6 +1476,12 @@ impl PdfCraftApp {
             // The document could not be opened again, or the work panicked (said with its message).
             Err(why) => job.kind.failed(why),
         };
+        // The whole book was read: what its moves say of its diagrams, for the Diagram tab.
+        if let (JobDone::Outline(Ok(read)) | JobDone::List(Ok(read)), Some(stamp)) = (&done, job.stamp)
+            && self.session.chess_stamp(job.doc) == Some(stamp)
+        {
+            self.chess.doc_mut(job.doc).told = Some(crate::chess_told::ToldBoards::of(&read.doc, stamp));
+        }
         match (job.kind, done) {
             (JobKind::Read { page, stamp, origin, ocr }, JobDone::Read(read)) => {
                 // The document changed meanwhile: the reading describes a state that is gone.

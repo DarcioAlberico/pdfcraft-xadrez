@@ -1140,6 +1140,9 @@ castling	long	дълга
 	The book's PGN shows: {changes}	PGN на книгата показва: {changes}
 	Use the PGN's position	Използване на позицията от PGN
 	Put the PGN's position on the board. It is kept only when you confirm it.	Поставя позицията от PGN на дъската. Тя се запазва само когато я потвърдите.
+	The moves after the diagram fit: {changes}	Ходовете след диаграмата отговарят на: {changes}
+	Use the moves' position	Използване на позицията от ходовете
+	Put this position on the board. It is kept only when you confirm it.	Поставя тази позиция на дъската. Тя се запазва само когато я потвърдите.
 	This game of the book's PGN can't be read.	Тази партия от PGN на книгата не можа да бъде прочетена.
 	Use {name}	Използване на {name}
 	A PGN with the same name sits beside this PDF: keep it as the book's PGN.	До този PDF има PGN със същото име: запазете го като PGN на книгата.

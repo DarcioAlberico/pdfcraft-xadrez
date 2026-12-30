@@ -1353,6 +1353,74 @@ fn the_books_pgn_suggests_a_diagrams_position_in_the_diagram_tab() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The position after 1.e4 e5 as printed, and with its white queen printed as a second king, which
+/// no gate accepts; and moves only the first can play.
+const QUEEN_RIGHT: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR";
+const QUEEN_AS_KING: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBKKBNR";
+const QUEEN_MOVES: &str = "1.Qh5 Nc6 2.Bc4 g6 3.Qf3 Nf6";
+const MOVES_SAY: &str = "The moves after the diagram fit: d1: K → Q";
+
+/// The harness on `book`, scanned, with its first diagram in the Diagram tab.
+fn first_diagram_open(book: Vec<u8>, dir: &std::path::Path) -> Harness<'static, PdfCraftApp> {
+    let mut h = harness_with(book, 0.25, egui::vec2(1400.0, 1000.0), Some(dir.to_owned()));
+    h.state_mut().choose_right_panel(Some(RightPanel::Chess));
+    assert!(h.state_mut().execute(&egui::Context::default(), "chess.scan"));
+    h.run_steps(6);
+    h.state_mut().edit_chess_diagram(0, 0, true);
+    h.run_steps(4);
+    h
+}
+
+/// The board the moves after a diagram fit is suggested in the Diagram tab, with the squares it
+/// changes: found on the page, by the Text tab's reading of it; in the rest of the book, once the
+/// whole book was read. It goes onto the board as an unconfirmed change, and is not suggested of a
+/// diagram the user confirmed.
+#[test]
+fn the_moves_after_a_diagram_suggest_its_squares_in_the_diagram_tab() {
+    let dir = corrections_dir("told-by-moves");
+    // The diagram printed right on the next page only.
+    let pages = [(None, Some(QUEEN_MOVES), None), (None, Some(QUEEN_MOVES), None)];
+    let mut h = first_diagram_open(book_of_boards(&pages, |i| merida([QUEEN_AS_KING, QUEEN_RIGHT][i])), &dir);
+    h.state_mut().read_chess_text(0, false);
+    h.run_steps(4);
+    assert!(h.query_by_label(MOVES_SAY).is_none(), "its page alone does not tell");
+    h.state_mut().execute(&egui::Context::default(), "chess.errata");
+    h.run_steps(6);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.get_by_label(MOVES_SAY);
+    shot(&mut h, "told-by-moves.png");
+    h.get_by_label("Use the moves' position").click();
+    h.run_steps(3);
+    let ed = h.state().chess.editor.as_ref().unwrap();
+    assert_eq!(ed.fen().split(' ').next(), Some(QUEEN_RIGHT));
+    assert!(ed.dirty(), "an unconfirmed change");
+    assert_eq!(kind(&h, 0), None, "nothing kept");
+    // Back to the reading and confirmed as read: the user has said what it shows.
+    h.state_mut().chess.editor.as_mut().unwrap().show_reading();
+    h.run_steps(2);
+    h.get_by_label(MOVES_SAY);
+    h.state_mut().chess.confirm_only = true;
+    h.run_steps(2);
+    h.get_by_label("Only confirm").click();
+    h.run_steps(4);
+    assert!(kind(&h, 0).is_some(), "confirmed");
+    assert!(h.query_by_label(MOVES_SAY).is_none(), "not said of a diagram the user confirmed");
+    let _ = std::fs::remove_dir_all(dir);
+
+    // Both on one page.
+    let dir = corrections_dir("told-by-moves-page");
+    let board =
+        |placement, down: i32| format!("q 1 0 0 1 0 -{down} cm\n{}BT /F2 11 Tf 60 540 Td ({QUEEN_MOVES}) Tj ET\nQ\n", font_board(&merida(placement)));
+    let page = format!("{}{}", board(QUEEN_AS_KING, 0), board(QUEEN_RIGHT, 300));
+    let mut h = first_diagram_open(pdf_of(&page, "<< /Type /Catalog /Pages 2 0 R >>"), &dir);
+    assert!(h.query_by_label(MOVES_SAY).is_none(), "the page's text was not read");
+    h.state_mut().read_chess_text(0, false);
+    h.run_steps(4);
+    h.get_by_label(MOVES_SAY);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// A secondary click on the one widget whose label holds `part` (a move shown with its figurine).
 fn right_click_contains(h: &mut Harness<'static, PdfCraftApp>, part: &str) {
     // The move's own node, not its paragraph's text (plan A9-I9).

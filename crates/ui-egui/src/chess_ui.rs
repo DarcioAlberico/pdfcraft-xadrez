@@ -58,6 +58,8 @@ pub struct DocChess {
     pub(crate) book_link: Option<crate::chess_reference_ui::BookLink>,
     /// What it was linked to before the last Align, for that notice's Undo (plan A9-I17).
     pub(crate) link_before: Option<Option<crate::chess_reference_ui::BookLink>>,
+    /// The boards the moves told in the whole book read last ([`crate::chess_told`]).
+    pub(crate) told: Option<crate::chess_told::ToldBoards>,
     /// The user's answer about keeping its chess, when it is encrypted and was asked (plan
     /// A9-I1c, [`crate::chess_keep`]): for the session.
     pub(crate) keep: Option<bool>,
