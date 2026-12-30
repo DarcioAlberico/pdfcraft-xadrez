@@ -1175,7 +1175,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                     diagram: d.number,
                     puzzle: d.puzzle,
                     side_assumed: confirmed.is_none() && r.is_some_and(|r| r.side_assumed()),
-                    fen: confirmed.or_else(read),
+                    fen: confirmed.or_else(|| d.told_by_moves().and_then(|f| pdfcraft_chess::fen::Fen::parse(f).ok())).or_else(read),
                     accepted: r.is_some_and(|r| r.accepted),
                 });
             }
@@ -1199,7 +1199,11 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                         _ => None,
                     })
                     .collect();
-                for (k, inline) in inlines.iter_mut().enumerate() {
+                for k in 0..inlines.len() {
+                    if matches!(inlines.get(k), Some(Inline::Move(m)) if m.number.is_some()) {
+                        walker.look_ahead(run_after(inlines, k));
+                    }
+                    let Some(inline) = inlines.get_mut(k) else { break };
                     match inline {
                         Inline::Text { text, .. } | Inline::Link { text, .. } => {
                             // A solution names its puzzle (`№191. Lasker – Steinitz`): its moves
@@ -1220,6 +1224,39 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
     }
     // A page holds far fewer than `u32::MAX` blocks; a place past it names none.
     skipped.into_iter().filter_map(|bi| u32::try_from(bi).ok()).collect()
+}
+
+/// The most moves looked at after one ([`run_after`]).
+const MAX_AHEAD: usize = 4;
+
+/// The moves printed right after move `k` of `inlines`, nothing but spaces and signs between them
+/// and in its weight: its line's next moves.
+pub(super) fn run_after(inlines: &[Inline], k: usize) -> Vec<San> {
+    let Some(Inline::Move(first)) = inlines.get(k) else { return Vec::new() };
+    let mut next = first.number;
+    let mut out = Vec::new();
+    for inline in inlines.iter().skip(k.saturating_add(1)) {
+        match inline {
+            Inline::Text { text, .. } if text.trim().is_empty() => {}
+            Inline::Nag { .. } => {}
+            Inline::Move(m) if m.bold == first.bold => {
+                next = next.and_then(|n| {
+                    let number = if n.black { n.number.checked_add(1)? } else { n.number };
+                    Some(MoveNumber { number, black: !n.black })
+                });
+                if m.number.is_some() && m.number != next {
+                    break;
+                }
+                let Ok(san) = San::read(m.read_san(), Lang::En) else { break };
+                out.push(san);
+                if out.len() >= MAX_AHEAD {
+                    break;
+                }
+            }
+            _ => break,
+        }
+    }
+    out
 }
 
 /// Move `m`'s walk part as before any walk (plan A9-L0a): unchecked, its SAN as read, no position

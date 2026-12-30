@@ -606,6 +606,83 @@ fn a_move_only_spoken_of_is_no_conflict_with_the_books_pgn() {
 }
 
 #[test]
+fn the_moves_that_follow_tell_the_line() {
+    // 3.d4 can be played after 2...d6, the line just read; only after 2...Nc6 can a knight take it.
+    let first = [(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6"), (34.0, "2...d6 3.Bc4")];
+    let read = |then: &str| bare(&read_around(&[first[0], first[1], (48.0, then)], &[]), 0);
+    assert_eq!(read("Or 3.d4 Nxd4 4.Nxd4 exd4"), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4) 3. Bb5 (3. d4 Nxd4 4. Nxd4 exd4) 3... a6 *");
+    assert_eq!(read("Or 3.d4 exd4 4.Nxd4"), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4 (3. d4 exd4 4. Nxd4)) 3. Bb5 a6 *");
+    // Words between the moves: they are not one run, and say nothing.
+    assert_eq!(read("Or 3.d4 and then"), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4 (3. d4)) 3. Bb5 a6 *");
+    // A move that the line read cannot take at all goes where it can be played.
+    assert_eq!(read("After 4.Bxc6 all is well"), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4) 3. Bb5 a6 4. Bxc6 *");
+}
+
+#[test]
+fn the_moves_that_follow_go_back_to_a_waiting_game() {
+    // Nothing in bold, no label: the run alone says the text left the diagram's line.
+    let lines = |then| [(20.0, "1.e4 e5 2.Nf3 Nc6"), (34.0, "2...d6 3.d4"), (230.0, "4...Nf6 5.Nc3"), (250.0, then)];
+    let doc = read_around(&lines("3.Bb5 a6 4.Bxc6 dxc6"), &[PHILIDOR]);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4) 3. Bb5 a6 4. Bxc6 dxc6 *");
+    assert_eq!(bare(&doc, 1), "4... Nf6 5. Nc3 *");
+}
+
+/// The diagrams of one page, `fens` read there with whether the gate accepted each, and what the
+/// moves printed after each ("after") make of them.
+fn mended(diagrams: &[(&str, bool)], after: &[&str]) -> ChessDoc {
+    let tops = [60.0, 330.0];
+    let text = page_text(after.iter().zip(tops).map(|(l, y)| line(y + 170.0, l)).collect());
+    let readings: Vec<_> = diagrams.iter().zip(tops).enumerate().map(|(n, ((fen, ok), y))| reading(n, y, fen, *ok, true)).collect();
+    build_page(&input(0, &text, &readings, &[], &[]))
+}
+
+fn board_told(doc: &ChessDoc, n: usize) -> Option<Vec<String>> {
+    let d = doc.pages[0].blocks.iter().filter_map(|b| if let Block::Diagram(d) = b { Some(d) } else { None }).nth(n).unwrap();
+    d.review.iter().find_map(|f| match f {
+        ReviewFlag::BoardFromMoves { changes, .. } => {
+            Some(changes.iter().map(|c| format!("{}{}{}", c.square, c.from.unwrap_or('.'), c.to.unwrap_or('.'))).collect())
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn the_moves_choose_between_two_readings_of_one_diagram() {
+    // The white queen of the second print is read as a bishop; h7 is misread in the first.
+    let right = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 1";
+    let first = "r1bqkbnr/pppp1ppb/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 1";
+    let second = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBBK1NR w KQkq - 0 1";
+    let moves_after = ["1.Nf3 d6", "1.Qh5 Nf6 2.Qxf7#"];
+    let doc = mended(&[(first, false), (second, false)], &moves_after);
+    assert!(moves(&doc.pages[0]).iter().all(|(_, s)| *s == MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+    // Only the square the moves speak of is taken from the other reading; the reading is kept.
+    assert_eq!(board_told(&doc, 1), Some(vec!["d1BQ".to_owned()]));
+    assert_eq!(board_told(&doc, 0), None);
+    let Some(Block::Diagram(d)) = doc.pages[0].blocks.iter().filter(|b| matches!(b, Block::Diagram(_))).nth(1) else { panic!() };
+    assert_eq!(d.reading.as_ref().unwrap().fen, second);
+    assert_eq!(d.shown().unwrap().fen.split(' ').next(), right.split(' ').next());
+    let game = doc.games.last().unwrap();
+    assert!(!game.trusted);
+    // Walked again from its JSON, the document is the same.
+    let again = walk(&ChessDoc::from_json(&doc.to_json().unwrap()).unwrap().pages, WalkRules::BOOK);
+    assert_eq!(again, doc);
+    // An accepted reading is not touched, whatever its moves say; nor is one with no other reading.
+    assert_eq!(board_told(&mended(&[(first, false), (second, true)], &moves_after), 1), None);
+    assert_eq!(board_told(&mended(&[(second, false)], &moves_after[1..]), 0), None);
+}
+
+#[test]
+fn a_later_position_of_the_game_is_no_other_reading_of_a_diagram() {
+    // The queen stands on h5 in the first diagram: she moved there, she was not misread on d1.
+    let later = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1";
+    let earlier = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 1";
+    let doc = mended(&[(later, false), (earlier, false)], &["1.Nf3 d6", "1.Qxf7#"]);
+    assert_eq!(board_told(&doc, 1), None);
+    let doc = mended(&[(later, false), (earlier, false)], &["1.Nf3 d6", "1.Qxe5+ Nge7 2.Qxg7 d6"]);
+    assert_eq!(board_told(&doc, 1), None);
+}
+
+#[test]
 fn a_label_says_its_group() {
     for (label, group) in [("A", ("(A)", true)), ("C", ("(A)", false)), ("a", ("(a)", true)), ("b", ("(a)", false))] {
         assert_eq!(games::label_group(label), group);
@@ -3286,13 +3363,22 @@ mod rules {
 
     #[test]
     fn a_numbered_move_outside_the_variation_closes_it() {
-        pinned(
-            Some(|r| r.implied_close = false),
-            &[
-                (&["1.e4 d5 ( 1...e5 2.Nf3 Nc6 2.exd5 Qxd5 3.Nc3"], "e4 d5 ( e5 Nf3 Nc6 ) exd5 Qxd5 Nc3"),
-                (&["1.e4 c5 2.Nf3 d6 3.d4 cxd4 ( 3...Nf6 4.dxc5 4.Nxd4 Nf6"], "e4 c5 Nf3 d6 d4 cxd4 ( Nf6 dxc5 ) Nxd4 Nf6"),
-                (&["1.e4 e5 2.Nf3 d6 3.d4 exd4 ( 3...Nd7 4.Bc4 c6 4.Nxd4 Nf6"], "e4 e5 Nf3 d6 d4 exd4 ( Nd7 Bc4 c6 ) Nxd4 Nf6"),
-            ],
-        );
+        let cases: [(&[&str], &str); 3] = [
+            (&["1.e4 d5 ( 1...e5 2.Nf3 Nc6 2.exd5 Qxd5 3.Nc3"], "e4 d5 ( e5 Nf3 Nc6 ) exd5 Qxd5 Nc3"),
+            (&["1.e4 c5 2.Nf3 d6 3.d4 cxd4 ( 3...Nf6 4.dxc5 4.Nxd4 Nf6"], "e4 c5 Nf3 d6 d4 cxd4 ( Nf6 dxc5 ) Nxd4 Nf6"),
+            (&["1.e4 e5 2.Nf3 d6 3.d4 exd4 ( 3...Nd7 4.Bc4 c6 4.Nxd4 Nf6"], "e4 e5 Nf3 d6 d4 exd4 ( Nd7 Bc4 c6 ) Nxd4 Nf6"),
+        ];
+        pinned(None, &cases);
+        // Without the rule the moves that follow still find the line, but nobody is told that a
+        // bracket was lost.
+        let said = |lines: &[&str], rules: WalkRules| {
+            let text = page_text(lines.iter().map(|l| line(100.0, l)).collect());
+            let doc = walk(&build_page(&input(0, &text, &[], &[], &[])).pages, rules);
+            doc.games[0].flags.iter().any(|f| matches!(f.flag, ReviewFlag::ImpliedClose { .. }))
+        };
+        for (lines, _) in cases {
+            assert!(said(lines, WalkRules::BOOK), "{lines:?}");
+            assert!(!said(lines, WalkRules { implied_close: false, ..WalkRules::BOOK }), "{lines:?}");
+        }
     }
 }

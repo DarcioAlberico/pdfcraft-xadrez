@@ -62,7 +62,8 @@ pub const MAX_PAGE_BYTES: u64 = 128 << 20;
 pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// The version of what makes an index: raised when the index made of the same reading changes.
 /// 2 (#481): captions and labelled lines join the games at the move they belong to. 3: the text
-/// goes back to a game a diagram of its analysis ended.
+/// goes back to a game a diagram of its analysis ended, the moves after one tell its line, and a
+/// second reading of a diagram mends the first.
 pub const KEY_VERSION: u32 = 3;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
