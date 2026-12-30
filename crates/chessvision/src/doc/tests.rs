@@ -479,6 +479,132 @@ fn a_labelled_line_starts_where_the_others_of_its_group_do() {
     assert!(written.contains("4... Nf6 (4... d6 5. O-O) 5. O-O"), "{written}");
 }
 
+/// The position after `1.e4 e5 2.Nf3 d6 3.d4 exd4 4.Nxd4`, which no text below plays to its end: a
+/// diagram of it starts a game of its own.
+const PHILIDOR: &str = "rnbqkbnr/ppp2ppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 1";
+
+/// The moves of `doc`'s game `n` as PGN, its tags and comments left out.
+fn bare(doc: &ChessDoc, n: usize) -> String {
+    let written = pgn::write_game(&doc.games[n].score);
+    let moves = written.rsplit_once("]\n\n").map_or(written.as_str(), |(_, m)| m);
+    let bare: Vec<&str> = moves.split('{').map(|part| part.rsplit('}').next().unwrap_or_default()).collect();
+    bare.concat().split_whitespace().collect::<Vec<_>>().join(" ").replace(" )", ")")
+}
+
+/// `text` with the diagrams `fens` at 60 and 330: what is after each goes from 230 and 500.
+fn read_around(lines: &[(f32, &str)], fens: &[&str]) -> ChessDoc {
+    let text = page_text(lines.iter().map(|(y, l)| line(*y, l)).collect());
+    let diagrams: Vec<_> = fens.iter().zip([(0, 60.0), (1, 330.0)]).map(|(fen, (n, y))| reading(n, y, fen, true, true)).collect();
+    let doc = build_page(&input(0, &text, &diagrams, &[], &[]));
+    assert!(moves(&doc.pages[0]).iter().all(|(_, s)| *s == MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+    doc
+}
+
+#[test]
+fn the_text_goes_back_to_the_bold_line_after_a_diagram_of_its_analysis() {
+    let lines = [(20.0, "*1.e4 *e5 *2.Nf3"), (34.0, "2...d6 3.d4"), (230.0, "4...Nf6 5.Nc3"), (250.0, "*2...Nc6 *3.Bb5")];
+    let doc = read_around(&lines, &[PHILIDOR]);
+    assert_eq!(doc.games.len(), 2);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4) 3. Bb5 *");
+    assert_eq!(bare(&doc, 1), "4... Nf6 5. Nc3 *");
+    // Not past a heading: the chapter's game has ended.
+    let mut walker = games::Walker::with_rules(WalkRules::BOOK);
+    let loc = games::Loc { page: 0, rect: None };
+    let san = |t: &str| San::read(t, Lang::En).unwrap();
+    let number = |number, black| Some(MoveNumber { number, black });
+    let seed =
+        games::Seed { page: 0, diagram: 0, puzzle: None, side_assumed: true, fen: pdfcraft_chess::fen::Fen::parse(PHILIDOR).ok(), accepted: true };
+    for heading in [false, true] {
+        for (n, t, bold) in [(number(1, false), "e4", true), (None, "e5", true), (number(1, true), "c5", false)] {
+            assert_eq!(walker.play(n, &san(t), t, bold, loc).status, MoveStatus::Valid);
+        }
+        walker.diagram(seed.clone());
+        assert_eq!(walker.play(number(4, true), &san("Nf6"), "Nf6", false, loc).status, MoveStatus::Valid);
+        if heading {
+            walker.heading(Vec::new());
+        }
+        let back = walker.play(number(2, false), &san("Nf3"), "Nf3", true, loc).status;
+        assert_eq!(back, if heading { MoveStatus::Unchecked } else { MoveStatus::Valid });
+    }
+}
+
+#[test]
+fn a_labelled_line_goes_back_past_a_diagram_with_words_before_its_move() {
+    let lines = [
+        (20.0, "1.e4 e5 2.Nf3"),
+        (34.0, "A) 2...d6 3.d4"),
+        (230.0, "4...Nf6 5.Nc3"),
+        (250.0, "B) Nevertheless, there is a second answer. 2...Nc6 3.Bb5"),
+    ];
+    let doc = read_around(&lines, &[PHILIDOR]);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 2... d6 (2... Nc6 3. Bb5) 3. d4 *");
+    assert_eq!(bare(&doc, 1), "4... Nf6 5. Nc3 *");
+}
+
+#[test]
+fn a_caption_goes_back_to_the_game_its_diagram_is_of() {
+    let shown = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1";
+    let lines = [(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5"), (230.0, "4...Nf6 5.Nc3"), (500.0, "Position after: 2.Nf3"), (520.0, "2...Nf6 3.Nxe5")];
+    let doc = read_around(&lines, &[PHILIDOR, shown]);
+    assert_eq!(doc.games.len(), 2);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 (2... Nf6 3. Nxe5) 3. Bb5 *");
+}
+
+#[test]
+fn the_move_after_one_only_spoken_of_is_its_alternative() {
+    // 2.Nf3 could be the main line's next move too (after 1...e5).
+    let doc = read_around(&[(20.0, "1.e4 e5"), (34.0, "1...c5 where the slow move Nc3 is known, but here 2.Nf3 d6")], &[]);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 (1... c5 2. Nc3 (2. Nf3 d6)) *");
+    // So is a caption's move when its diagram was not read.
+    let doc = read_around(&[(20.0, "1.e4 e5"), (34.0, "1...c5 2.Nf3"), (48.0, "Position after: 2.Nf3"), (62.0, "2...d6 3.d4")], &[]);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 (1... c5 2. Nf3 2... d6 3. d4) *");
+    // Without the caption's cue it is the main line's, as before.
+    let doc = read_around(&[(20.0, "1.e4 e5"), (34.0, "1...c5 2.Nf3 is good."), (48.0, "2.Nf3 Nc6")], &[]);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 *");
+}
+
+#[test]
+fn an_idea_the_text_speaks_of_is_no_error() {
+    let read = |ocr: bool| {
+        let mut walker = games::Walker::with_rules(WalkRules::BOOK);
+        walker.read_by_ocr(ocr);
+        let loc = games::Loc { page: 0, rect: None };
+        let mut play = |number: Option<(u16, bool)>, text: &str, before: &str| {
+            walker.text(before);
+            let number = number.map(|(number, black)| MoveNumber { number, black });
+            walker.play(number, &San::read(text, Lang::En).unwrap(), text, false, loc).status
+        };
+        let said = [
+            play(Some((1, false)), "e4", ""),
+            play(None, "e5", ""),
+            play(None, "Nh5", "White dreams of the jump"),
+            play(Some((2, false)), "Nf3", "but"),
+        ];
+        // A number says the text plays it, and so does standing right after a move.
+        let played = [play(Some((2, true)), "Nh4", "Not"), play(Some((2, true)), "Nc6", ""), play(None, "Bh6", "")];
+        let flags = walker.finish().games[0].flags.len();
+        (said, played, flags)
+    };
+    use MoveStatus::{Illegal, Unchecked, Valid};
+    assert_eq!(read(false), ([Valid, Valid, Unchecked, Valid], [Illegal, Valid, Illegal], 2));
+    // A scan's letters may be misread: the move stays for review.
+    assert_eq!(read(true), ([Valid, Valid, Illegal, Valid], [Illegal, Valid, Illegal], 3));
+}
+
+#[test]
+fn a_move_only_spoken_of_is_no_conflict_with_the_books_pgn() {
+    let index = reference::ReferenceIndex::from_pgn("1.e4 e5 2.Nf3 Nc6 *").unwrap();
+    let kind = |text: &str| {
+        let doc = read_around(&[(20.0, text)], &[]);
+        reference::align(&doc, &index).moves.get(3).map(|l| l.kind)
+    };
+    use reference::LinkKind::{Absent, Conflict};
+    assert_eq!(kind("1.e4 e5 1...c5 and now the move Nf3 is a threat"), Some(Absent));
+    // One with a number, or that the text goes on from, is played.
+    assert_eq!(kind("1.e4 e5 1...c5 and now the move 2.Nf3 is a threat"), Some(Conflict));
+    assert_eq!(kind("1.e4 e5 1...c5 and now the move Nf3 d6 is played"), Some(Conflict));
+}
+
 #[test]
 fn a_label_says_its_group() {
     for (label, group) in [("A", ("(A)", true)), ("C", ("(A)", false)), ("a", ("(a)", true)), ("b", ("(a)", false))] {
@@ -499,6 +625,11 @@ fn a_label_says_its_group() {
     assert_eq!(games::ending_label("A)"), Some("A"));
     for text in ["", ")", "(see game 3)", "A) or", "A12345678901234)", "é)"] {
         assert_eq!(games::ending_label(text), None, "{text}");
+    }
+    assert_eq!(games::starting_label("B) Nevertheless, there is"), Some("B"));
+    assert_eq!(games::starting_label(" (A2.1) Opening the position"), Some("A2.1"));
+    for text in ["", ")", "x)y", "B)", "see B) there", "(1-0) and", "é) words"] {
+        assert_eq!(games::starting_label(text), None, "{text}");
     }
 }
 

@@ -39,7 +39,18 @@
 //! - **Labelled lines.** Books name their lines `A)`, `B)`, `A1)`, `B2.1)`, `A2221)`: the lines of
 //!   one group are alternatives to one another, so `A2) 11...Qc7` starts where `A1)` did, whatever
 //!   line was read last, and a line named in a list starts there again under its own heading
-//!   ([`label_group`]). A group's first line goes on from what was read, as any move does.
+//!   ([`label_group`]). A group's first line goes on from what was read, as any move does. Words
+//!   may stand between the label and its first numbered move (`B) Nevertheless, there is a third
+//!   option. 16.g3`).
+//! - **Back to a game.** Books set a diagram inside a line of analysis and go on from it, which
+//!   starts a game, then return to the line the analysis left. The games a diagram ended wait, up
+//!   to [`MAX_PARKED`] of them, until a heading, a result or a new game: a numbered move the open
+//!   game has no place for goes back to the one that has, for its bold line's next move, for a
+//!   labelled line, or for the move a diagram shows and its caption names ([`Walker::go_back`]).
+//! - **Moves only spoken of.** A move without a number, in regular type, right after words, may be
+//!   one the text only mentions (`9...♕d5 stops ♘e5, but 10.♖e1`). It is played when it can be,
+//!   and the next move of its number is its alternative; when it cannot, and the page's text is the
+//!   book's own, it stays unchecked and is no error.
 //! - **Trust.** Only an accepted reading is trusted (blueprint §2). A legal reading that did not
 //!   pass the gate (including one the decoder repaired) still seeds its game, so its moves are
 //!   checked against the best position there is, but the game is marked untrusted and flagged
@@ -771,6 +782,9 @@ struct Line {
     skipped: u32,
     /// The last printed move was played, so an annotation after it is its own.
     last_ok: bool,
+    /// Its last move was read without a number after prose, in regular type: as likely a move the
+    /// text only speaks of (`stops ♘e5 because of the mate`) as one it plays.
+    spoken: bool,
     /// Text before the line's first move, or, after its last move's variations, before its next
     /// move ([`Line::after_variations`]).
     pending: String,
@@ -859,6 +873,9 @@ pub(crate) struct Walker {
     remaps: Vec<Vec<Option<usize>>>,
     anchor: Anchor,
     open: Option<Open>,
+    /// The games a diagram ended, the latest last, at most [`MAX_PARKED`]: the text may go back
+    /// to one ([`Walker::go_back`]).
+    parked: Vec<Open>,
     /// A diagram came while a game was open: whether the game goes on past it is decided by the
     /// next move. Only set while `open` is.
     held: bool,
@@ -894,8 +911,10 @@ pub(crate) struct Walker {
     /// The words just before the move about to be read, after a diagram no move has settled yet,
     /// end in a "position after" cue ([`after_cue`]).
     caption: bool,
+    /// The words just before the move about to be read end in such a cue, diagram or not.
+    cued: bool,
     /// The line label the text before the next move ends in ([`ending_label`]).
-    label: Option<String>,
+    label: Option<LineLabel>,
     /// The labelled lines of the games read, by their latest use.
     labels: Vec<LabelledLine>,
     /// The diagram (page, index) a solution named ([`Walker::puzzle`]) while it waits for its
@@ -1421,6 +1440,9 @@ pub(super) fn ending_label(text: &str) -> Option<&str> {
 
 /// The longest line label kept ([`LabelledLine`]); books number theirs `B2.1`, `A1.2.3`.
 const MAX_LABEL_BYTES: usize = 12;
+/// The most games kept to go back to ([`Walker::go_back`]): a book's line, and the diagrams of the
+/// analysis inside it.
+const MAX_PARKED: usize = 8;
 /// The most line labels kept at once.
 const MAX_LABELS: usize = 256;
 
@@ -1442,6 +1464,22 @@ pub(super) fn label_group(label: &str) -> (&str, bool) {
     }
 }
 
+/// The label the text before a move gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LineLabel {
+    label: String,
+    /// Words stand between the label and the move (`B) Nevertheless, there is a third option.
+    /// 16.g3`): only a numbered move takes it.
+    apart: bool,
+}
+
+/// The label `text` starts with, words after it: `B) Nevertheless, there is`.
+pub(super) fn starting_label(text: &str) -> Option<&str> {
+    let (word, rest) = text.trim_start().split_once(')')?;
+    let word = word.strip_prefix('(').unwrap_or(word);
+    (word.len() <= MAX_LABEL_BYTES && !word.contains(char::is_whitespace) && is_label(word) && rest.starts_with(char::is_whitespace)).then_some(word)
+}
+
 /// A line a book names with a label (`A2) 11...Qc7`) on a game's main level, once its first move
 /// is played. The lines of one group are alternatives to one another ([`label_group`]).
 #[derive(Clone, Debug)]
@@ -1450,6 +1488,22 @@ struct LabelledLine {
     game: usize,
     /// The line's first move.
     node: usize,
+}
+
+/// Where the line `label` names starts in game `game`, for its first move `san` numbered `number`:
+/// its own place when the book named it before, or else where the others of its group start; not
+/// for a group's first.
+fn labelled_at(score: &GameScore, labels: &[LabelledLine], game: usize, label: &str, number: MoveNumber, san: &San) -> Option<Option<usize>> {
+    let ply = ply_of(number);
+    let (group, first) = label_group(label);
+    let start = |of: &LabelledLine| {
+        let node = score.nodes.get(of.node).filter(|node| of.game == game && node.ply == ply)?;
+        let board = score.board_after(node.parent)?;
+        let mv = san.to_move(&board).ok()?;
+        let again = || San::from_move(&board, mv).is_ok_and(|played| played.to_english() == node.san);
+        (if of.label == label { again() } else { !first && label_group(&of.label).0 == group }).then_some(node.parent)
+    };
+    labels.iter().filter(|l| l.label == label).find_map(start).or_else(|| labels.iter().rev().find_map(start))
 }
 
 /// The bytes of the label in brackets that `rest`, the text after a `(`, starts with: a label
@@ -1604,6 +1658,8 @@ struct MoveSeen<'a> {
     printed: String,
     prose_seen: bool,
     prose_word: Option<String>,
+    /// The text before it ends in a "position after" cue ([`after_cue`]).
+    cued: bool,
     ellipsis: bool,
     separator: Separator,
     /// A rule put the move on the bold line ([`Placement::BoldLine`]).
@@ -1624,12 +1680,19 @@ impl<'a> MoveSeen<'a> {
             printed: String::new(),
             prose_seen: false,
             prose_word: None,
+            cued: false,
             ellipsis: false,
             separator: Separator::None,
             on_bold_line: false,
             captioned: false,
             labelled: false,
         }
+    }
+
+    /// Whether the text may only speak of it (`stops ♘e5 because of the mate`): no number, regular
+    /// type, right after prose.
+    fn spoken(&self) -> bool {
+        self.number.is_none() && !self.bold && self.prose_seen
     }
 }
 
@@ -1740,11 +1803,26 @@ fn rule_bold_line(input: &RuleInput) -> Option<Placement> {
     playable(input.score, &base, seen.number, seen.san).then_some(Placement::BoldLine(base))
 }
 
+/// Whether `seen` has the place of `line`'s last move: that move again, named by a caption whose
+/// diagram was not read, or the move the text plays after one it only spoke of (`9...♕d5 stops
+/// ♘e5, but 10.♖e1`), which is an alternative to that one and not the main line's.
+fn at_last_move(score: &GameScore, line: &Line, seen: &MoveSeen) -> bool {
+    let Some(n) = seen.number else { return false };
+    let Some(last) = line.cursor.and_then(|c| score.nodes.get(c)).filter(|last| last.ply == ply_of(n)) else { return false };
+    let Some(board) = score.board_after(last.parent) else { return false };
+    let Ok(mv) = seen.san.to_move(&board) else { return false };
+    line.spoken || (seen.cued && San::from_move(&board, mv).is_ok_and(|played| played.to_english() == last.san))
+}
+
 /// A numbered move that the main line takes ([`main_takes`]): the text went back to the main line
 /// after an alternative written as prose (`2.Kg7 ... The premature 2.h4+ loses to 2...Kxh4 ...
-/// 2...c5`). Not after [`rule_bold_line`] placed the move.
+/// 2...c5`). Not after [`rule_bold_line`] placed the move, nor for one that belongs at the line's
+/// last move ([`at_last_move`]).
 fn rule_main_line(input: &RuleInput) -> Option<Placement> {
     let seen = input.seen;
+    if input.open.lines.last().is_some_and(|line| at_last_move(input.score, line, seen)) {
+        return None;
+    }
     if seen.on_bold_line || input.open.lines.len() != 1 || !main_takes(input.score, &input.open.lines, seen.number, seen.san) {
         return None;
     }
@@ -1801,7 +1879,7 @@ fn played(game: &mut Game, open: &mut Open, gi: usize, seen: &MoveSeen, at: Opti
         open.truncated |= if own { game.score.put_before(node, &pending) } else { game.score.comment_before(node, &pending) };
     }
     if let Some(line) = open.lines.last_mut() {
-        *line = Line { cursor: Some(node), moved: true, skipped: 0, last_ok: true, ..Line::default() };
+        *line = Line { cursor: Some(node), moved: true, last_ok: true, spoken: seen.spoken(), ..Line::default() };
     }
     if seen.captioned {
         // Read before: the caption's weight is the caption's, not the book's main line.
@@ -1935,17 +2013,7 @@ impl Walker {
         let (Some(n), Some(open)) = (number, self.open.as_mut()) else { return false };
         let Some(game) = self.games.get(open.game) else { return false };
         let [line] = open.lines.as_mut_slice() else { return false };
-        let ply = ply_of(n);
-        let (group, first) = label_group(label);
-        let start = |of: &LabelledLine| {
-            let node = game.score.nodes.get(of.node).filter(|node| of.game == open.game && node.ply == ply)?;
-            let board = game.score.board_after(node.parent)?;
-            let mv = san.to_move(&board).ok()?;
-            let again = || San::from_move(&board, mv).is_ok_and(|played| played.to_english() == node.san);
-            (if of.label == label { again() } else { !first && label_group(&of.label).0 == group }).then_some(node.parent)
-        };
-        let own = self.labels.iter().filter(|l| l.label == label).find_map(start);
-        let Some(base) = own.or_else(|| self.labels.iter().rev().find_map(start)) else { return false };
+        let Some(base) = labelled_at(&game.score, &self.labels, open.game, label, n, san) else { return false };
         *line = Line {
             cursor: base,
             moved: base.is_some(),
@@ -1966,13 +2034,83 @@ impl Walker {
         if known {
             return;
         }
+        let read = |game: usize| game == at.game || self.parked.iter().any(|open| open.game == game);
         self.labels.retain(|l| {
             let of = label_group(&l.label).0;
-            l.game == at.game && l.label != label && !of.starts_with(label.as_str()) && !(first && of == group)
+            read(l.game) && l.label != label && !of.starts_with(label.as_str()) && !(first && of == group)
         });
         if self.labels.len() < MAX_LABELS {
             self.labels.push(LabelledLine { label, game: at.game, node: at.node });
         }
+    }
+
+    /// Go back to a game a diagram ended, when the open one cannot take the move and that one can.
+    /// Books set a diagram inside a line of analysis and go on from it, then return to the line the
+    /// analysis left: to the main line in bold (`14.h4` under its diagram, then the game's
+    /// `11.h4` in bold), to the next labelled line (`B)`, after the diagrams of `A)`), or to a move the
+    /// diagram being read shows and its caption names.
+    fn go_back(&mut self, number: Option<MoveNumber>, san: &San, bold: bool, label: Option<&str>) {
+        let Some(n) = number.filter(|_| !self.fragment && !self.parked.is_empty()) else { return };
+        let seed = match &self.anchor {
+            Anchor::Seed(seed) => Some(seed),
+            _ => None,
+        };
+        let captioned = seed.filter(|_| self.caption).and_then(|s| s.fen.as_ref());
+        if seed.is_some_and(|s| seed_fits(s, number, san)) || self.open_takes(number, san, bold) {
+            return;
+        }
+        // A label inside a bracket is one of that variation's ([`rule_separator`]).
+        let label = label.filter(|_| self.open.is_none() || self.main_level());
+        // Where in `open` the move goes on from, and whether the diagram waiting shows it.
+        let takes = |open: &Open| -> Option<(Option<usize>, bool)> {
+            let score = &self.games.get(open.game)?.score;
+            if let Some(node) = captioned.and_then(|fen| shown_move(score, open.lines.first()?, fen, n, san)) {
+                return Some((Some(node), true));
+            }
+            if let Some(at) = label.and_then(|label| labelled_at(score, &self.labels, open.game, label, n, san)) {
+                return Some((at, false));
+            }
+            let base = Line { cursor: open.bold_tip, moved: true, ..Line::default() };
+            let bold_line = bold && open.regular_seen && open.bold_tip.is_some() && !open.bold_failed;
+            (bold_line && playable(score, &base, number, san)).then_some((open.bold_tip, false))
+        };
+        let found = self.parked.iter().enumerate().rev().find_map(|(i, open)| Some((i, takes(open)?)));
+        let Some((i, (cursor, shown))) = found else { return };
+        // A diagram the move does not start from waits as a spare, and what was printed after it is
+        // the open game's; the one that shows the move is settled by it ([`Walker::resolve_held`]).
+        if !shown {
+            let held = std::mem::take(&mut self.held_text);
+            if let Anchor::Seed(seed) = std::mem::take(&mut self.anchor) {
+                self.keep_spare(seed);
+            }
+            if std::mem::take(&mut self.held) {
+                self.replay(held);
+            }
+        }
+        let mut back = self.parked.remove(i);
+        if let [line] = back.lines.as_mut_slice() {
+            *line = Line {
+                cursor,
+                moved: cursor.is_some(),
+                pending: std::mem::take(&mut line.pending),
+                after_variations: line.after_variations,
+                ..Line::default()
+            };
+        }
+        self.park();
+        self.open = Some(back);
+        self.held = shown;
+    }
+
+    /// Whether the open game has a place for `san`, numbered `number`: on the line being read or
+    /// one around it, its bold line or its main line.
+    fn open_takes(&self, number: Option<MoveNumber>, san: &San, bold: bool) -> bool {
+        let Some(open) = &self.open else { return false };
+        let Some(game) = self.games.get(open.game) else { return false };
+        let on = |cursor: Option<usize>| playable(&game.score, &Line { cursor, moved: cursor.is_some(), ..Line::default() }, number, san);
+        open.lines.iter().any(|line| playable(&game.score, line, number, san))
+            || (bold && on(open.bold_tip))
+            || game.score.mainline().last().is_some_and(|&tip| on(Some(tip)))
     }
 
     /// Whether a game is being read.
@@ -2198,7 +2336,7 @@ impl Walker {
             None => (None, false, false),
         };
         if shown.is_none() && !fits && !at_bold {
-            self.close();
+            self.park();
             // The text after the diagram is the first comment of the game that starts from it.
             self.held_text.keep_since_diagram();
             return;
@@ -2240,9 +2378,35 @@ impl Walker {
         self.replay(held);
     }
 
+    /// The open game ends, and so do those the text could have gone back to.
     fn close(&mut self) {
         self.held = false;
+        let open = self.open.take();
+        for open in std::mem::take(&mut self.parked).into_iter().chain(open) {
+            self.settle(open);
+        }
+    }
+
+    /// The open game stops at a diagram another starts from: the text may still go back to it
+    /// ([`Walker::go_back`]).
+    fn park(&mut self) {
+        self.held = false;
         let Some(mut open) = self.open.take() else { return };
+        if let Some(game) = self.games.get_mut(open.game) {
+            while open.lines.len() > 1 {
+                pop_line(game, &mut open);
+            }
+            open.overflow = 0;
+        }
+        if self.parked.len() >= MAX_PARKED {
+            let oldest = self.parked.remove(0);
+            self.settle(oldest);
+        }
+        self.parked.push(open);
+    }
+
+    /// Finish a game read to its end: its lines closed, its moves in PGN order.
+    fn settle(&mut self, mut open: Open) {
         let Some(game) = self.games.get_mut(open.game) else { return };
         while open.lines.len() > 1 {
             pop_line(game, &mut open);
@@ -2437,8 +2601,9 @@ impl Walker {
     /// ([`Placement`]), which [`Walker::place`] does; then the move is decided and played on the
     /// line being read ([`Walker::play_on_line`]).
     pub fn play(&mut self, number: Option<MoveNumber>, san: &San, text: &str, bold: bool, loc: Loc) -> MoveOutcome {
-        let label = self.label.take().filter(|_| !self.fragment);
+        let label = self.label.take().filter(|l| !self.fragment && (!l.apart || number.is_some())).map(|l| l.label);
         // Its place is taken before the move settles a diagram waiting ([`Walker::resolve_held`]).
+        self.go_back(number, san, bold, label.as_deref());
         let labelled = label.as_deref().is_some_and(|label| self.go_to_labelled(label, number, san));
         let outcome = self.play_labelled(number, san, text, bold, loc, labelled);
         // Text held for a diagram is read in the move's course: the label in it is this move's.
@@ -2460,6 +2625,7 @@ impl Walker {
         }
         // What the text before the move left, taken once.
         seen.prose_seen = std::mem::take(&mut self.prose_seen);
+        seen.cued = std::mem::take(&mut self.cued);
         seen.prose_word = self.prose_word.take();
         seen.ellipsis = std::mem::take(&mut self.ellipsis);
         seen.separator = std::mem::take(&mut self.separator);
@@ -2614,6 +2780,11 @@ impl Walker {
         match play_read(&mut game.score, at, seen.san, misreads) {
             Ok((node, reading)) => played(game, open, gi, seen, at, node, reading),
             Err(PlayError::Illegal(near)) => {
+                // An idea the text speaks of (`threatens ♘h5-g3`), printed as the book meant it, is no
+                // error; one an OCR read may be a move misread, so it stays for review.
+                if seen.spoken() && !self.ocr {
+                    return not_played(game, open, seen, loc, MoveStatus::Unchecked, None, None);
+                }
                 let tried = game.score.board_after(at).map(|b| b.to_string());
                 let flag = ReviewFlag::IllegalMove { text: seen.printed.clone(), near };
                 not_played(game, open, seen, loc, MoveStatus::Illegal, Some(flag), tried)
@@ -2657,7 +2828,12 @@ impl Walker {
     /// Prose, punctuation and brackets between moves.
     pub fn text(&mut self, text: &str) {
         if !text.trim().is_empty() {
-            self.label = ending_label(text).map(str::to_owned);
+            self.cued = after_cue(text);
+            self.label = match (ending_label(text), starting_label(text)) {
+                (Some(label), _) => Some(LineLabel { label: label.to_owned(), apart: false }),
+                (None, Some(label)) => Some(LineLabel { label: label.to_owned(), apart: true }),
+                (None, None) => None,
+            };
         }
         // Words between a diagram and the move that settles it: a "position after" cue names the
         // move that led to the diagram.

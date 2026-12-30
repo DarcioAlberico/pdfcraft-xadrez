@@ -9,7 +9,9 @@
 //! - **Recovered:** the reader could not play it and the PGN could.
 //! - **Conflict:** the reader played it to a position the PGN does not have, and the PGN plays
 //!   the same move from a position just before it.
-//! - **Absent:** the PGN does not have it.
+//! - **Absent:** the PGN does not have it. So is a move the text only speaks of (`now ♘e5 is a
+//!   threat`: no number, regular type, after words, and nothing played after it), when the PGN plays
+//!   it from another position: the book did not say from which.
 //!
 //! [`align`] changes nothing in the document: the alignment is a list of links beside it, and a
 //! book with no PGN is never aligned. [`link`] (R2) keeps the links on the moves
@@ -587,8 +589,16 @@ fn warnings(doc: &ChessDoc, index: &ReferenceIndex, alignment: &Alignment) -> Ve
 /// Something read in order. A diagram's pieces are `None` when its FEN cannot be read: it still
 /// stands between the moves around it.
 enum Token<'a> {
-    Diagram { at: DiagramAt, placement: Option<PositionKey> },
-    Move { at: MoveAt, mv: &'a MoveInline },
+    Diagram {
+        at: DiagramAt,
+        placement: Option<PositionKey>,
+    },
+    /// `spoken`: the text only speaks of it ([`only_spoken`]).
+    Move {
+        at: MoveAt,
+        mv: &'a MoveInline,
+        spoken: bool,
+    },
 }
 
 /// The pieces of a reading's FEN, as the index keys them ([`PositionKey::pieces`]).
@@ -599,6 +609,15 @@ fn pieces_of(fen: &str) -> Option<PositionKey> {
 /// Whether `position` of `index` has the pieces `pieces`.
 fn has_pieces(index: &ReferenceIndex, position: usize, pieces: Option<PositionKey>) -> bool {
     index.key(position).zip(pieces).is_some_and(|(a, b)| a.same_pieces(b))
+}
+
+/// Whether the text only speaks of the move `mv`, `before` the inline before it: it has no number
+/// and is in regular type, two words or more come before it, and the game plays nothing after it.
+fn only_spoken(doc: &ChessDoc, before: Option<&Inline>, mv: &MoveInline) -> bool {
+    let Some(Inline::Text { text, .. }) = before else { return false };
+    let words = text.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic)).count();
+    let node = mv.game.and_then(|g| doc.games.get(g.game)?.score.nodes.get(g.node));
+    mv.number.is_none() && !mv.bold && words >= 2 && node.is_some_and(|n| n.children.is_empty())
 }
 
 /// The document's diagrams and paragraph moves, in reading order.
@@ -615,7 +634,8 @@ fn tokens(doc: &ChessDoc) -> Vec<Token<'_>> {
                 Block::Paragraph { inlines, .. } => {
                     for (i, inline) in inlines.iter().enumerate() {
                         if let Inline::Move(mv) = inline {
-                            out.push(Token::Move { at: MoveAt::new(page.index, b, i), mv });
+                            let before = i.checked_sub(1).and_then(|k| inlines.get(k));
+                            out.push(Token::Move { at: MoveAt::new(page.index, b, i), mv, spoken: only_spoken(doc, before, mv) });
                         }
                     }
                 }
@@ -662,7 +682,7 @@ fn first_vote(index: &ReferenceIndex, tokens: &[Token]) -> BTreeMap<u32, usize> 
     for token in tokens {
         let (page, positions): (u32, Vec<usize>) = match token {
             Token::Diagram { at, placement } => (at.page_index(), placement.map(|k| index.with_pieces(k)).unwrap_or_default()),
-            Token::Move { at, mv } if mv.status == MoveStatus::Valid => {
+            Token::Move { at, mv, .. } if mv.status == MoveStatus::Valid => {
                 (at.page, move_key(mv.fen.as_deref()).and_then(|k| index.position_id(k)).into_iter().collect())
             }
             Token::Move { .. } => continue,
@@ -754,9 +774,12 @@ impl Pass {
                         push(&mut recent, Anchor { position: p, node: None });
                     }
                 }
-                Token::Move { at, mv } => {
+                Token::Move { at, mv, spoken } => {
                     let page_game = map.get(&at.page).copied();
-                    let (kind, node) = link_move(index, mv, &recent, page_game, caption.take());
+                    let (kind, node) = match link_move(index, mv, &recent, page_game, caption.take()) {
+                        (LinkKind::Conflict, _) if *spoken => (LinkKind::Absent, None),
+                        linked => linked,
+                    };
                     pass.moves.push((*at, kind, node));
                     let Some(node) = node.and_then(|id| index.node(id).map(|n| (id, n))) else { continue };
                     if let Some(p) = pending.take() {
