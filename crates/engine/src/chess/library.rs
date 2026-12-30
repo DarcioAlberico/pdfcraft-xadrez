@@ -61,8 +61,9 @@ pub const MAX_PAGE_BYTES: u64 = 128 << 20;
 /// Largest PDF read.
 pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// The version of what makes an index: raised when the index made of the same reading changes.
-/// 2 (#481): captions and labelled lines join the games at the move they belong to.
-pub const KEY_VERSION: u32 = 2;
+/// 2 (#481): captions and labelled lines join the games at the move they belong to. 3: the text
+/// goes back to a game a diagram of its analysis ended.
+pub const KEY_VERSION: u32 = 3;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 

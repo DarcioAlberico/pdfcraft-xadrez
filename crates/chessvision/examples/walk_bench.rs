@@ -28,6 +28,10 @@
 //!   determiner (`to d3`), another move after one (`any ♘xf5`), a move after a connective (`after
 //!   …`), and the others; a move printed `…d5` (an idea) is no such move. `--prose-dump=<file>`
 //!   writes each of them, its class, status and link, so the conflicts can be audited by hand;
+//!   `--annotated=<file>` writes the text as walked, one block a line, each move in brackets with
+//!   its sign (`=` confirmed, `!` in conflict, `+` recovered, `?` absent from the book's PGN; `x`
+//!   illegal, `/` not reached or out of sequence, `-` unchecked) and `game:node<parent`, so what a
+//!   change to the walker moved can be read in its sentence;
 //! - `--save-baseline=<file>` keeps every move's status, by document, page, place and text;
 //!   `--baseline=<file>` matches each move with that run's (the rule of `cargo xtask chess-bench`,
 //!   `common/moves_match.rs`), lists the moves valid there and not now, and fails when there are
@@ -91,6 +95,47 @@ fn link_slot(kind: Option<LinkKind>) -> usize {
         Some(LinkKind::Absent) => 3,
         None => 4,
     }
+}
+
+/// Write the text of `doc` as walked, one block a line (`--annotated`).
+fn annotate(f: &mut impl std::io::Write, doc: &ChessDoc, kinds: &BTreeMap<MoveAt, LinkKind>) -> std::io::Result<()> {
+    for page in &doc.pages {
+        for (b, block) in page.blocks.iter().enumerate() {
+            let (Block::Heading { inlines, .. } | Block::Paragraph { inlines, .. }) = block else {
+                if matches!(block, Block::Diagram { .. }) {
+                    writeln!(f, "p.{}\t{b}\t<diagram>", page.index.saturating_add(1))?;
+                }
+                continue;
+            };
+            write!(f, "p.{}\t{b}\t", page.index.saturating_add(1))?;
+            for (i, inline) in inlines.iter().enumerate() {
+                match inline {
+                    Inline::Text { text, .. } => write!(f, "{}", text.replace('\n', " "))?,
+                    Inline::Move(m) => {
+                        let sign = match (m.status, kinds.get(&MoveAt::new(page.index, b, i))) {
+                            (MoveStatus::Valid, Some(LinkKind::Confirmed)) => "=",
+                            (MoveStatus::Valid, Some(LinkKind::Conflict)) => "!",
+                            (MoveStatus::Valid, Some(LinkKind::Recovered)) => "+",
+                            (MoveStatus::Valid, _) => "?",
+                            (MoveStatus::Illegal | MoveStatus::Ambiguous, _) => "x",
+                            (MoveStatus::NotReached | MoveStatus::OutOfSequence, _) => "/",
+                            _ => "-",
+                        };
+                        let number = m.number.map(|n| n.text()).unwrap_or_default();
+                        write!(f, " [{sign}{}{number}{}", if m.bold { "*" } else { "" }, m.text)?;
+                        if let Some(g) = m.game {
+                            let parent = doc.games.get(g.game).and_then(|q| q.score.nodes.get(g.node)).and_then(|n| n.parent);
+                            write!(f, " {}:{}<{}", g.game, g.node, parent.map_or("start".to_owned(), |p| p.to_string()))?;
+                        }
+                        write!(f, "] ")?;
+                    }
+                    _ => {}
+                }
+            }
+            writeln!(f)?;
+        }
+    }
+    Ok(())
 }
 
 /// Forget which moves were printed in bold.
@@ -184,9 +229,12 @@ fn status_name(status: MoveStatus) -> String {
 }
 
 fn main() -> Result<(), String> {
-    let args =
-        Args::parse(std::env::args().skip(1).collect(), &["dump", "rules", "reference", "save-baseline", "baseline", "allow-lost", "prose-dump"])?;
+    let args = Args::parse(
+        std::env::args().skip(1).collect(),
+        &["dump", "rules", "reference", "save-baseline", "baseline", "allow-lost", "prose-dump", "annotated"],
+    )?;
     let mut prose_dump = args.get("prose-dump").map(|p| std::fs::File::create(p).map_err(|e| e.to_string())).transpose()?;
+    let mut annotated = args.get("annotated").map(|p| std::fs::File::create(p).map_err(|e| e.to_string())).transpose()?;
     // Per class of the moves after prose: confirmed, recovered, conflict, absent, unlinked.
     let mut classes = [[0usize; 5]; CLASSES.len()];
     // `--dump=<file>`: every move's page, printed text and status, one per line, to compare runs.
@@ -259,6 +307,9 @@ fn main() -> Result<(), String> {
                 *slot += n;
             }
             let kinds: BTreeMap<MoveAt, LinkKind> = alignment.moves.iter().map(|l| (l.at, l.kind)).collect();
+            if let Some(f) = annotated.as_mut() {
+                annotate(f, &doc, &kinds).map_err(|e| e.to_string())?;
+            }
             for page in &doc.pages {
                 for (b, block) in page.blocks.iter().enumerate() {
                     let (Block::Heading { inlines, .. } | Block::Paragraph { inlines, .. }) = block else { continue };
