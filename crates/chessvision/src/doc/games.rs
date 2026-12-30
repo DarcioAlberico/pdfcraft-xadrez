@@ -47,6 +47,10 @@
 //!   to [`MAX_PARKED`] of them, until a heading, a result or a new game: a numbered move the open
 //!   game has no place for goes back to the one that has, for its bold line's next move, for a
 //!   labelled line, or for the move a diagram shows and its caption names ([`Walker::go_back`]).
+//! - **The moves that follow tell the line.** A numbered move can often be played in more than one
+//!   of the lines read, or not where the rules put it. The moves printed right after it, nothing
+//!   between them ([`Walker::look_ahead`]), are tried too, and the line goes on from the place that
+//!   plays the most of them ([`place_for`]).
 //! - **Moves only spoken of.** A move without a number, in regular type, right after words, may be
 //!   one the text only mentions (`9...♕d5 stops ♘e5, but 10.♖e1`). It is played when it can be,
 //!   and the next move of its number is its alternative; when it cannot, and the page's text is the
@@ -915,6 +919,9 @@ pub(crate) struct Walker {
     cued: bool,
     /// The line label the text before the next move ends in ([`ending_label`]).
     label: Option<LineLabel>,
+    /// The moves printed right after the move about to be read, nothing between them
+    /// ([`Walker::look_ahead`]).
+    ahead: Vec<San>,
     /// The labelled lines of the games read, by their latest use.
     labels: Vec<LabelledLine>,
     /// The diagram (page, index) a solution named ([`Walker::puzzle`]) while it waits for its
@@ -1268,6 +1275,45 @@ fn playable(score: &GameScore, line: &Line, number: Option<MoveNumber>, san: &Sa
     }
 }
 
+/// How many of `san` and then `ahead` can be played on `board`, one after the other.
+fn run_length(mut board: Board, san: &San, ahead: &[San]) -> usize {
+    let mut played = 0usize;
+    for san in std::iter::once(san).chain(ahead) {
+        let Ok(mv) = san.to_move(&board) else { break };
+        board.play_unchecked(mv);
+        played = played.saturating_add(1);
+    }
+    played
+}
+
+/// The move of `score` (`None`: its start) from which the most of `san`, numbered `number`, and the
+/// moves right after it (`ahead`) can be played, more than the `here` that can where the reading
+/// is; `None` when there is none. A book goes back to a line without saying so (`14.d4 Bxb3` after
+/// another line's `13...a5`), and only the reply shows that the first line to take `14.d4` is not
+/// the one meant. Among equals the latest read; for a move in bold, one on the main line.
+#[expect(clippy::option_option, reason = "the start of the game is a place too")]
+fn place_for(score: &GameScore, number: MoveNumber, san: &San, bold: bool, ahead: &[San], here: usize) -> Option<Option<usize>> {
+    let whole = ahead.len().saturating_add(1);
+    if here >= whole {
+        return None;
+    }
+    let ply = ply_of(number);
+    let main = if bold { score.mainline() } else { Vec::new() };
+    let read = (0..score.nodes.len()).rev().take(MAX_LOOKED_BACK);
+    let places = main.into_iter().rev().chain(read).map(Some).chain([None]);
+    let mut best: Option<(usize, Option<usize>)> = None;
+    for at in places.filter(|&at| score.next_ply(at) == Some(ply)) {
+        let plays = score.board_after(at).map_or(0, |board| run_length(board, san, ahead));
+        if plays > best.map_or(here, |(most, _)| most) {
+            best = Some((plays, at));
+        }
+        if plays >= whole {
+            break;
+        }
+    }
+    best.map(|(_, at)| at)
+}
+
 /// Whether the main line takes `san`, numbered `number`, while the reading is elsewhere in the
 /// game (one line open, not at the main line's last move): the move cannot be played where the
 /// reading is, or only as an alternative to a move of that line (its number is earlier than the
@@ -1443,6 +1489,11 @@ const MAX_LABEL_BYTES: usize = 12;
 /// The most games kept to go back to ([`Walker::go_back`]): a book's line, and the diagrams of the
 /// analysis inside it.
 const MAX_PARKED: usize = 8;
+/// How many moves right after one, all playable there, send the text back to a waiting game that is
+/// not said by its bold line, a label or a caption ([`Walker::go_back`]).
+const MIN_AHEAD: usize = 2;
+/// The most moves a line is looked for among ([`place_for`]).
+const MAX_LOOKED_BACK: usize = 2_000;
 /// The most line labels kept at once.
 const MAX_LABELS: usize = 256;
 
@@ -1958,6 +2009,10 @@ impl Walker {
         self.ocr = ocr;
     }
 
+    pub fn rules(&self) -> WalkRules {
+        self.rules
+    }
+
     /// A walker for a whole document that reads with `rules`.
     pub fn with_rules(rules: WalkRules) -> Walker {
         Walker { rules, ..Walker::default() }
@@ -2048,8 +2103,9 @@ impl Walker {
     /// Books set a diagram inside a line of analysis and go on from it, then return to the line the
     /// analysis left: to the main line in bold (`14.h4` under its diagram, then the game's
     /// `11.h4` in bold), to the next labelled line (`B)`, after the diagrams of `A)`), or to a move the
-    /// diagram being read shows and its caption names.
-    fn go_back(&mut self, number: Option<MoveNumber>, san: &San, bold: bool, label: Option<&str>) {
+    /// diagram being read shows and its caption names; or where it can be played with the moves right
+    /// after it (`ahead`), as nowhere in the open game.
+    fn go_back(&mut self, number: Option<MoveNumber>, san: &San, bold: bool, label: Option<&str>, ahead: &[San]) {
         let Some(n) = number.filter(|_| !self.fragment && !self.parked.is_empty()) else { return };
         let seed = match &self.anchor {
             Anchor::Seed(seed) => Some(seed),
@@ -2061,6 +2117,7 @@ impl Walker {
         }
         // A label inside a bracket is one of that variation's ([`rule_separator`]).
         let label = label.filter(|_| self.open.is_none() || self.main_level());
+        let in_open = self.open.as_ref().and_then(|o| self.games.get(o.game)).is_some_and(|g| place_for(&g.score, n, san, bold, ahead, 0).is_some());
         // Where in `open` the move goes on from, and whether the diagram waiting shows it.
         let takes = |open: &Open| -> Option<(Option<usize>, bool)> {
             let score = &self.games.get(open.game)?.score;
@@ -2072,7 +2129,14 @@ impl Walker {
             }
             let base = Line { cursor: open.bold_tip, moved: true, ..Line::default() };
             let bold_line = bold && open.regular_seen && open.bold_tip.is_some() && !open.bold_failed;
-            (bold_line && playable(score, &base, number, san)).then_some((open.bold_tip, false))
+            if bold_line && playable(score, &base, number, san) {
+                return Some((open.bold_tip, false));
+            }
+            // The moves right after it say that game is the one meant, and no place in the open one.
+            if in_open || ahead.len() < MIN_AHEAD {
+                return None;
+            }
+            place_for(score, n, san, bold, ahead, ahead.len()).map(|at| (at, false))
         };
         let found = self.parked.iter().enumerate().rev().find_map(|(i, open)| Some((i, takes(open)?)));
         let Some((i, (cursor, shown))) = found else { return };
@@ -2603,7 +2667,9 @@ impl Walker {
     pub fn play(&mut self, number: Option<MoveNumber>, san: &San, text: &str, bold: bool, loc: Loc) -> MoveOutcome {
         let label = self.label.take().filter(|l| !self.fragment && (!l.apart || number.is_some())).map(|l| l.label);
         // Its place is taken before the move settles a diagram waiting ([`Walker::resolve_held`]).
-        self.go_back(number, san, bold, label.as_deref());
+        let ahead = std::mem::take(&mut self.ahead);
+        self.go_back(number, san, bold, label.as_deref(), &ahead);
+        self.ahead = ahead;
         let labelled = label.as_deref().is_some_and(|label| self.go_to_labelled(label, number, san));
         let outcome = self.play_labelled(number, san, text, bold, loc, labelled);
         // Text held for a diagram is read in the move's course: the label in it is this move's.
@@ -2623,6 +2689,7 @@ impl Walker {
         if let Some(outcome) = self.opening(&mut seen, loc) {
             return outcome;
         }
+        let ahead = std::mem::take(&mut self.ahead);
         // What the text before the move left, taken once.
         seen.prose_seen = std::mem::take(&mut self.prose_seen);
         seen.cued = std::mem::take(&mut self.cued);
@@ -2644,7 +2711,38 @@ impl Walker {
                 return outcome;
             }
         }
+        if !seen.captioned && !seen.labelled {
+            self.go_elsewhere(&seen, &ahead);
+        }
         self.play_on_line(&seen, loc)
+    }
+
+    /// The moves printed right after the next one, nothing between them: where the next move could
+    /// be played in more than one line, they tell which.
+    pub fn look_ahead(&mut self, moves: Vec<San>) {
+        self.ahead = moves;
+    }
+
+    /// Take the line being read to the move of the game from which `seen` and the moves right after
+    /// it (`ahead`) can be played, when they cannot from where the rules put it ([`place_for`]).
+    fn go_elsewhere(&mut self, seen: &MoveSeen, ahead: &[San]) {
+        let Some(n) = seen.number.filter(|_| !self.fragment) else { return };
+        let Some(open) = self.open.as_mut() else { return };
+        let Some(score) = self.games.get(open.game).map(|g| &g.score) else { return };
+        let Some(line) = open.lines.last_mut() else { return };
+        let here = match decide(score, line, seen.number) {
+            Decision::Play(at) => score.board_after(at).map_or(0, |board| run_length(board, seen.san, ahead)),
+            _ => 0,
+        };
+        if let Some(cursor) = place_for(score, n, seen.san, seen.bold, ahead, here) {
+            *line = Line {
+                cursor,
+                moved: cursor.is_some(),
+                pending: std::mem::take(&mut line.pending),
+                after_variations: line.after_variations,
+                ..Line::default()
+            };
+        }
     }
 
     /// The first step of [`Walker::play`]: the game `seen` belongs to. A heading's solution whose

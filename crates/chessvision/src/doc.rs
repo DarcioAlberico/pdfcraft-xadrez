@@ -37,6 +37,7 @@
 
 pub mod anki;
 mod at_point;
+mod boards;
 pub mod bookmarks;
 mod build;
 pub mod errata;
@@ -53,6 +54,8 @@ pub mod worksheet;
 
 #[cfg(test)]
 mod tests;
+
+use std::collections::BTreeMap;
 
 use pdfcraft_chess::placement::Color;
 use pdfcraft_chess::rules::Legality;
@@ -144,6 +147,10 @@ pub enum ReviewFlag {
     PrintedFromBlack,
     /// What the page said about the side to move and what the position allows disagree.
     SideConflict,
+    /// The moves after the diagram cannot be played from its reading, which did not pass the gate,
+    /// and can from `fen`, `changes` away from it: its game starts from there. The walk's, made
+    /// again by every walk; the reading is kept as read.
+    BoardFromMoves { fen: String, changes: Vec<SquareChange> },
     /// Moves follow the diagram but its reading cannot be replayed from (unreadable or illegal),
     /// so they were not checked.
     NoStartPosition,
@@ -1002,6 +1009,11 @@ impl DiagramBlock {
         (self.source != DiagramSource::User && self.reading.is_some()).then_some(link.fen.as_str())
     }
 
+    /// The board the moves after the diagram told ([`ReviewFlag::BoardFromMoves`]).
+    fn told_by_moves(&self) -> Option<&str> {
+        self.review.iter().find_map(|f| if let ReviewFlag::BoardFromMoves { fen, .. } = f { Some(fen.as_str()) } else { None })
+    }
+
     /// The review flags still open: a confirmation settles the side assumed, a side in conflict and
     /// an illegal reading, which stay the reading's facts.
     pub fn open_review(&self) -> impl Iterator<Item = &ReviewFlag> {
@@ -1244,6 +1256,9 @@ pub struct DocBuilder {
     heads: build::RunningHeads,
     /// The book's language, every page's text language when given ([`DocBuilder::text_lang`]).
     text_lang: LangTag,
+    /// The boards the moves told ([`boards::from_moves`]), for the walk that starts from them;
+    /// `None` in the first walk, which looks for them when it ends.
+    mended: Option<BTreeMap<DiagramAt, boards::Mended>>,
 }
 
 impl DocBuilder {
@@ -1316,7 +1331,10 @@ impl DocBuilder {
                     }
                 }
                 Block::Diagram(d) => {
-                    d.review.retain(|f| !matches!(f, ReviewFlag::NoStartPosition));
+                    d.review.retain(|f| !matches!(f, ReviewFlag::NoStartPosition | ReviewFlag::BoardFromMoves { .. }));
+                    if let Some(m) = self.mended.as_ref().and_then(|m| m.get(&DiagramAt::on(page.index, d.number))) {
+                        d.review.push(ReviewFlag::BoardFromMoves { fen: m.fen.clone(), changes: m.changes.clone() });
+                    }
                     d.settled = None;
                 }
             }
@@ -1334,7 +1352,21 @@ impl DocBuilder {
     }
 
     /// The document: every open game is closed and every move's node reference made final.
+    ///
+    /// When the moves after a diagram tell a piece misread in it ([`boards::from_moves`]), the
+    /// pages are walked again with that diagram's games started from the board they tell.
     pub fn finish(self) -> ChessDoc {
+        if self.mended.is_none() {
+            let rules = self.walker.rules();
+            let mended = boards::from_moves(&self.pages, rules);
+            if !mended.is_empty() {
+                let mut again = DocBuilder { mended: Some(mended), ..DocBuilder::with_rules(rules) };
+                for page in self.pages {
+                    again.add_read_page(page);
+                }
+                return again.finish();
+            }
+        }
         let mut pages = self.pages;
         let done = self.walker.finish();
         if let Some(page) = done.capped.and_then(|p| pages.iter_mut().find(|q| q.index == p)) {

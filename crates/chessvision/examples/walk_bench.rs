@@ -31,7 +31,8 @@
 //!   `--annotated=<file>` writes the text as walked, one block a line, each move in brackets with
 //!   its sign (`=` confirmed, `!` in conflict, `+` recovered, `?` absent from the book's PGN; `x`
 //!   illegal, `/` not reached or out of sequence, `-` unchecked) and `game:node<parent`, so what a
-//!   change to the walker moved can be read in its sentence;
+//!   change to the walker moved can be read in its sentence (without `--reference`, a valid move is
+//!   `=`);
 //! - `--save-baseline=<file>` keeps every move's status, by document, page, place and text;
 //!   `--baseline=<file>` matches each move with that run's (the rule of `cargo xtask chess-bench`,
 //!   `common/moves_match.rs`), lists the moves valid there and not now, and fails when there are
@@ -43,7 +44,7 @@
 use std::collections::BTreeMap;
 
 use pdfcraft_chessvision::doc::reference::{LinkKind, ReferenceIndex, align};
-use pdfcraft_chessvision::doc::{Block, ChessDoc, ChessPage, DocBuilder, GameOrigin, Inline, MoveAt, MoveStatus, WalkRules};
+use pdfcraft_chessvision::doc::{Block, ChessDoc, ChessPage, DocBuilder, GameOrigin, Inline, MoveAt, MoveStatus, ReviewFlag, WalkRules};
 
 #[path = "common/moves_match.rs"]
 mod moves_match;
@@ -98,12 +99,15 @@ fn link_slot(kind: Option<LinkKind>) -> usize {
 }
 
 /// Write the text of `doc` as walked, one block a line (`--annotated`).
-fn annotate(f: &mut impl std::io::Write, doc: &ChessDoc, kinds: &BTreeMap<MoveAt, LinkKind>) -> std::io::Result<()> {
+fn annotate(f: &mut impl std::io::Write, doc: &ChessDoc, kinds: Option<&BTreeMap<MoveAt, LinkKind>>) -> std::io::Result<()> {
     for page in &doc.pages {
         for (b, block) in page.blocks.iter().enumerate() {
             let (Block::Heading { inlines, .. } | Block::Paragraph { inlines, .. }) = block else {
-                if matches!(block, Block::Diagram { .. }) {
-                    writeln!(f, "p.{}\t{b}\t<diagram>", page.index.saturating_add(1))?;
+                if let Block::Diagram(d) = block {
+                    let told = d.review.iter().find_map(|r| if let ReviewFlag::BoardFromMoves { changes, .. } = r { Some(changes) } else { None });
+                    let piece = |p: Option<char>| p.unwrap_or('.');
+                    let told: String = told.into_iter().flatten().map(|c| format!(" {}:{}>{}", c.square, piece(c.from), piece(c.to))).collect();
+                    writeln!(f, "p.{}\t{b}\t<diagram{told}>", page.index.saturating_add(1))?;
                 }
                 continue;
             };
@@ -112,10 +116,11 @@ fn annotate(f: &mut impl std::io::Write, doc: &ChessDoc, kinds: &BTreeMap<MoveAt
                 match inline {
                     Inline::Text { text, .. } => write!(f, "{}", text.replace('\n', " "))?,
                     Inline::Move(m) => {
-                        let sign = match (m.status, kinds.get(&MoveAt::new(page.index, b, i))) {
+                        let sign = match (m.status, kinds.and_then(|k| k.get(&MoveAt::new(page.index, b, i)))) {
                             (MoveStatus::Valid, Some(LinkKind::Confirmed)) => "=",
                             (MoveStatus::Valid, Some(LinkKind::Conflict)) => "!",
                             (MoveStatus::Valid, Some(LinkKind::Recovered)) => "+",
+                            (MoveStatus::Valid, _) if kinds.is_none() => "=",
                             (MoveStatus::Valid, _) => "?",
                             (MoveStatus::Illegal | MoveStatus::Ambiguous, _) => "x",
                             (MoveStatus::NotReached | MoveStatus::OutOfSequence, _) => "/",
@@ -308,7 +313,7 @@ fn main() -> Result<(), String> {
             }
             let kinds: BTreeMap<MoveAt, LinkKind> = alignment.moves.iter().map(|l| (l.at, l.kind)).collect();
             if let Some(f) = annotated.as_mut() {
-                annotate(f, &doc, &kinds).map_err(|e| e.to_string())?;
+                annotate(f, &doc, Some(&kinds)).map_err(|e| e.to_string())?;
             }
             for page in &doc.pages {
                 for (b, block) in page.blocks.iter().enumerate() {
@@ -331,6 +336,8 @@ fn main() -> Result<(), String> {
                 }
             }
             note = format!("; book PGN: {} confirmed, {} recovered, {} conflict, {} absent", c.confirmed, c.recovered, c.conflict, c.absent);
+        } else if let Some(f) = annotated.as_mut() {
+            annotate(f, &doc, None).map_err(|e| e.to_string())?;
         }
         println!("{name}: {moves} moves, games {}, {diagram_moves} valid from a diagram: {counts:?}{note}", doc.games.len());
         if let Some(before) = baseline.as_ref().and_then(|b| b.get(&name)) {
