@@ -3091,7 +3091,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 3, "plan A9-L3: paragraphs go on by their geometry");
+    assert_eq!(READER_VERSION, 4, "characters of overlapping ToUnicode ranges are read");
 }
 
 proptest! {
