@@ -50,7 +50,9 @@
 //! - **The moves that follow tell the line.** A numbered move can often be played in more than one
 //!   of the lines read, or not where the rules put it. The moves printed right after it, nothing
 //!   between them ([`Walker::look_ahead`]), are tried too, and the line goes on from the place that
-//!   plays the most of them ([`place_for`]).
+//!   plays the most of them ([`place_for`]). On a page read by OCR they also tell which piece an
+//!   illegal move was ([`told_by_next`]), and a move without a number in a lost line has the one
+//!   their numbers give it.
 //! - **Moves only spoken of.** A move without a number, in regular type, right after words, may be
 //!   one the text only mentions (`9...♕d5 stops ♘e5, but 10.♖e1`). It is played when it can be,
 //!   and the next move of its number is its alternative; when it cannot, and the page's text is the
@@ -345,16 +347,80 @@ fn misread(score: &GameScore, at: Option<usize>, san: &San) -> Option<San> {
     (fitting.next().is_none() && first.to_move(&board).is_ok()).then_some(first)
 }
 
-/// Play `san` after `at` ([`GameScore::play`]); with `misreads`, an illegal move that one misread
-/// file letter explains ([`misread`]) is played as that reading, which is returned with its node.
-fn play_read(score: &mut GameScore, at: Option<usize>, san: &San, misreads: bool) -> Result<(usize, Option<San>), PlayError> {
+/// The fewest moves after an illegal one that must play for them to say what it was
+/// ([`told_by_next`]).
+const MIN_TOLD_BY: usize = 3;
+
+/// What the illegal piece's move `san` of a page read by OCR was, told by the moves right after it
+/// (`ahead`): the one other piece that can go to its square after `at` and from which the most of
+/// them can be played, [`MIN_TOLD_BY`] at least. A figurine is often read as another (`♔a3` for
+/// `♕a3`), and its line was lost there. `None` when two pieces play as many, or when they play as
+/// well without the move, which then is no move of this line. A pawn's move or a square read
+/// otherwise was tried and left out: mostly the position was wrong, not the print.
+fn told_by_next(score: &GameScore, at: Option<usize>, san: &San, ahead: &[San]) -> Option<San> {
+    let SanBody::Move { piece, to, capture, .. } = san.body else { return None };
+    if piece.is_none() || ahead.len() < MIN_TOLD_BY {
+        return None;
+    }
+    let board = score.board_after(at)?;
+    let least = MIN_TOLD_BY.saturating_add(1);
+    if let Some((next, rest)) = ahead.split_first()
+        && run_length(board.clone(), next, rest) >= MIN_TOLD_BY
+    {
+        return None;
+    }
+    let mut best: Option<(usize, San)> = None;
+    let mut tied = false;
+    for mv in pdfcraft_chess::legal_moves(&board) {
+        let Ok(reading) = San::from_move(&board, mv) else { continue };
+        let SanBody::Move { piece: p, to: t, capture: c, .. } = reading.body else { continue };
+        if t != to || c != capture || p.is_none() || p == piece {
+            continue;
+        }
+        let plays = run_length(board.clone(), &reading, ahead);
+        match best.as_ref().map_or(0, |(most, _)| *most) {
+            most if plays > most => {
+                best = Some((plays, reading));
+                tied = false;
+            }
+            most => tied |= plays == most,
+        }
+    }
+    best.filter(|(plays, _)| !tied && *plays >= least).map(|(_, reading)| San { body: reading.body, suffix: san.suffix.clone() })
+}
+
+/// Why an illegal move was played as another reading of it.
+#[derive(Clone, Copy, Debug)]
+enum Told {
+    /// One misread file letter explains it ([`misread`]).
+    File,
+    /// The moves after it do ([`told_by_next`]).
+    Next,
+}
+
+impl Told {
+    fn why(self) -> &'static str {
+        match self {
+            Told::File => "a file letter an OCR mixes up (c for e) read as the other: only that move is legal here",
+            Told::Next => "the printed move is illegal here, and only this reading of it lets the moves after it be played",
+        }
+    }
+}
+
+/// Play `san` after `at` ([`GameScore::play`]); an illegal move is played as the reading that one
+/// misread file letter explains (with `misreads`, [`misread`]) or the moves after it tell
+/// ([`told_by_next`]), which is returned with its node.
+fn play_read(score: &mut GameScore, at: Option<usize>, san: &San, misreads: bool, ahead: &[San]) -> Result<(usize, Option<(San, Told)>), PlayError> {
     match score.play(at, san, true) {
         Err(PlayError::Illegal(near)) => {
-            if misreads
-                && let Some(reading) = misread(score, at, san)
+            let told = || {
+                let by_file = misread(score, at, san).map(|reading| (reading, Told::File));
+                by_file.or_else(|| told_by_next(score, at, san, ahead).map(|reading| (reading, Told::Next)))
+            };
+            if let Some((reading, told)) = misreads.then(told).flatten()
                 && let Ok(node) = score.play(at, &reading, true)
             {
-                return Ok((node, Some(reading)));
+                return Ok((node, Some((reading, told))));
             }
             Err(PlayError::Illegal(near))
         }
@@ -922,6 +988,9 @@ pub(crate) struct Walker {
     /// The moves printed right after the move about to be read, nothing between them
     /// ([`Walker::look_ahead`]).
     ahead: Vec<San>,
+    /// The number the next move has by the ones after it, when it is printed without one
+    /// ([`Walker::look_ahead`]).
+    implied: Option<MoveNumber>,
     /// The labelled lines of the games read, by their latest use.
     labels: Vec<LabelledLine>,
     /// The diagram (page, index) a solution named ([`Walker::puzzle`]) while it waits for its
@@ -1717,6 +1786,8 @@ struct MoveSeen<'a> {
     on_bold_line: bool,
     /// It is a caption's, and names the move its diagram shows ([`Walker::go_to_shown`]).
     captioned: bool,
+    /// It is printed without a number, and has the one that the moves after it tell.
+    implied: bool,
     /// A label (`A2)`) took the line to where the move is played ([`Walker::go_to_labelled`]).
     labelled: bool,
 }
@@ -1736,6 +1807,7 @@ impl<'a> MoveSeen<'a> {
             separator: Separator::None,
             on_bold_line: false,
             captioned: false,
+            implied: false,
             labelled: false,
         }
     }
@@ -1907,21 +1979,21 @@ fn rule_implied_close(input: &RuleInput) -> Option<Placement> {
 /// The move `seen` played as `node` after `at` (its reading `reading` when an OCR's letter was
 /// read as another): its marks checked, the text before it given to it, the line moved on, and in
 /// a book that marks its main line by weight, the bold line made the main line.
-fn played(game: &mut Game, open: &mut Open, gi: usize, seen: &MoveSeen, at: Option<usize>, node: usize, reading: Option<San>) -> MoveOutcome {
+fn played(game: &mut Game, open: &mut Open, gi: usize, seen: &MoveSeen, at: Option<usize>, node: usize, reading: Option<(San, Told)>) -> MoveOutcome {
     let (number, san, bold, printed) = (seen.number, seen.san, seen.bold, &seen.printed);
     // The marks printed on the move as played, against the position it was played in.
     let mismatch = game
         .score
         .board_after(at)
-        .and_then(|b| reading.as_ref().unwrap_or(san).to_move_checked(&b).ok())
+        .and_then(|b| reading.as_ref().map_or(san, |(r, _)| r).to_move_checked(&b).ok())
         .and_then(|(_, m)| m)
         .map(|m| ReviewFlag::NotationMismatch { text: printed.clone(), capture: m.capture, check: m.check, mate: m.mate });
     // The move as played, canonical: the printed check mark may not fit it.
     let played = |reading: San| game.score.nodes.get(node).map_or_else(|| reading.to_english(), |n| n.san.clone());
-    let repaired = reading.map(|reading| ReviewFlag::TextRepaired {
+    let repaired = reading.map(|(reading, told)| ReviewFlag::TextRepaired {
         from: printed.clone(),
         to: format!("{}{}", number.map(|n| n.text()).unwrap_or_default(), played(reading)),
-        why: "a file letter an OCR mixes up (c for e) read as the other: only that move is legal here".to_owned(),
+        why: told.why().to_owned(),
         confidence: CONFIDENCE_ONE_SWAP,
     });
     let (pending, own) = open.lines.last_mut().map(|l| (std::mem::take(&mut l.pending), l.after_variations)).unwrap_or_default();
@@ -2668,8 +2740,13 @@ impl Walker {
         let label = self.label.take().filter(|l| !self.fragment && (!l.apart || number.is_some())).map(|l| l.label);
         // Its place is taken before the move settles a diagram waiting ([`Walker::resolve_held`]).
         let ahead = std::mem::take(&mut self.ahead);
-        self.go_back(number, san, bold, label.as_deref(), &ahead);
+        let implied = self.implied.take();
+        // A diagram's game that played nothing leaves the text to the one before it.
+        let unplayed = self.open.as_ref().and_then(|open| open.lines.last()).is_none_or(|line| line.cursor.is_none());
+        let numbered = number.or(implied.filter(|_| unplayed && self.lost()));
+        self.go_back(numbered, san, bold, label.as_deref(), &ahead);
         self.ahead = ahead;
+        self.implied = implied;
         let labelled = label.as_deref().is_some_and(|label| self.go_to_labelled(label, number, san));
         let outcome = self.play_labelled(number, san, text, bold, loc, labelled);
         // Text held for a diagram is read in the move's course: the label in it is this move's.
@@ -2690,6 +2767,13 @@ impl Walker {
             return outcome;
         }
         let ahead = std::mem::take(&mut self.ahead);
+        let implied = self.implied.take();
+        // A line lost at a move that is none of it (a running head's, a slip) goes on at the move
+        // the next number says is its own.
+        if seen.number.is_none() && !self.fragment && self.lost() {
+            seen.number = implied;
+            seen.implied = implied.is_some();
+        }
         // What the text before the move left, taken once.
         seen.prose_seen = std::mem::take(&mut self.prose_seen);
         seen.cued = std::mem::take(&mut self.cued);
@@ -2714,13 +2798,20 @@ impl Walker {
         if !seen.captioned && !seen.labelled {
             self.go_elsewhere(&seen, &ahead);
         }
-        self.play_on_line(&seen, loc)
+        self.play_on_line(&seen, &ahead, loc)
+    }
+
+    /// Whether no game is open, or the line being read is lost: its last printed move did not play.
+    fn lost(&self) -> bool {
+        self.open.as_ref().and_then(|open| open.lines.last()).is_none_or(|line| line.skipped > 0)
     }
 
     /// The moves printed right after the next one, nothing between them: where the next move could
-    /// be played in more than one line, they tell which.
-    pub fn look_ahead(&mut self, moves: Vec<San>) {
+    /// be played in more than one line, they tell which. `implied`: the next move's number by
+    /// theirs, when it is printed without one.
+    pub fn look_ahead(&mut self, moves: Vec<San>, implied: Option<MoveNumber>) {
         self.ahead = moves;
+        self.implied = implied;
     }
 
     /// Take the line being read to the move of the game from which `seen` and the moves right after
@@ -2734,6 +2825,8 @@ impl Walker {
             Decision::Play(at) => score.board_after(at).map_or(0, |board| run_length(board, seen.san, ahead)),
             _ => 0,
         };
+        // A number that is not printed is weaker evidence of another place.
+        let here = if seen.implied { here.max(MIN_AHEAD) } else { here };
         if let Some(cursor) = place_for(score, n, seen.san, seen.bold, ahead, here) {
             *line = Line {
                 cursor,
@@ -2861,7 +2954,7 @@ impl Walker {
 
     /// The last step of [`Walker::play`]: the move decided and played on the line being read,
     /// or kept as text with why it was not ([`Walker::played`], [`Walker::not_played`]).
-    fn play_on_line(&mut self, seen: &MoveSeen, loc: Loc) -> MoveOutcome {
+    fn play_on_line(&mut self, seen: &MoveSeen, ahead: &[San], loc: Loc) -> MoveOutcome {
         let misreads = self.rules.misread_files && self.ocr;
         let Some(open) = self.open.as_mut() else { return MoveOutcome::status(MoveStatus::Unchecked) };
         let gi = open.game;
@@ -2875,7 +2968,7 @@ impl Walker {
             }
             Decision::Play(at) => at,
         };
-        match play_read(&mut game.score, at, seen.san, misreads) {
+        match play_read(&mut game.score, at, seen.san, misreads, ahead) {
             Ok((node, reading)) => played(game, open, gi, seen, at, node, reading),
             Err(PlayError::Illegal(near)) => {
                 // An idea the text speaks of (`threatens ♘h5-g3`), printed as the book meant it, is no

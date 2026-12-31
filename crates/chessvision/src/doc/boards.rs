@@ -29,7 +29,7 @@ use pdfcraft_chess::placement::{Color, Piece, Placement, Square};
 use pdfcraft_chess::rules::{Legality, check_position};
 use pdfcraft_chess::san::{Lang, San};
 
-use super::build::run_after;
+use super::build::{implied_number, run_after};
 use super::games::{Loc, Seed, Walker};
 use super::{Block, ChessPage, DiagramAt, DiagramBlock, DiagramSource, Inline, MoveNumber, MoveStatus, SquareChange, WalkRules};
 
@@ -48,7 +48,7 @@ const MAX_BOARDS: usize = 512;
 enum Event<'a> {
     Text(&'a str),
     Nag(u16),
-    Move { number: Option<MoveNumber>, san: San, text: &'a str, bold: bool, ahead: Vec<San> },
+    Move { number: Option<MoveNumber>, san: San, text: &'a str, bold: bool, ahead: Vec<San>, implied: Option<MoveNumber> },
 }
 
 /// The board a diagram's moves can be played on, and the squares that differ from its reading.
@@ -117,7 +117,14 @@ fn events_after(pages: &[ChessPage], page: usize, block: usize) -> Vec<Event<'_>
                 Inline::Nag { code, .. } => out.push(Event::Nag(*code)),
                 Inline::Move(m) => {
                     let Ok(san) = San::read(m.read_san(), Lang::En) else { continue };
-                    out.push(Event::Move { number: m.number, san, text: &m.text, bold: m.bold, ahead: run_after(inlines, k) });
+                    out.push(Event::Move {
+                        number: m.number,
+                        san,
+                        text: &m.text,
+                        bold: m.bold,
+                        ahead: run_after(inlines, k),
+                        implied: implied_number(inlines, k),
+                    });
                     moves = moves.saturating_add(1);
                     if moves >= MAX_MOVES {
                         return out;
@@ -169,9 +176,9 @@ impl Trial<'_> {
             match event {
                 Event::Text(text) => walker.text(text),
                 Event::Nag(code) => walker.nag(*code),
-                Event::Move { number, san, text, bold, ahead } => {
+                Event::Move { number, san, text, bold, ahead, implied } => {
                     if number.is_some() {
-                        walker.look_ahead(ahead.clone());
+                        walker.look_ahead(ahead.clone(), *implied);
                     }
                     *self.left = self.left.saturating_sub(1);
                     let status = walker.play(*number, san, text, *bold, Loc { page: self.page.index, rect: None }).status;

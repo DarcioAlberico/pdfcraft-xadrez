@@ -618,6 +618,48 @@ fn the_moves_that_follow_tell_the_line() {
     assert_eq!(read("After 4.Bxc6 all is well"), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4) 3. Bb5 a6 4. Bxc6 *");
 }
 
+/// The page `text`, read by OCR or from the book's own text, and whether each of its moves plays.
+fn read_line(text: &str, ocr: bool) -> (ChessDoc, Vec<MoveStatus>) {
+    let text = page_text(vec![line(230.0, text)]);
+    let doc = build_page(&PageInput { ocr, ..input(0, &text, &[], &[], &[]) });
+    let statuses = moves(&doc.pages[0]).into_iter().map(|(_, s)| s).collect();
+    (doc, statuses)
+}
+
+#[test]
+fn the_moves_that_follow_tell_which_piece_was_misread() {
+    // 3.Kb5 is no move: the bishop's is the only one to b5, and the moves after it play.
+    let (doc, _) = read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4 Nf6 5.Nc3", true);
+    assert_eq!(mainline(&doc), ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "Nc3"]);
+    let flags: Vec<ReviewFlag> = walked(&doc).into_iter().flat_map(|(_, _, _, flags)| flags).collect();
+    assert!(matches!(flags.as_slice(), [ReviewFlag::TextRepaired { from, to, .. }] if from == "3.Kb5" && to == "3.Bb5"), "{flags:?}");
+    // The book's own text printed what it meant.
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4 Nf6 5.Nc3", false).1[4], MoveStatus::Illegal);
+    // Too few moves after it, or moves that do not play: it stays illegal.
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4", true).1[4], MoveStatus::Illegal);
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Bb4 Nf6 5.Nc3", true).1[4], MoveStatus::Illegal);
+    // The queen and the bishop both reach e2, and the moves after it say nothing of which.
+    assert_eq!(read_line("1.e4 e5 2.Nf3 a6 3.Re2 h6 4.a3 h5 5.a4", true).1[4], MoveStatus::Illegal);
+    // Neither a square nor a pawn's move is read otherwise.
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Bb6 a6 4.Ba4 Nf6 5.Nc3", true).1[4], MoveStatus::Illegal);
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.b5 a6 4.Ba4 Nf6 5.Nc3", true).1[4], MoveStatus::Illegal);
+}
+
+#[test]
+fn a_lost_line_goes_on_at_the_move_the_next_number_tells() {
+    // 5.d3 is a running head's, read once: the reply before the text's own 5.d3 is 4...Nf6.
+    let (doc, statuses) = read_line("1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 5.d3 Nf6 5.d3 a6", false);
+    assert_eq!(mainline(&doc), ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d3", "a6"]);
+    assert_eq!(statuses.iter().filter(|s| **s != MoveStatus::Valid).count(), 1);
+    // The head comes with a diagram the text has not reached: the game before it goes on.
+    let text = page_text(vec![line(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3"), line(230.0, "5.d3"), line(250.0, "Nf6 5.d3 a6")]);
+    let shown = [reading(0, 60.0, "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQK2R b KQkq - 0 5", true, false)];
+    let doc = build_page(&input(0, &text, &shown, &[], &[]));
+    assert_eq!(mainline(&doc), ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d3", "a6"]);
+    // The next number says another move: a move is missing, and the line stays lost.
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 6.d3 Nf6 7.d3 a6", false).1[8], MoveStatus::NotReached);
+}
+
 #[test]
 fn the_moves_that_follow_go_back_to_a_waiting_game() {
     // Nothing in bold, no label: the run alone says the text left the diagram's line.
