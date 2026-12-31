@@ -51,7 +51,8 @@
 //! - **The moves that follow tell the line.** A numbered move can often be played in more than one
 //!   of the lines read, or not where the rules put it. The moves printed right after it, nothing
 //!   between them ([`Walker::look_ahead`]), are tried too, and the line goes on from the place that
-//!   plays the most of them ([`place_for`]). On a page read by OCR they also tell which piece an
+//!   plays the most of them ([`place_for`]); failing those, from one that plays all the moves its
+//!   line goes on with past words, brackets and paragraphs ([`Walker::look_past`]). On a page read by OCR they also tell which piece an
 //!   illegal move was ([`told_by_next`]), and a move without a number in a lost line has the one
 //!   their numbers give it.
 //! - **Moves only spoken of.** A move without a number, in regular type, right after words, may be
@@ -1029,6 +1030,9 @@ pub(crate) struct Walker {
     /// The moves printed right after the move about to be read, nothing between them
     /// ([`Walker::look_ahead`]).
     ahead: Vec<San>,
+    /// The moves the line of the move about to be read goes on with, past the words between them
+    /// ([`Walker::look_past`]).
+    past: Vec<San>,
     /// The number the next move has by the ones after it, when it is printed without one
     /// ([`Walker::look_ahead`]).
     implied: Option<MoveNumber>,
@@ -1463,6 +1467,14 @@ fn main_takes(score: &GameScore, lines: &[Line], number: Option<MoveNumber>, san
 fn seed_fits(seed: &Seed, number: Option<MoveNumber>, san: &San) -> bool {
     seed_score(seed, number)
         .is_some_and(|(score, _, honour)| honour && score.start_board().is_some_and(|b| matches!(san.to_move_checked(&b), Ok((_, None)))))
+}
+
+/// Whether `score` has a place for `san`, numbered `number`, and all the moves right after it
+/// (`ahead`, [`MIN_AHEAD`] or more), which `seed` cannot play: a book can print another position's
+/// diagram in a line (the page before's again), and the line goes on past it.
+fn goes_on_past(score: &GameScore, seed: &Seed, number: MoveNumber, san: &San, bold: bool, ahead: &[San]) -> bool {
+    let from_seed = seed_score(seed, Some(number)).and_then(|(s, _, _)| s.start_board()).map_or(0, |b| run_length(b, san, ahead));
+    ahead.len() >= MIN_AHEAD && from_seed <= ahead.len() && place_for(score, number, san, bold, ahead, ahead.len()).is_some()
 }
 
 /// Whether the reading strayed from the bold line into analysis on the main level and `shows` the
@@ -2554,15 +2566,16 @@ impl Walker {
     /// it shows). So it does, from the bold line, when the diagram shows where the bold line
     /// stands after analysis in regular type ([`at_bold_tip`]). It also goes on when the move
     /// continues the main line (its number is the next one, and it is legal there) and is not a
-    /// first move from the diagram. Otherwise the game ends and the move starts from the diagram.
-    fn resolve_held(&mut self, number: Option<MoveNumber>, san: &San) {
+    /// first move from the diagram; or when only the game takes the move with those right after it
+    /// ([`goes_on_past`]). Otherwise the game ends and the move starts from the diagram.
+    fn resolve_held(&mut self, number: Option<MoveNumber>, san: &San, bold: bool) {
         self.held = false;
         let seed = match &self.anchor {
             Anchor::Seed(s) => Some(s),
             _ => None,
         };
         let fen = seed.and_then(|s| s.fen.as_ref());
-        let (shown, fits, at_bold) = match self.open.as_ref().and_then(|o| Some((o, o.lines.first()?, self.games.get(o.game)?))) {
+        let (shown, fits, past, at_bold) = match self.open.as_ref().and_then(|o| Some((o, o.lines.first()?, self.games.get(o.game)?))) {
             Some((open, main, game)) => {
                 let shows = |cursor: Option<usize>| {
                     let board = game.score.board_after(cursor);
@@ -2572,11 +2585,12 @@ impl Walker {
                 let board = game.score.board_after(main.cursor);
                 let next = number.is_some_and(|n| game.score.next_ply(main.cursor) == Some(ply_of(n)));
                 let fits = main.moved && main.skipped == 0 && next && board.is_some_and(|b| san.to_move(&b).is_ok());
-                (shown, fits && !seed.is_some_and(|s| seed_fits(s, number, san)), shown.is_none() && at_bold_tip(open, shows))
+                let past = seed.zip(number).is_some_and(|(s, n)| goes_on_past(&game.score, s, n, san, bold, near_ahead(&self.ahead)));
+                (shown, fits && !seed.is_some_and(|s| seed_fits(s, number, san)), past, shown.is_none() && at_bold_tip(open, shows))
             }
-            None => (None, false, false),
+            None => (None, false, false, false),
         };
-        if shown.is_none() && !fits && !at_bold {
+        if shown.is_none() && !fits && !past && !at_bold {
             self.park();
             // The text after the diagram is the first comment of the game that starts from it.
             self.held_text.keep_since_diagram();
@@ -2611,7 +2625,11 @@ impl Walker {
                 });
             }
         }
-        if !same && let Anchor::Seed(s) = anchor {
+        // One the line's moves go past is not theirs: no move near it starts from it.
+        if !same
+            && !past
+            && let Anchor::Seed(s) = anchor
+        {
             self.keep_spare(s);
         }
         // What was printed between the diagram and this move is the game's, read where it stands.
@@ -2837,9 +2855,9 @@ impl Walker {
 
     /// Where the move about to be read ends the open game and starts another (whole-book reading
     /// only; see [`Walker::play`]).
-    fn split(&mut self, number: Option<MoveNumber>, san: &San, loc: Loc) {
+    fn split(&mut self, number: Option<MoveNumber>, san: &San, bold: bool, loc: Loc) {
         if self.held {
-            self.resolve_held(number, san);
+            self.resolve_held(number, san, bold);
         }
         // A `1.` that a spare diagram nearby starts, when the open game cannot play it or would
         // take it as another first move: a new example. A diagram with no text yet is likelier
@@ -3011,6 +3029,14 @@ impl Walker {
     pub fn look_ahead(&mut self, moves: Vec<San>, implied: Option<MoveNumber>) {
         self.ahead = moves;
         self.implied = implied;
+        self.past.clear();
+    }
+
+    /// The moves the next move's line goes on with, past the words, brackets and paragraphs between
+    /// them: weaker evidence than [`Walker::look_ahead`]'s, they move the line only to a place that
+    /// plays them all.
+    pub fn look_past(&mut self, moves: Vec<San>) {
+        self.past = moves;
     }
 
     /// Take the line being read to the move of the game from which `seen` and the moves right after
@@ -3026,7 +3052,16 @@ impl Walker {
         };
         // A number that is not printed is weaker evidence of another place.
         let here = if seen.implied { here.max(MIN_AHEAD) } else { here };
-        if let Some(cursor) = place_for(score, n, seen.san, seen.bold, ahead, here) {
+        let past = std::mem::take(&mut self.past);
+        let further = || {
+            let all = match decide(score, line, seen.number) {
+                Decision::Play(at) => score.board_after(at).is_some_and(|board| run_length(board, seen.san, &past) > past.len()),
+                _ => false,
+            };
+            let more = past.len() > ahead.len().max(MIN_AHEAD) && !all;
+            more.then(|| place_for(score, n, seen.san, seen.bold, &past, past.len())).flatten()
+        };
+        if let Some(cursor) = place_for(score, n, seen.san, seen.bold, ahead, here).or_else(further) {
             *line = Line {
                 cursor,
                 moved: cursor.is_some(),
@@ -3082,7 +3117,7 @@ impl Walker {
             self.held_text.drop_caption_cue();
         }
         if !self.fragment {
-            self.split(number, san, loc);
+            self.split(number, san, seen.bold, loc);
         }
         self.start_again(number, san, seen.bold);
         if self.open.is_some() {

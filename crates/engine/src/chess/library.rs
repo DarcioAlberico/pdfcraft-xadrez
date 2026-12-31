@@ -70,8 +70,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// still speaks of it. 7: a diagram's game whose first moves do not fit it starts at the first that
 /// does, and a move the text says was just played led to the diagram. 8: an opening the
 /// text only quotes leaves the game before it open. 9: up to 16 moves after one tell its line, and
-/// a number at a paragraph's end is the next one's first move's.
-pub const KEY_VERSION: u32 = 9;
+/// a number at a paragraph's end is the next one's first move's. 10: so do the line's next moves
+/// past words, brackets and paragraphs, and a game goes on past a diagram its moves do not play from.
+pub const KEY_VERSION: u32 = 10;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 

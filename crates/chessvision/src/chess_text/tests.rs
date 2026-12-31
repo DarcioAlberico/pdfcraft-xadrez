@@ -349,6 +349,42 @@ fn blacks_move_split_from_its_number_by_an_old_ocr_is_joined() {
     assert_eq!(read.lines[0].spans.first().map(|s| s.run.clone()), Some(ChessRun::Text("•".into())), "{:?}", read.lines[0].spans);
 }
 
+/// Scans of the 1990s-2020s with an OCR layer (Chess Tactics 4) set the piece apart from its square,
+/// cut the ellipsis at its dots and print an `l` for a 1 in numbers and squares.
+#[test]
+fn a_piece_apart_from_its_square_and_a_cut_ellipsis_are_blacks_move() {
+    let read = Page::new().text("28...K h8 (23 ...R f8 27 . . .Q a5 21 ...Ba6 30.Rd1 3 1 . ..B xg2+").read(Some(Lang::En));
+    assert_eq!(moves_of(&read), ["Kh8", "Rf8", "Qa5", "Ba6", "Rd1", "Bxg2+"], "{:?}", read.lines[0].spans);
+    assert_eq!(numbers_of(&read), [(28, true), (23, true), (27, true), (21, true), (30, false), (31, true)]);
+    let read = Page::new().text("33.. .Rg2 34 . ..Kf8").read(Some(Lang::En));
+    assert_eq!((moves_of(&read), numbers_of(&read)), (vec!["Rg2".to_owned(), "Kf8".to_owned()], vec![(33, true), (34, true)]));
+    // At the line's start the 3 may be an exercise's.
+    let read = Page::new().text("3 1 . ..B xg2+").read(Some(Lang::En));
+    assert!(!numbers_of(&read).contains(&(31, true)), "{:?}", read.lines[0].spans);
+    for prose in ["1 ...Nef6", "in 27 ... a5 holds", "27 . . . and a5", "28...K and h8", "2021 ...R f8"] {
+        let read = Page::new().text(prose).read(Some(Lang::En));
+        assert!(numbers_of(&read).iter().all(|n| ![(11, true), (21, true)].contains(n)), "{prose}: {:?}", read.lines[0].spans);
+        assert!(moves_of(&read).iter().all(|m| m == "a5"), "{prose}: {:?}", read.lines[0].spans);
+    }
+}
+
+#[test]
+fn an_l_for_a_1_is_read_in_numbers_and_in_squares_no_word_ends_in() {
+    let read = Page::new().text("l6.Qxf5 l7. ..K f8 l").split().text("8.Nc7 (l4 ...N e6 30.Kh2 3 l .dxc4 27.Qc l").read(Some(Lang::En));
+    assert_eq!(moves_of(&read), ["Qxf5", "Kf8", "Nc7", "Ne6", "Kh2", "dxc4", "Qc1"], "{:?}", read.lines[0].spans);
+    assert_eq!(numbers_of(&read), [(16, false), (17, true), (18, false), (14, true), (30, false), (31, false), (27, false)]);
+    let read = Page::new().text("Rdl Nfl+! Rel+ (Qel Rgl#. 36.Rlf3").read(Some(Lang::En));
+    assert_eq!(moves_of(&read), ["Rd1", "Nf1+", "Re1+", "Qe1", "Rg1#", "R1f3"], "{:?}", read.lines[0].spans);
+    for prose in ["Ral Bel Nel Kal Kgl. Bibliothek", "l and I am", "l 8 pieces", "all. In", "Il. 7", "at l 8.5 cm", "fl Rlf"] {
+        let read = Page::new().text(prose).read(Some(Lang::En));
+        assert!(
+            moves_of(&read).is_empty() && runs(&read).concat().iter().all(|r| !matches!(r, ChessRun::Text(t) if t.contains('1'))),
+            "{prose}: {:?}",
+            read.lines[0].spans
+        );
+    }
+}
+
 #[test]
 fn novelty_after_a_move_is_nag_146() {
     let read = Page::new().text("12.Nf4N").read(None);
