@@ -64,8 +64,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// 2 (#481): captions and labelled lines join the games at the move they belong to. 3: the text
 /// goes back to a game a diagram of its analysis ended, the moves after one tell its line, and a
 /// second reading of a diagram mends the first. 4: a running head with moves in it begins no game,
-/// and the next moves in bold tell the line over a comment.
-pub const KEY_VERSION: u32 = 4;
+/// and the next moves in bold tell the line over a comment. 5: the moves after an illegal move of a
+/// scan tell which piece it was, and a lost line goes on where the next number says.
+pub const KEY_VERSION: u32 = 5;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 

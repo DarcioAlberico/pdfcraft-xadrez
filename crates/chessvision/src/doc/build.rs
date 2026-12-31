@@ -28,7 +28,7 @@
 use pdfcraft_chess::san::{FigurineSet, Lang, San, figurine};
 
 use super::fragment::{hyphen_join, join_hyphens};
-use super::games::{Key, Loc, Name, Seed, Walker, after_cue};
+use super::games::{Key, Loc, Name, Seed, Walker, after_cue, number_of, ply_of};
 use super::header::{GameHeader, bare_players_line, event_line, game_label, players_line};
 use super::{
     Block, BlockRole, ChessPage, DiagramBlock, HintKind, Inline, LangTag, MoveInline, MoveNumber, MoveStatus, PageInput, ReviewFlag, UserRect,
@@ -1250,9 +1250,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                     })
                     .collect();
                 for k in 0..inlines.len() {
-                    if let Some(Inline::Move(m)) = inlines.get(k)
-                        && m.number.is_some()
-                    {
+                    if let Some(Inline::Move(m)) = inlines.get(k) {
                         let mut ahead = run_after(inlines, k);
                         if m.bold {
                             let line =
@@ -1261,7 +1259,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                                 ahead = line;
                             }
                         }
-                        walker.look_ahead(ahead);
+                        walker.look_ahead(ahead, implied_number(inlines, k));
                     }
                     let Some(inline) = inlines.get_mut(k) else { break };
                     match inline {
@@ -1286,6 +1284,33 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
     skipped.into_iter().filter_map(|bi| u32::try_from(bi).ok()).collect()
 }
 
+/// The number of move `k` of `inlines`, printed without one, by the first number of the moves right
+/// after it ([`run_after`]): `♘f6 5.d3` is `4...♘f6`.
+pub(super) fn implied_number(inlines: &[Inline], k: usize) -> Option<MoveNumber> {
+    let Some(Inline::Move(first)) = inlines.get(k) else { return None };
+    if first.number.is_some() {
+        return None;
+    }
+    let mut plies = 0u32;
+    for inline in inlines.iter().skip(k.saturating_add(1)) {
+        match inline {
+            Inline::Text { text, .. } if text.trim().is_empty() => {}
+            Inline::Nag { .. } => {}
+            Inline::Move(m) if m.bold == first.bold => {
+                plies = plies.saturating_add(1);
+                if let Some(n) = m.number {
+                    return ply_of(n).checked_sub(plies).map(number_of);
+                }
+                if plies as usize >= MAX_AHEAD {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// The most moves looked at after one ([`run_after`]).
 const MAX_AHEAD: usize = 4;
 
@@ -1304,9 +1329,10 @@ pub(super) fn run_after(inlines: &[Inline], k: usize) -> Vec<San> {
                     let number = if n.black { n.number.checked_add(1)? } else { n.number };
                     Some(MoveNumber { number, black: !n.black })
                 });
-                if m.number.is_some() && m.number != next {
+                if m.number.is_some() && next.is_some() && m.number != next {
                     break;
                 }
+                next = next.or(m.number);
                 let Ok(san) = San::read(m.read_san(), Lang::En) else { break };
                 out.push(san);
                 if out.len() >= MAX_AHEAD {
