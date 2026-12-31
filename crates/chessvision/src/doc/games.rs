@@ -44,7 +44,8 @@
 //!   option. 16.g3`).
 //! - **Back to a game.** Books set a diagram inside a line of analysis and go on from it, which
 //!   starts a game, then return to the line the analysis left. The games a diagram ended wait, up
-//!   to [`MAX_PARKED`] of them, until a heading, a result or a new game: a numbered move the open
+//!   to [`MAX_PARKED`] of them, until a heading, a result or a new game longer than an opening the
+//!   text quotes ([`Open::overtaken_by`]): a numbered move the open
 //!   game has no place for goes back to the one that has, for its bold line's next move, for a
 //!   labelled line, or for the move a diagram shows and its caption names ([`Walker::go_back`]).
 //! - **The moves that follow tell the line.** A numbered move can often be played in more than one
@@ -104,6 +105,8 @@
 //!   then `Because of 29.h7`; [`Open::ended`]).
 //!   A diagram's game that no move started yet starts at the first one that can start it
 //!   ([`Walker::start_again`]), and a move `just played` led to the diagram ([`just_played`]).
+//!   The game a new `1.` stops waits while the new one may be an opening the text only quotes
+//!   ([`Open::overtaken_by`]).
 //!   Paragraphs and page breaks do not end a game. A diagram does not end it when it
 //!   shows the position the main line reached (a book reprinting the game's position, often on
 //!   the next page), or when the next move continues the main line and is not a first move from
@@ -906,6 +909,9 @@ struct Open {
     /// The game's own result was read: the book may still speak of its moves (`1-0`, then `Because
     /// of 29.h7`), and nothing else goes back to it ([`Walker::go_back`]).
     ended: bool,
+    /// The game from the initial position that began while this one was read. When it is only an
+    /// opening the text quotes, at most [`MAX_QUOTED`] moves, the text may go back to this one.
+    overtaken_by: Option<usize>,
 }
 
 impl Open {
@@ -924,6 +930,7 @@ impl Open {
             bold_failed: false,
             cited: false,
             ended: false,
+            overtaken_by: None,
         }
     }
 }
@@ -1589,6 +1596,10 @@ const MAX_PARKED: usize = 8;
 /// How many moves right after one, all playable there, send the text back to a waiting game that is
 /// not said by its bold line, a label or a caption ([`Walker::go_back`]).
 const MIN_AHEAD: usize = 2;
+/// The most moves of a game begun by a `1.` inside another's analysis that can be an opening the
+/// text only quotes ([`Open::overtaken_by`]). A longer one is a game of its own: moves of the one
+/// before it are likelier of the new game's lines.
+const MAX_QUOTED: usize = 8;
 /// The most moves a line is looked for among ([`place_for`]).
 const MAX_LOOKED_BACK: usize = 2_000;
 /// The most line labels kept at once.
@@ -2236,6 +2247,9 @@ impl Walker {
         let in_open = self.open.as_ref().and_then(|o| self.games.get(o.game)).is_some_and(|g| place_for(&g.score, n, san, bold, ahead, 0).is_some());
         // Where in `open` the move goes on from, and whether the diagram waiting shows it.
         let takes = |open: &Open| -> Option<(Option<usize>, bool)> {
+            if open.overtaken_by.is_some_and(|by| self.games.get(by).is_none_or(|g| g.score.nodes.len() > MAX_QUOTED)) {
+                return None;
+            }
             let score = &self.games.get(open.game)?.score;
             if let Some(node) = captioned.and_then(|fen| shown_move(score, open.lines.first()?, fen, n, san)) {
                 return Some((Some(node), true));
@@ -2278,6 +2292,7 @@ impl Walker {
         let mut back = self.parked.remove(i);
         // The result stays the game's own: what follows is said of it.
         back.ended = false;
+        back.overtaken_by = None;
         if let [line] = back.lines.as_mut_slice() {
             *line = Line {
                 cursor,
@@ -2589,6 +2604,16 @@ impl Walker {
         }
     }
 
+    /// The open game stops at a `1.` that starts another, about to be opened; it and those waiting
+    /// wait for the text to come back from an opening it only quotes ([`Open::overtaken_by`]).
+    fn overtaken(&mut self) {
+        self.park();
+        let by = self.games.len();
+        for open in &mut self.parked {
+            open.overtaken_by.get_or_insert(by);
+        }
+    }
+
     /// The open game stops at a diagram another starts from: the text may still go back to it
     /// ([`Walker::go_back`]).
     fn park(&mut self) {
@@ -2825,7 +2850,7 @@ impl Walker {
                     && !playable(&game.score, main, number, san)
                     && fits_initial(san)))
         {
-            self.close();
+            self.overtaken();
             self.anchor = Anchor::None;
         }
     }

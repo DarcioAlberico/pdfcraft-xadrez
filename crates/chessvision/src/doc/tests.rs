@@ -627,6 +627,26 @@ fn read_line(text: &str, ocr: bool) -> (ChessDoc, Vec<MoveStatus>) {
 }
 
 #[test]
+fn an_opening_the_text_only_quotes_leaves_the_game_open() {
+    let read = |quote: &str, then: &str| {
+        let lines = [(20.0, "*1.e4 *e5 *2.Nf3 *Nc6 *3.Bb5 a solid option is 3.Bc4"), (34.0, quote), (48.0, then)];
+        build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[], &[], &[]))
+    };
+    // A running head's first page, a book's title: the bold line goes on.
+    for quote in ["Volume 8: 1.e4 e5", "Recommended by Cox in Starting Out: 1.d4", "the order 1.d4 Nf6 2.c4 e6"] {
+        let doc = read(quote, "*3...a6 *4.Ba4 *Nf6");
+        assert_eq!(doc.games.len(), 2, "{quote}");
+        assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 (3. Bc4) 3... a6 4. Ba4 Nf6 *", "{quote}");
+    }
+    // So does the analysis, when the moves right after say it is meant.
+    let doc = read("Volume 8: 1.d4 d5", "or 3...a6 4.Ba4 Nf6 5.O-O");
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 (3. Bc4) 3... a6 4. Ba4 Nf6 5. O-O *");
+    // More moves than a quoted opening has are a game: what does not fit it is not the one before's.
+    let doc = read("Smith - Jones 1.d4 d5 2.c4 e6 3.Nc3 Nf6 4.Bg5 Be7 5.e3 O-O", "*3...Nd4 *4.Nxd4 *exd4");
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 (3. Bc4) *");
+}
+
+#[test]
 fn a_cited_games_result_does_not_end_the_analysis() {
     let cited = |after: &str| {
         let lines = [(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5"), (34.0, after), (48.0, "B) 3...Nf6 4.O-O")];
@@ -3324,7 +3344,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 5, "a castling cut between two lines is a move");
+    assert_eq!(READER_VERSION, 6, "a number ends in a dot, a comma or nothing before a whole move");
 }
 
 proptest! {

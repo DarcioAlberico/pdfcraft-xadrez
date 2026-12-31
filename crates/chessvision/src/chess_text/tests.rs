@@ -499,6 +499,19 @@ fn black_move_numbers() {
 }
 
 #[test]
+fn a_number_with_a_comma_or_no_dot_before_a_whole_move_is_its_number() {
+    let read = |s: &str| runs(&Page::new().text(s).read(None)).concat();
+    assert_eq!(read("4,0-0 Nf6"), vec![white(4), mv("O-O", "0-0"), mv("Nf6", "Nf6")]);
+    assert_eq!(read("5,0-0-0"), vec![white(5), mv("O-O-O", "0-0-0")]);
+    assert_eq!(read("2,\u{2654}g2 perde"), vec![white(2), mv("Kg2", "\u{2654}g2"), text("perde")]);
+    assert_eq!(read("3\u{2654}xd5 \u{2654}xh7"), vec![white(3), mv("Kxd5", "\u{2654}xd5"), mv("Kxh7", "\u{2654}xh7")]);
+    // A score, a decimal, a list of squares, a count of pieces.
+    for s in ["won 10-0 there", "won 40-0 there", "about 4,5 pawns", "the 3\u{2654} here", "rows 4,0-1 then"] {
+        assert!(read(s).iter().all(|r| !matches!(r, ChessRun::MoveNumber { .. } | ChessRun::Move { .. })), "{s}: {:?}", read(s));
+    }
+}
+
+#[test]
 fn prose_stays_text() {
     let read = Page::new().text("The knight on f3 is strong.").read(None);
     assert_eq!(runs(&read), vec![vec![text("The knight on f3 is strong.")]]);
