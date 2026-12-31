@@ -2545,6 +2545,58 @@ fn issue_11656_layout_reads_whole_words() {
     }
 }
 
+/// The text of `codes` (hexadecimal, two bytes each) in an Identity-H font whose `/ToUnicode` has `entries`.
+fn text_with_to_unicode(entries: &str, codes: &str) -> String {
+    use lopdf::{Document, Object, Stream, dictionary};
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange {entries} endcmap CMapName currentdict /CMap defineresource pop end end"
+    );
+    let mut doc = Document::with_version("1.7");
+    let unicode = doc.add_object(Stream::new(dictionary! {}, cmap.into_bytes()));
+    let cid = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => "TestSerif",
+        "CIDSystemInfo" => dictionary! { "Registry" => Object::string_literal("Adobe"), "Ordering" => Object::string_literal("Identity"), "Supplement" => 0 },
+        "DW" => 500, "CIDToGIDMap" => "Identity"
+    });
+    let font = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "TestSerif", "Encoding" => "Identity-H", "DescendantFonts" => vec![Object::Reference(cid)], "ToUnicode" => unicode });
+    let content = doc.add_object(Stream::new(dictionary! {}, format!("BT /F1 12 Tf 72 700 Td <{codes}> Tj ET").into_bytes()));
+    let pages = doc.new_object_id();
+    let page = doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages, "MediaBox" => vec![Object::Integer(0), Object::Integer(0), Object::Integer(612), Object::Integer(792)], "Resources" => dictionary! {"Font" => dictionary! {"F1" => font}}, "Contents" => content });
+    doc.objects.insert(pages, dictionary! {"Type" => "Pages", "Kids" => vec![Object::Reference(page)], "Count" => 1}.into());
+    let catalog = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages});
+    doc.trailer.set("Root", catalog);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    let text = extract_page(&Pdf::new(std::sync::Arc::new(bytes)).unwrap(), 0, &InterpreterSettings::default()).unwrap();
+    text.plain_text().trim().to_owned()
+}
+
+/// calibre gives a font used in several files a `/ToUnicode` with the ranges of each, which overlap:
+/// `3`, `9` and `q` are only in the longest one, and came out as no text (`4 .fxg` for `49.fxg3`).
+#[test]
+fn characters_of_overlapping_to_unicode_ranges_are_read() {
+    let entries = "2 beginbfchar <0003> <0020> <0011> <002E> endbfchar 8 beginbfrange <0010> <0011> <002D> <0013> <001C> <0030> <0013> <0017> <0030> <0013> <0015> <0030> <0017> <001B> <0034> <0044> <005D> <0061> <0044> <0053> <0061> <0055> <0059> <0072> endbfrange";
+    // Each code is its letter's less 0x1D.
+    let codes: String = "49.fxg3 0123456789 square".bytes().map(|b| format!("{:04X}", b - 0x1D)).collect();
+    assert_eq!(text_with_to_unicode(entries, &codes), "49.fxg3 0123456789 square");
+}
+
+/// Entries that overlap and disagree: the one declared last holds for its codes, and the one around
+/// it goes on after them. Destinations of several units and arrays keep their own.
+#[test]
+fn the_to_unicode_entry_declared_last_holds_where_they_overlap() {
+    let range = "1 beginbfrange <0041> <0046> <0061> endbfrange";
+    let codes = "004100420043004400450046";
+    let read = |entries: &str| text_with_to_unicode(entries, codes);
+    assert_eq!(read(&format!("{range} 1 beginbfchar <0043> <0078> endbfchar")), "abxdef");
+    assert_eq!(read(&format!("1 beginbfchar <0043> <0078> endbfchar {range}")), "abcdef");
+    assert_eq!(read(&format!("{range} 1 beginbfrange <0042> <0043> [<00780079> <007A>] endbfrange")), "axyzdef");
+    assert_eq!(read("2 beginbfrange <0041> <0046> <00660061> <0044> <0044> <0078> endbfrange"), "fafbfcxfeff");
+    // A range that runs past the last unit there is (its first code is U+FFFF), an inverted range and an array longer than its range are no harm.
+    assert_eq!(read(&format!("{range} 2 beginbfrange <0045> <FFFFFFFF> <FFFF> <0044> <0041> <0078> endbfrange")), "abcd\u{ffff}");
+    assert_eq!(read(&format!("{range} 1 beginbfrange <0041> <0041> [<0078> <0079>] endbfrange")), "xbcdef");
+}
+
 /// #2667: a number or punctuation on a right-to-left line must not split it into separately reversed words.
 #[test]
 fn rtl_line_with_number_and_punctuation_reads_in_logical_order() {

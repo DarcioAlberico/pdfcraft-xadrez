@@ -20,13 +20,22 @@ Review upstream changes before replacing the snapshot and run the lifecycle and 
 
 `vendor/hayro-interpret` is `vendor/hayro-interpret` of
 [storytold/craft-libs](https://github.com/storytold/craft-libs) at
-`7c33613bb36839aa0d4a471174e29d14babd4b26`, the revision the rest of the reader is pinned to, plus one
-patch in `src/font/mod.rs`, marked `PdfCraft patch:`: `Glyph::char_code` and `Glyph::base_font`
+`7c33613bb36839aa0d4a471174e29d14babd4b26`, the revision the rest of the reader is pinned to, plus two
+patches marked `PdfCraft patch:`. The first, in `src/font/mod.rs`: `Glyph::char_code` and `Glyph::base_font`
 (also on `OutlineGlyph` and `Type3Glyph`), the code a glyph was shown with before any Unicode mapping
 and its font dictionary's `/BaseFont`. Chess figurine fonts are read by code and font name, because
 their Unicode reads as letters, and the craft-libs copy hands out neither. Upstream PdfCraft takes the
 crate from craft-libs; the others of the reader (`hayro`, `hayro-syntax`, `hayro-jbig2`, `hayro-cmap`,
 `hayro-postscript`, `craft-pdf`) still come from there in this fork too.
+
+The second, `src/font/to_unicode.rs`, called by `read_to_unicode` in `src/font/mod.rs`: a `/ToUnicode` whose
+ranges overlap is written again as ranges apart from one another before `hayro-cmap` reads it, the entry
+declared last holding, as `pdfcraft-fonts` reads them. calibre writes a font used in several files the ranges
+of each (`<0013> <001C> <0030>`, then `<0013> <0017> <0030>`); `hayro-cmap`'s binary search looks at one of
+them only, so characters that just the longer range has came out as no text (a book lost every `3`, `9` and
+`q`, in the chess reader and all else that reads the page's text). Covered by `pdfcraft-render`
+`text::tests::{characters_of_overlapping_to_unicode_ranges_are_read,
+the_to_unicode_entry_declared_last_holds_where_they_overlap}`.
 
 The root `Cargo.toml` points at the copy: `[patch.crates-io]` has
 `hayro-interpret = { path = "vendor/hayro-interpret" }`. `cargo xtask pdf-deps` checks that this copy is
@@ -35,15 +44,15 @@ hash of `src/font/mod.rs` is the unpatched file's.
 
 To refresh it when craft-libs moves to a new revision:
 
-1. Replace the folder with `vendor/hayro-interpret` of the new revision and apply the patch again to
-   `src/font/mod.rs` (`git diff` against the old copy shows it).
+1. Replace the folder with `vendor/hayro-interpret` of the new revision and apply the patches again to
+   `src/font/mod.rs` (`git diff` against the old copy shows them), with `src/font/to_unicode.rs`.
 2. Set the new revision in the root `Cargo.toml`, here, and in `SHARED_REV` in `xtask/src/pdf_deps.rs`
    (with the new version, if it changed).
 3. Update the `vendor/hayro-interpret/` entries of `ATTRIBUTION.toml` if an asset changed, then run
    `cargo xtask pdf-deps` and `cargo xtask assets`.
-4. Run `cargo test -p pdfcraft-render --lib glyphs_carry_their_font_name_and_character_code`.
+4. Run `cargo test -p pdfcraft-render --lib text::tests`.
 
-The folder and the root entry can go once craft-libs has the two methods.
+The folder and the root entry can go once craft-libs has the two methods and reads overlapping ranges.
 
 ## egui-wgpu (this fork's copy)
 
