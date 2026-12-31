@@ -280,8 +280,13 @@ fn an_old_ocr_layers_letters_for_digits_are_read_again() {
     assert_eq!(numbers, [27, 28, 29, 17, 31]);
     let read = Page::new().text("24.Qg6 Kh8 2S.Rae1 Re8 26.Rxe8").read(Some(Lang::En));
     assert_eq!(numbers_of(&read), [(24, false), (25, false), (26, false)], "{:?}", read.lines[0].spans);
-    // A piece's `S` could be on either rank, and a number with no other beside it either digit.
-    let read = Page::new().text("RbS 2S.Qg4").read(Some(Lang::En));
+    // A number with no other beside it could have either digit.
+    let read = Page::new().text("2S.Qg4").read(Some(Lang::En));
+    assert!(moves_of(&read).is_empty(), "{:?}", read.lines[0].spans);
+    // So could a piece's `S`: the move keeps it, for the position to settle.
+    let read = Page::new().text("RbS Nxd4 26.NxdS+").read(Some(Lang::En));
+    assert_eq!(runs(&read).concat(), vec![mv("Rb5", "RbS"), mv("Nxd4", "Nxd4"), white(26), mv("Nxd5+", "NxdS+")]);
+    let read = Page::new().text("the BbSc and KS NSA or eS").read(Some(Lang::En));
     assert!(moves_of(&read).is_empty(), "{:?}", read.lines[0].spans);
     // An `l` with nothing else saying the word is notation stays a letter: German `Tal`, `Dahl`.
     let read = Page::new().text("im Tal Dahl Del").read(Some(Lang::De));
@@ -312,13 +317,30 @@ fn a_misreading_read_again_is_said_on_its_move() {
 }
 
 #[test]
+fn a_move_an_old_ocr_split_or_misread_where_no_word_ends_is_read() {
+    let read = Page::new().text("21 .Rd7 Rxc l 22.Qxe l+ RcI 26.RedI 28.Rlxd2").read(Some(Lang::En));
+    assert_eq!(moves_of(&read), ["Rd7", "Rxc1", "Qxe1+", "Rc1", "Red1", "R1xd2"], "{:?}", read.lines[0].spans);
+    assert_eq!(numbers_of(&read), [(21, false), (22, false), (26, false), (28, false)]);
+    let read = Page::new().text("30.Bxh7 Rge8 3 1 .Qxe8").read(Some(Lang::En));
+    assert_eq!(numbers_of(&read), [(30, false), (31, false)], "{:?}", read.lines[0].spans);
+    // At the line's start the 3 may be an exercise's: neither is guessed.
+    let read = Page::new().text("3 1 .Qxe8 Rxe8").read(Some(Lang::En));
+    assert_eq!((moves_of(&read), numbers_of(&read)), (vec!["Rxe8".to_owned()], vec![]), "{:?}", read.lines[0].spans);
+    for prose in ["in 2021 .Then came", "chapter 4 .5 of", "a l and I", "el Ixth Ilxi", "Mancha ReaI 2000", "game 12 .and so"] {
+        let read = Page::new().text(prose).read(Some(Lang::En));
+        assert!(moves_of(&read).is_empty(), "{prose}: {:?}", read.lines[0].spans);
+    }
+}
+
+#[test]
 fn blacks_move_split_from_its_number_by_an_old_ocr_is_joined() {
     let read = Page::new().text("24. ..b xc5 25 ...c xb4 31.. .R g2 36. ..Q xb3 32 ••.R b8 1").split().text("7 ...d xe5").read(Some(Lang::En));
     assert_eq!(moves_of(&read), ["bxc5", "cxb4", "Rg2", "Qxb3", "Rb8", "dxe5"], "{:?}", read.lines[0].spans);
     assert_eq!(numbers_of(&read), [(24, true), (25, true), (31, true), (36, true), (32, true), (17, true)]);
-    // A lone square with an `S` may be a piece's set apart, on either rank: `R bS` stays unread.
+    // A square with an `S` set apart from its piece, on either rank: the position settles it.
     let read = Page::new().text("32 ••.R bS").read(Some(Lang::En));
-    assert!(moves_of(&read).is_empty(), "{:?}", read.lines[0].spans);
+    assert_eq!((moves_of(&read), numbers_of(&read)), (vec!["RbS".to_owned()], vec![(32, true)]));
+    assert!(matches!(&read.lines[0].spans[1].run, ChessRun::Move { text, .. } if text == "RbS"), "{:?}", read.lines[0].spans);
     // A number with no full stop before a whole move is as often a number that lost a digit.
     let read = Page::new().text("1 ...Nef6").read(Some(Lang::En));
     assert!(moves_of(&read).is_empty(), "{:?}", read.lines[0].spans);

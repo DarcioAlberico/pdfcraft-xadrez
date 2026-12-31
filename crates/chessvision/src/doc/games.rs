@@ -136,6 +136,7 @@ use serde::{Deserialize, Serialize};
 
 use super::header::GameHeader;
 use super::{MoveNumber, MoveStatus, ReviewFlag, UserRect};
+use crate::chess_text::unsettled_rank;
 
 mod board;
 mod puzzles;
@@ -327,6 +328,25 @@ fn near(board: &Board, san: &San) -> Vec<String> {
         .map(|s| s.to_english())
         .take(MAX_LISTED_MOVES)
         .collect()
+}
+
+/// Why a move whose rank was printed as an `S` was played as it was ([`Walker::play`]).
+const WHY_RANK: &str = "an S an old OCR layer sets for a 5 or an 8: the position and the moves after it take only this one";
+
+/// Whether the move printed as `text` has an `S` for its rank ([`unsettled_rank`]).
+pub(super) fn is_unsettled(text: &str) -> bool {
+    unsettled_rank(&text.chars().collect::<Vec<_>>()).is_some()
+}
+
+/// The other reading of `san`, a piece's move whose rank `text` has as an `S`
+/// ([`unsettled_rank`]) and that was read with a 5: the same move to the 8th rank.
+fn to_the_eighth(text: &str, san: &San) -> Option<San> {
+    if !is_unsettled(text) {
+        return None;
+    }
+    let SanBody::Move { piece: Some(piece), from_file, from_rank, capture, to, promotion: None } = san.body else { return None };
+    let to = pdfcraft_chess::placement::Square::new(to.file(), 7)?;
+    Some(San { body: SanBody::Move { piece: Some(piece), from_file, from_rank, capture, to, promotion: None }, suffix: san.suffix.clone() })
 }
 
 /// File letters an OCR reads for each other: a scan loses the bar of an `e`, and the `c` left
@@ -1012,6 +1032,9 @@ pub(crate) struct Walker {
     /// The number the next move has by the ones after it, when it is printed without one
     /// ([`Walker::look_ahead`]).
     implied: Option<MoveNumber>,
+    /// The two readings of the move being read when its rank was printed as an `S` and nothing
+    /// says which of them it is ([`Walker::play`]).
+    unsettled: Option<Vec<String>>,
     /// The labelled lines of the games read, by their latest use.
     labels: Vec<LabelledLine>,
     /// The diagram (page, index) a solution named ([`Walker::puzzle`]) while it waits for its
@@ -2863,6 +2886,43 @@ impl Walker {
     /// ([`Placement`]), which [`Walker::place`] does; then the move is decided and played on the
     /// line being read ([`Walker::play_on_line`]).
     pub fn play(&mut self, number: Option<MoveNumber>, san: &San, text: &str, bold: bool, loc: Loc) -> MoveOutcome {
+        let Some(eighth) = to_the_eighth(text, san) else { return self.play_read(number, san, text, bold, loc) };
+        let (five, eight) = (self.plays(number, san), self.plays(number, &eighth));
+        let reading = if eight > five { &eighth } else { san };
+        self.unsettled = (five == eight && five > 0).then(|| vec![san.to_english(), eighth.to_english()]);
+        let mut outcome = self.play_read(number, reading, text, bold, loc);
+        self.unsettled = None;
+        if let (Some(_), Some(played)) = (outcome.node, &outcome.san) {
+            let to = played.clone();
+            outcome.repaired.get_or_insert(ReviewFlag::TextRepaired {
+                from: text.to_owned(),
+                to,
+                why: WHY_RANK.to_owned(),
+                confidence: CONFIDENCE_ONE_SWAP,
+            });
+        }
+        outcome
+    }
+
+    /// How many of `san`, numbered `number`, and the moves right after it can be played where the
+    /// reading is: the most from the diagram waiting, the lines being read and the bold line.
+    fn plays(&self, number: Option<MoveNumber>, san: &San) -> usize {
+        let from = |board: Option<Board>| board.map_or(0, |board| run_length(board, san, &self.ahead));
+        let seed = match &self.anchor {
+            Anchor::Seed(seed) => from(seed_score(seed, number).and_then(|(score, _, _)| score.start_board())),
+            _ => 0,
+        };
+        let Some((open, game)) = self.open.as_ref().and_then(|open| Some((open, self.games.get(open.game)?))) else { return seed };
+        let on = |line: &Line| match decide(&game.score, line, number) {
+            Decision::Play(at) => from(game.score.board_after(at)),
+            _ => 0,
+        };
+        let bold = Line { cursor: open.bold_tip, moved: open.bold_tip.is_some(), ..Line::default() };
+        open.lines.iter().chain([&bold]).map(on).fold(seed, usize::max)
+    }
+
+    /// [`Walker::play`], the move's rank settled.
+    fn play_read(&mut self, number: Option<MoveNumber>, san: &San, text: &str, bold: bool, loc: Loc) -> MoveOutcome {
         let label = self.label.take().filter(|l| !self.fragment && (!l.apart || number.is_some())).map(|l| l.label);
         // Its place is taken before the move settles a diagram waiting ([`Walker::resolve_held`]).
         let ahead = std::mem::take(&mut self.ahead);
@@ -3099,6 +3159,11 @@ impl Walker {
             }
             Decision::Play(at) => at,
         };
+        if let Some(candidates) = self.unsettled.take() {
+            let tried = game.score.board_after(at).map(|b| b.to_string());
+            let flag = ReviewFlag::AmbiguousMove { text: seen.printed.clone(), candidates };
+            return not_played(game, open, seen, loc, MoveStatus::Ambiguous, Some(flag), tried);
+        }
         match play_read(&mut game.score, at, seen.san, misreads, ahead) {
             Ok((node, reading)) => played(game, open, gi, seen, at, node, reading),
             Err(PlayError::Illegal(near)) => {

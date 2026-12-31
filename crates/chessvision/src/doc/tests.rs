@@ -626,6 +626,41 @@ fn read_line(text: &str, ocr: bool) -> (ChessDoc, Vec<MoveStatus>) {
     (doc, statuses)
 }
 
+/// `line` with each move `text` printed there with an `S` for its rank, as an old OCR layer has it.
+fn line_with_s(y: f32, text: &str) -> ChessLine {
+    let mut line = line(y, &text.replace('S', "5"));
+    let mut printed = text.split_whitespace().map(|w| w.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.')).collect::<Vec<_>>().into_iter();
+    for span in &mut line.spans {
+        if let ChessRun::Move { text, .. } = &mut span.run {
+            *text = printed.by_ref().find(|w| w.replace('S', "5") == *text).unwrap().to_owned();
+        }
+    }
+    line
+}
+
+#[test]
+fn the_position_settles_a_rank_printed_as_an_s() {
+    let read = |text: &str| build_page(&input(0, &page_text(vec![line_with_s(20.0, text)]), &[], &[], &[]));
+    // Only one of the two ranks can be reached.
+    let doc = read("1.e4 e5 2.Nf3 Nc6 3.BbS Nf6 4.Ng5 KeS 5.NdS");
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 Nf6 4. Ng5 *");
+    let doc = read("1.e4 e5 2.Nf3 Nc6 3.Bb5 Bc5 4.O-O KfS");
+    assert_eq!(moves(&doc.pages[0]).last().map(|(_, s)| *s), Some(MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+    let Some(Inline::Move(m)) = doc.pages[0].blocks.iter().flat_map(|b| b.inlines()).last() else { panic!("a move") };
+    assert_eq!((m.text.as_str(), m.san.as_str()), ("KfS", "Kf8"));
+    assert!(matches!(m.review.as_slice(), [ReviewFlag::TextRepaired { from, to, .. }] if from == "KfS" && to == "Kf8"), "{:?}", m.review);
+    // Both can, and the moves right after say which; nothing does: neither is played.
+    let start = "4k3/8/8/8/1R6/8/8/4K3 w - - 0 1";
+    let from = |text: &str| build_page(&input(0, &page_text(vec![line_with_s(230.0, text)]), &[reading(0, 60.0, start, true, false)], &[], &[]));
+    assert_eq!(bare(&from("1.RbS Kd7 2.Rd5+"), 0), "1. Rb5 Kd7 2. Rd5+ *");
+    assert_eq!(bare(&from("1.RbS Kd7 2.Rd8"), 0), "1. Rb8+ Kd7 2. Rd8+ *");
+    // A move after it with its own rank not settled is no evidence.
+    assert_eq!(bare(&from("1.RbS Kd7 2.RdS+"), 0), "*");
+    let doc = from("1.RbS wins");
+    assert_eq!(bare(&doc, 0), "*");
+    assert_eq!(moves(&doc.pages[0]), [("1.RbS".to_owned(), MoveStatus::Ambiguous)]);
+}
+
 #[test]
 fn an_opening_the_text_only_quotes_leaves_the_game_open() {
     let read = |quote: &str, then: &str| {
@@ -3344,7 +3379,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 6, "a number ends in a dot, a comma or nothing before a whole move");
+    assert_eq!(READER_VERSION, 7, "a move an old OCR layer split, or whose rank it set as an S, is a move");
 }
 
 proptest! {
