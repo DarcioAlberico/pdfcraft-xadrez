@@ -563,6 +563,18 @@ pub(crate) struct Rules {
     pub ellipsis: bool,
 }
 
+/// Whether `chars` are a whole move that starts with a figurine, or a castling where one is
+/// allowed (`castling`): what follows a number is then its move, however the number ends
+/// (`4,0-0`, `3♔xd5`), while a score (`10-0`) or a decimal (`4,5`) is none.
+fn is_marked_move(chars: &[char], castling: bool) -> bool {
+    let figurine = chars.first().is_some_and(|c| figurine_piece(*c).is_some());
+    let zero = chars.first().is_some_and(|c| matches!(c, '0' | 'O'));
+    let end = chars.iter().rposition(|c| *c != '.').map_or(0, |i| i.saturating_add(1));
+    (figurine || (castling && zero)) && chars.get(..end).is_some_and(|m| parse_move(m, Lang::En).is_some())
+}
+
+/// The move number that starts `chars`: its number, whether it is Black's, and its characters
+/// with its dots.
 fn move_number(chars: &[char]) -> Option<(u16, bool, usize)> {
     let digits = chars.iter().take_while(|c| c.is_ascii_digit()).count();
     if digits == 0 || digits > MAX_NUMBER_DIGITS {
@@ -574,6 +586,9 @@ fn move_number(chars: &[char]) -> Option<(u16, bool, usize)> {
     match rest.first() {
         Some('…') => Some((number, true, digits + 1)),
         Some('.') => Some((number, dots >= 2, digits + dots)),
+        // A comma for the dot, or no dot at all, before what can only be a move.
+        Some(',') if rest.get(1..).is_some_and(|m| is_marked_move(m, true)) => Some((number, false, digits + 1)),
+        Some(_) if is_marked_move(rest, false) => Some((number, false, digits)),
         _ => None,
     }
 }

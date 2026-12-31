@@ -68,8 +68,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// scan tell which piece it was, and a lost line goes on where the next number says.
 /// 6: a cited game's result does not end the analysis, and the text after a game's own result
 /// still speaks of it. 7: a diagram's game whose first moves do not fit it starts at the first that
-/// does, and a move the text says was just played led to the diagram.
-pub const KEY_VERSION: u32 = 7;
+/// does, and a move the text says was just played led to the diagram. 8: an opening the
+/// text only quotes leaves the game before it open.
+pub const KEY_VERSION: u32 = 8;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 
