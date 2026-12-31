@@ -375,12 +375,35 @@ fn misread_ones(words: &mut [Vec<Cell>]) {
     }
 }
 
+/// A move number whose last digit a scan's text layer set with a bracket (`1(9` for 19, `2()` for
+/// 20), read again right before a move: a bracket never opens inside a number, and left there it
+/// opens a variation.
+fn bracketed_digits(words: &mut [Vec<Cell>], lang: Lang) {
+    for i in 0..words.len() {
+        let Some([first, open, last, stop @ ..]) = words.get(i).map(Vec::as_slice) else { continue };
+        let digit = match (open.ch, last.ch) {
+            ('(', '9') => '9',
+            ('(', ')') => '0',
+            _ => continue,
+        };
+        let number = matches!(first.ch, '1'..='9') && matches!(stop, [] | [Cell { ch: '.', .. }]);
+        if number && words.get(i + 1).is_some_and(|next| reads_as_move(next, lang)) {
+            let rect = rect_of(&[*open, *last]).unwrap_or(last.rect);
+            let read = std::iter::once(*first).chain([Cell { ch: digit, rect, ..*last }]).chain(stop.iter().copied()).collect();
+            if let Some(word) = words.get_mut(i) {
+                *word = read;
+            }
+        }
+    }
+}
+
 /// The move numbers of a line an old OCR layer set with an `S` for a 5 or an 8 (`2S.Rae1`,
 /// `2S ...`), read again from the numbers around them on the line: the one digit that makes the
 /// number the one before it or the next (`24.Qg6 dxc5 2S.Rae1`: 25; `27.Rg5 Rg8 2S.Kf1`: 28)
-/// and fits the number after it too. A number with no move number beside it on its line, or
-/// that both digits or neither fit, is left alone.
-fn misread_numbers(words: &mut [Vec<Cell>]) {
+/// and fits the number after it too. One alone on its line is read from the
+/// numbers of the lines around it (`near`, [`numbers_near`]), of which one is it or stands next to it
+/// (`18.Nc7`, then `1S.Bxd5`). A number that both digits or neither fit is left alone.
+fn misread_numbers(words: &mut [Vec<Cell>], near: &[u16]) {
     let number_of = |w: &[Cell]| {
         let chars: Vec<char> = w.iter().map(|c| c.ch).collect();
         parts(&chars).number.map(|(n, _, _)| n)
@@ -397,11 +420,14 @@ fn misread_numbers(words: &mut [Vec<Cell>]) {
         }
         let before = words.get(..i).and_then(|w| w.iter().rev().find_map(|w| number_of(w)));
         let after = words.get(i + 1..).and_then(|w| w.iter().find_map(|w| number_of(w)));
-        if before.is_none() && after.is_none() {
+        let alone = before.is_none() && after.is_none();
+        if alone && near.is_empty() {
             continue;
         }
-        let fits =
-            |n: u16| before.is_none_or(|b| n == b || Some(n) == b.checked_add(1)) && after.is_none_or(|a| n == a || Some(n) == a.checked_sub(1));
+        let beside = |n: u16| !alone || near.iter().any(|m| m.abs_diff(n) <= 1);
+        let fits = |n: u16| {
+            beside(n) && before.is_none_or(|b| n == b || Some(n) == b.checked_add(1)) && after.is_none_or(|a| n == a || Some(n) == a.checked_sub(1))
+        };
         let read = |s: char| -> Option<(u16, Vec<Cell>)> {
             let digits: String = number.iter().map(|c| if c.ch == 'S' { s } else { c.ch }).collect();
             let n: u16 = digits.parse().ok()?;
@@ -415,6 +441,31 @@ fn misread_numbers(words: &mut [Vec<Cell>]) {
             *slot = cells;
         }
     }
+}
+
+/// How many lines before and after one are looked at for the numbers around its own.
+const NEAR_LINES: usize = 3;
+
+/// The move numbers printed in the [`NEAR_LINES`] lines before and after line `at`.
+pub(crate) fn numbers_near(lines: &[Vec<u16>], at: usize) -> Vec<u16> {
+    let from = at.saturating_sub(NEAR_LINES);
+    lines
+        .iter()
+        .enumerate()
+        .skip(from)
+        .take(2 * NEAR_LINES + 1)
+        .filter(|(i, _)| i.abs_diff(at) <= NEAR_LINES && *i != at)
+        .flat_map(|(_, n)| n.iter().copied())
+        .collect()
+}
+
+/// The move numbers of a line's words, as printed.
+pub(crate) fn line_numbers(words: &[Vec<Cell>]) -> Vec<u16> {
+    let number = |w: &Vec<Cell>| {
+        let chars: Vec<char> = w.iter().map(|c| c.ch).collect();
+        parts(&chars).number.map(|(n, _, _)| n)
+    };
+    words.iter().filter_map(number).collect()
 }
 
 /// An ellipsis an old OCR layer set with bullets (`••.`, `•..`), after a move number or alone:
@@ -436,8 +487,167 @@ fn bullet_dots(cells: &[Cell]) -> Option<Vec<Cell>> {
 fn cleaned(word: Vec<Cell>, lang: Lang) -> Vec<Cell> {
     let word = bullet_dots(&word).unwrap_or(word);
     let word = without_square_marks(&word, lang).unwrap_or(word);
-    misread_digits(&word, lang).unwrap_or(word)
+    let word = misread_digits(&word, lang).unwrap_or(word);
+    misread_signs(&word, lang).unwrap_or(word)
 }
+
+/// A word a scan's text layer misread where a sign of the notation stands, read again:
+/// - a dot of Black's ellipsis set as another sign (`29*..Rxe4`, `15.l.Nxe5`: [`mend_ellipsis`]);
+/// - castling with its zeros or its hyphen set as others (`()-()`, `10...040`: [`mend_castling`]);
+/// - specks after a figurine, or its `x` as another letter (`♗.xf3`, `♕f-3`, `♗Kg3`:
+///   [`mend_figurine`]);
+/// - the question mark after a move set as a `P` (`17...♘a4P`, `♗xf7+!P`: [`mend_question`]).
+///
+/// Only a word that then reads as a move, and did not before, is read again.
+fn misread_signs(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
+    let mut mended = cells.to_vec();
+    mend_ellipsis(&mut mended);
+    mend_castling(&mut mended);
+    mend_figurine(&mut mended);
+    mend_question(&mut mended);
+    let same = mended.len() == cells.len() && mended.iter().zip(cells).all(|(a, b)| a.ch == b.ch);
+    (!same && !reads_as_move(cells, lang) && reads_as_move(&mended, lang)).then_some(mended)
+}
+
+/// Where a word's move number ends: its opening brackets, digits and full stops. 0 without digits.
+fn number_end(cells: &[Cell]) -> usize {
+    let lead = cells.iter().take_while(|c| LEADING.contains(&c.ch)).count();
+    let digits = cells.iter().skip(lead).take_while(|c| c.ch.is_ascii_digit()).count();
+    if digits == 0 {
+        return 0;
+    }
+    lead + digits + cells.iter().skip(lead + digits).take_while(|c| c.ch == '.').count()
+}
+
+/// The three characters after a move number that are an ellipsis but for one sign (`29*..`,
+/// `15.l.`, `21..I`) are full stops.
+fn mend_ellipsis(cells: &mut [Cell]) {
+    let lead = cells.iter().take_while(|c| LEADING.contains(&c.ch)).count();
+    let digits = cells.iter().skip(lead).take_while(|c| c.ch.is_ascii_digit()).count();
+    if digits == 0 {
+        return;
+    }
+    let Some(dots) = cells.get_mut(lead + digits..lead + digits + 3) else { return };
+    let stops = dots.iter().filter(|c| c.ch == '.').count();
+    if stops == 2 && dots.iter().all(|c| matches!(c.ch, '.' | '*' | 'l' | 'I' | ',' | '\'')) {
+        dots.iter_mut().for_each(|c| c.ch = '.');
+    }
+}
+
+/// Castling whose zeros are set as empty brackets or letters, or whose hyphens as full stops
+/// (`()-()`, `()—O`, `0.o`; `0.0` is an evaluation) or, after Black's number, as a 4 (`10...040`).
+fn mend_castling(cells: &mut Vec<Cell>) {
+    let start = number_end(cells);
+    let black = start.checked_sub(2).and_then(|k| cells.get(k)).is_some_and(|c| c.ch == '.');
+    let at = |k: usize| cells.get(k).map(|c| c.ch);
+    let mut out: Vec<Cell> = Vec::new();
+    let (mut i, mut letters, mut stops) = (start, false, false);
+    loop {
+        let n = match (at(i), at(i + 1)) {
+            (Some('('), Some(')')) => 2,
+            (Some('0' | 'O' | 'o'), _) => 1,
+            _ => return,
+        };
+        letters |= at(i) != Some('0');
+        let Some(zero) = cells.get(i) else { return };
+        out.push(Cell { ch: '0', rect: rect_of(cells.get(i..i + n).unwrap_or(&[])).unwrap_or(zero.rect), ..*zero });
+        i += n;
+        match cells.get(i) {
+            Some(c) if matches!(c.ch, '-' | '–' | '—' | '.') || (c.ch == '4' && black) => {
+                // A full stop that ends the sentence is no hyphen.
+                if c.ch == '.' && at(i + 1).is_none() {
+                    break;
+                }
+                stops |= c.ch == '.';
+                out.push(Cell { ch: '-', ..*c });
+                i += 1;
+            }
+            _ => break,
+        }
+    }
+    let ends = cells.iter().skip(i).all(|c| !c.ch.is_alphanumeric());
+    if ends && matches!(out.len(), 3 | 5) && (letters || !stops) {
+        cells.splice(start..i, out);
+    }
+}
+
+/// A figurine's move with specks between the piece and what follows (`♗.xf3`, `♗+,b2`), a hyphen
+/// inside its square (`♕f-3`), or its `x` set as another letter (`♗Kg3`, `♘ye5`, `♗Xb4`).
+fn mend_figurine(cells: &mut Vec<Cell>) {
+    let start = number_end(cells).max(cells.iter().take_while(|c| LEADING.contains(&c.ch)).count());
+    if !cells.get(start).is_some_and(|c| figurine_piece(c.ch).is_some()) {
+        return;
+    }
+    let specks = cells.iter().skip(start + 1).take_while(|c| matches!(c.ch, '.' | ',' | '\'' | '-' | '+' | '*')).count();
+    if (1..=2).contains(&specks) {
+        cells.drain(start + 1..start + 1 + specks);
+    }
+    let file = |c: Option<&Cell>| c.is_some_and(|c| ('a'..='h').contains(&c.ch));
+    let rank = |c: Option<&Cell>| c.is_some_and(|c| ('1'..='8').contains(&c.ch));
+    if let Some(hyphen) = (start + 2..cells.len()).find(|i| cells.get(*i).is_some_and(|c| c.ch == '-'))
+        && file(cells.get(hyphen - 1))
+        && rank(cells.get(hyphen + 1))
+    {
+        cells.remove(hyphen);
+    }
+    // Right after the piece, or after the file or rank it leaves.
+    for i in [start + 1, start + 2] {
+        let square = file(cells.get(i + 1)) && rank(cells.get(i + 2));
+        if square && let Some(c) = cells.get_mut(i).filter(|c| matches!(c.ch, 'X' | 'K' | 'k' | 'Y' | 'y')) {
+            c.ch = 'x';
+        }
+    }
+}
+
+/// The question marks after a move set as a `P`, or as a 2 after an exclamation mark (`a4P`,
+/// `f7+!P`, `d7!2`). A bare square's (`b4P`) is left alone: it has no other sign of a move.
+fn mend_question(cells: &mut [Cell]) {
+    let notation = number_end(cells) > 0 || cells.iter().any(|c| matches!(c.ch, 'x' | '!') || figurine_piece(c.ch).is_some());
+    let Some(at) = cells.windows(2).position(
+        |w| matches!(w, [a, b] if (b.ch == 'P' && matches!(a.ch, '1'..='8' | '+' | '#' | '!' | '0' | 'O')) || (b.ch == '2' && a.ch == '!')),
+    ) else {
+        return;
+    };
+    let ends = cells.iter().skip(at + 2).all(|c| c.ch == 'P' || !c.ch.is_alphanumeric());
+    if notation && ends {
+        cells.iter_mut().skip(at + 1).filter(|c| matches!(c.ch, 'P' | '2')).for_each(|c| c.ch = '?');
+    }
+}
+
+/// Castling after its move number with its hyphens lost, from word `i` (`8.0` `0`, `12.0` `0` `0`):
+/// the words joined, and how many. No king castles before move 4 of either side, and a word of
+/// more than a zero and its marks is no castling (`4.0 0.5`).
+fn split_castling(words: &[Vec<Cell>], i: usize) -> Option<(Vec<Cell>, usize)> {
+    let zero = |c: &Cell| matches!(c.ch, '0' | 'O');
+    let word = words.get(i)?;
+    let start = number_end(word);
+    let number = word.iter().filter(|c| c.ch.is_ascii_digit()).count().checked_sub(1)?;
+    let digits: String = word.iter().map(|c| c.ch).skip_while(|c| !c.is_ascii_digit()).take(number.max(1)).collect();
+    let [last] = word.get(start..)? else { return None };
+    if start == 0 || !zero(last) || !digits.parse::<u16>().is_ok_and(|n| (MIN_CASTLING_NUMBER..=u16::from(u8::MAX)).contains(&n)) {
+        return None;
+    }
+    let mut cells = word.clone();
+    let mut n = 1;
+    while n < 3
+        && let Some(next) = words.get(i + n)
+        && next.first().is_some_and(zero)
+        && next.iter().skip(1).all(|c| !c.ch.is_alphanumeric())
+    {
+        let hyphen = cells.last().map(|c| Cell { ch: '-', ..*c })?;
+        cells.push(hyphen);
+        cells.extend_from_slice(next);
+        n += 1;
+        // Marks after a zero end the move.
+        if next.len() > 1 {
+            break;
+        }
+    }
+    (n > 1).then_some((cells, n))
+}
+
+/// The first move number castling with its hyphens lost is read at ([`split_castling`]).
+const MIN_CASTLING_NUMBER: u16 = 4;
 
 /// The most words Black's split move is put back from ([`split_ellipsis`]): `3 1 . ..B xg2+`.
 const MAX_SPLIT_WORDS: usize = 6;
@@ -569,6 +779,59 @@ fn split_move(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>, u
     if number && whole && stopped(i + 1) || (capture || numbered) && one { join(2) } else { None }
 }
 
+/// A word a text layer lost a space in, cut where the space was: before Black's figurine right
+/// after White's move, and before the capital of the sentence that follows it
+/// (`1.♕a6!!♕c5A`: `1.♕a6!!`, `♕c5`, `A`), or before a move number right after a word
+/// (`after18...♘b4`, `trouble.16.♖fe1`; `If25` before `...Rxe6`). Every part that is not that word
+/// or sentence reads as a move by itself.
+fn split_glued(word: &[Cell], next: Option<&Vec<Cell>>, lang: Lang) -> Option<Vec<Vec<Cell>>> {
+    if word.len() > MAX_WORD_CHARS || word.len() < 3 {
+        return None;
+    }
+    let is_move = |cells: &[Cell]| reads_as_move(&cleaned(cells.to_vec(), lang), lang);
+    let cut = |at: usize| Some((word.get(..at)?, word.get(at..)?));
+    // A move number after a word of two letters or more.
+    let digit = word.iter().position(|c| c.ch.is_ascii_digit())?;
+    let (prose, rest) = cut(digit)?;
+    if prose.iter().filter(|c| c.ch.is_alphabetic()).count() >= 2 && !prose.iter().any(|c| figurine_piece(c.ch).is_some()) {
+        let digits = rest.iter().take_while(|c| c.ch.is_ascii_digit()).count();
+        let stopped = rest.get(digits).is_some_and(|c| matches!(c.ch, '.' | '…'));
+        let alone = digits == rest.len() && next.is_some_and(|n| matches!(n.as_slice(), [a, b, ..] if a.ch == '.' && b.ch == '.'));
+        return (digits <= MAX_NUMBER_DIGITS && (alone || (stopped && is_move(rest)))).then(|| vec![prose.to_vec(), rest.to_vec()]);
+    }
+    if let Some((mv, sentence)) = before_sentence(word, lang) {
+        return Some(vec![mv.to_vec(), sentence.to_vec()]);
+    }
+    // Black's figurine right after White's move.
+    (2..word.len()).filter(|k| word.get(*k).is_some_and(|c| figurine_piece(c.ch).is_some())).find_map(|k| {
+        let (white, black) = cut(k)?;
+        if !is_move(white) {
+            return None;
+        }
+        if is_move(black) {
+            return Some(vec![white.to_vec(), black.to_vec()]);
+        }
+        let (mv, sentence) = before_sentence(black, lang)?;
+        Some(vec![white.to_vec(), mv.to_vec(), sentence.to_vec()])
+    })
+}
+
+/// A move and the word glued to its end that starts a sentence, when `word` is both (`♕c5A`,
+/// `f6As`): a capital that starts a word of two letters or more, or is one by itself (`A`, `O`, `E`,
+/// `É`). A promotion's piece and a novelty's `N` are the move's.
+fn before_sentence(word: &[Cell], lang: Lang) -> Option<(&[Cell], &[Cell])> {
+    let capital = word.iter().rposition(|c| c.ch.is_uppercase() && figurine_piece(c.ch).is_none()).filter(|at| *at >= 2)?;
+    let (mv, sentence) = (word.get(..capital)?, word.get(capital..)?);
+    let starts = match sentence {
+        [only] => matches!(only.ch, 'A' | 'O' | 'E' | 'É'),
+        [_, rest @ ..] => rest.iter().all(|c| c.ch.is_lowercase()),
+        [] => false,
+    };
+    let whole = !reads_as_move(&cleaned(word.to_vec(), lang), lang);
+    let ends = mv.last().is_some_and(|c| c.ch.is_ascii_digit() || matches!(c.ch, '+' | '#' | '!' | '?'));
+    (starts && whole && ends && reads_as_move(&cleaned(mv.to_vec(), lang), lang)).then_some((mv, sentence))
+}
+
 /// Step 2b: put back together a move that OCR cut with spaces. A lone figurine and the one or
 /// two words after it (`♖ e1`, `♖ e 1`) join when together they read as a move; so do a move to
 /// the last rank and a promotion written apart (`f1 =♕`). A figurine in prose (`the ♗ pair`)
@@ -578,14 +841,25 @@ fn split_move(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>, u
 /// and so are Black's move split from its number ([`split_ellipsis`]: `24. ..b xc5`) and White's,
 /// and a capture split from its rank ([`split_move`]: `21 .Rd7`, `Rxc l`).
 ///
+/// A word that lost a space is first cut there ([`split_glued`]).
+///
 /// Each word comes with what was printed when a misreading was read again in it (plan A9-L5,
 /// A2-10): the printed words, a space between those joined, when the word's characters are not
 /// theirs ([`printed_if_read_again`]). Joining words is no misreading.
-pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang) -> Vec<(Vec<Cell>, Option<String>)> {
+///
+/// `near` are the move numbers of the lines around this one ([`numbers_near`]).
+pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang, near: &[u16]) -> Vec<(Vec<Cell>, Option<String>)> {
+    let words: Vec<Vec<Cell>> = (0..words.len())
+        .flat_map(|i| {
+            let word = words.get(i).map_or(&[][..], Vec::as_slice);
+            split_glued(word, words.get(i + 1), lang).unwrap_or_else(|| vec![word.to_vec()])
+        })
+        .collect();
     let printed: Vec<String> = words.iter().map(|w| w.iter().map(|c| c.ch).collect()).collect();
     let mut words: Vec<Vec<Cell>> = words.into_iter().map(|w| bullet_dots(&w).unwrap_or(w)).collect();
     misread_ones(&mut words);
-    misread_numbers(&mut words);
+    bracketed_digits(&mut words, lang);
+    misread_numbers(&mut words, near);
     let words: Vec<Vec<Cell>> = words.into_iter().map(|w| cleaned(w, lang)).collect();
     let mut out: Vec<(Vec<Cell>, Option<String>)> = Vec::with_capacity(words.len());
     let read_again = |cells: Vec<Cell>, from: usize, n: usize| {
@@ -594,12 +868,21 @@ pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang) -> Vec<(Vec<Ce
     };
     let mut i = 0;
     while let Some(word) = words.get(i) {
-        if let Some((cells, n)) = split_number(&words, i, lang).or_else(|| split_ellipsis(&words, i, lang)).or_else(|| split_move(&words, i, lang)) {
+        if let Some((cells, n)) = split_number(&words, i, lang)
+            .or_else(|| split_ellipsis(&words, i, lang))
+            .or_else(|| split_move(&words, i, lang))
+            .or_else(|| split_castling(&words, i))
+        {
             out.push(read_again(cells, i, n));
             i += n;
             continue;
         }
-        let lone_figurine = matches!(word.as_slice(), [c] if figurine_piece(c.ch).is_some());
+        // A figurine with nothing after it but a speck, its move number before it or not
+        // (`♖`, `15.♖`, `15♖.`).
+        let lone_figurine = matches!(
+            word.get(number_end(word)..).unwrap_or(&[]),
+            [c, speck @ ..] if figurine_piece(c.ch).is_some() && matches!(speck, [] | [Cell { ch: '.', .. }])
+        );
         // A promotion cut off its move (`e8` `=Q`), not a row of signs after it (`=====`).
         let promotion_next =
             words.get(i + 1).is_some_and(|next| next.first().is_some_and(|c| c.ch == '=') && !row_of_signs(next.iter().map(|c| c.ch)));

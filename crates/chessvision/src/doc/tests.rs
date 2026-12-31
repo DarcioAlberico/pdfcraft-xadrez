@@ -1324,6 +1324,60 @@ fn bold_moves_are_the_main_line_when_analysis_comes_first() {
     assert_eq!(mainline(&doc), ["Qf3", "Nf6", "Qb3"]);
 }
 
+/// A scan's text layer may give one move of the bold line the regular weight: printed between two
+/// bold ones, nothing but signs around it and the numbers in order, it is the bold line's.
+#[test]
+fn a_regular_move_right_between_two_bold_ones_is_the_bold_lines() {
+    let bold = |text: &str| -> Vec<bool> {
+        let doc = build_page(&input(0, &page_text(vec![line(20.0, text)]), &[], &[], &[]));
+        doc.pages[0].blocks.iter().flat_map(|b| b.inlines()).filter_map(|i| if let Inline::Move(m) = i { Some(m.bold) } else { None }).collect()
+    };
+    assert_eq!(bold("*1.e4 *e5 2.Nf3 *Nc6 *3.Bb5"), [true; 5]);
+    assert_eq!(bold("*1.e4 *e5 *2.Nf3! Nc6!? *3.Bb5"), [true; 5]);
+    // A bracket, a word, a number out of order, two regular moves together: the analysis stays so.
+    assert_eq!(bold("*1.e4 *e5 ( 2.Nf3 ) *Nc6"), [true, true, false, true]);
+    assert_eq!(bold("*1.e4 *e5 or 2.Nf3 *Nc6"), [true, true, false, true]);
+    assert_eq!(bold("*1.e4 *e5 1.d4 *d5"), [true, true, false, true]);
+    assert_eq!(bold("*1.e4 *e5 2.Nf3 Nc6 *2.Nc3"), [true, true, false, false, true]);
+    assert_eq!(bold("*1.e4 *e5 2.Nf3 *2.Nc3"), [true, true, false, true]);
+}
+
+/// A bracket whose end a scan lost does not take the game with it: the bold move that goes on the
+/// bold line by its number is the game's. A bracket with bold moves of its own keeps them.
+#[test]
+fn a_bold_move_leaves_a_bracket_that_was_never_closed() {
+    let pgn = |text: &str| one_line_pgn(&build_page(&input(0, &page_text(vec![line(20.0, text)]), &[], &[], &[])).games[0]).replace(" )", ")");
+    // `2.d4` is an alternative to `2.Nf3` in the bracket too: only its weight says whose it is.
+    let read = pgn("*1.e4 *e5 ( 1...c5 2.Nf3 e6 *2.d4 *exd4 *3.c3");
+    assert!(read.ends_with("1. e4 e5 (1... c5 2. Nf3 e6) 2. d4 exd4 3. c3 *"), "{read}");
+    // And moves that could be played in the bracket too.
+    let read = pgn("*1.e4 *e5 ( 1...c5 2.Nf3 Nf6 *2.Nc3 *Nc6 *3.f4 *d6");
+    assert!(read.ends_with("1. e4 e5 (1... c5 2. Nf3 Nf6) 2. Nc3 Nc6 3. f4 d6 *"), "{read}");
+    let read = pgn("*1.e4 *e5 ( 1...c5 2.Nf3 *e6 *2.d4 ) *2.Nc3");
+    assert!(read.ends_with("1. e4 e5 (1... c5 2. Nf3 (2. d4) 2... e6) 2. Nc3 *"), "{read}");
+    let read = pgn("*1.e4 *e5 ( 1...c5 2.Nf3 e6 2.d4 ) *2.Nc3");
+    assert!(read.ends_with("1. e4 e5 (1... c5 2. Nf3 (2. d4) 2... e6) 2. Nc3 *"), "{read}");
+}
+
+/// Two brackets set together are one, and so are the two that close it: no variation starts with
+/// another. One that closes alone closes it.
+#[test]
+fn two_brackets_together_are_one() {
+    let pgn = |text: &str| one_line_pgn(&build_page(&input(0, &page_text(vec![line(20.0, text)]), &[], &[], &[])).games[0]).replace(" )", ")");
+    let want = "1. e4 e5 (1... c5 2. Nf3) 2. Nc3 Nc6 *";
+    for text in ["1.e4 e5 (( 1...c5 2.Nf3 ) 2.Nc3 Nc6", "1.e4 e5 (( 1...c5 2.Nf3 )) 2.Nc3 Nc6"] {
+        assert!(pgn(text).ends_with(want), "{text}: {}", pgn(text));
+    }
+    // Closed by one, it leaves the reading on the main line, where the result is the game's.
+    let result = pgn("1.e4 e5 (( 1...c5 2.Nf3 ) 2.Nc3 Nc6 1-0");
+    assert!(result.ends_with("2. Nc3 Nc6 1-0"), "{result}");
+    // Inside another, and closed one by one: each bracket its own.
+    let nested = pgn("1.e4 e5 ( 1...c5 2.Nf3 (( 2.d4 cxd4 )) 2...e6 ) 2.Nc3 Nc6");
+    assert!(nested.ends_with("1. e4 e5 (1... c5 2. Nf3 (2. d4 cxd4) 2... e6) 2. Nc3 Nc6 *"), "{nested}");
+    let apart = pgn("1.e4 e5 ( 1...c5 2.Nf3 ( 2.d4 cxd4 )) 2.Nc3 Nc6");
+    assert!(apart.ends_with("1. e4 e5 (1... c5 2. Nf3 (2. d4 cxd4)) 2. Nc3 Nc6 *"), "{apart}");
+}
+
 /// Analysis that goes straight on from the bold line's last move (`4...Kg4`, then `Tarrasch had
 /// expected 5.Kf6? c4`) is not the main line either: the next bold move (`5.Kg6!`) takes its place.
 #[test]
@@ -3459,7 +3513,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 8, "a move whose piece an old OCR layer set apart, or with an l for a 1, is a move");
+    assert_eq!(READER_VERSION, 9, "a move whose signs a scan misread, or glued to the word beside it, is a move");
 }
 
 proptest! {

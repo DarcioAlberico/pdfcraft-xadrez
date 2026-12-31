@@ -1191,6 +1191,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
         }
     }
     walker.read_by_ocr(ocr);
+    mend_weights(blocks);
     let numbers: Vec<Option<u32>> = blocks.iter().map(|b| if let Block::Diagram(d) = b { d.puzzle } else { None }).collect();
     let last_diagram = blocks.iter().rposition(|b| matches!(b, Block::Diagram(_)));
     let skipped = heads.page(blocks);
@@ -1379,6 +1380,49 @@ pub(super) fn run_after(inlines: &[Inline], k: usize) -> Vec<San> {
         }
     }
     out
+}
+
+/// A move in regular type between two in bold, the three printed one after another with nothing but
+/// signs between them and their numbers in order, is the bold line's own: a scan's text layer gave
+/// it the wrong weight (`14...b5 15.Qg4 0-0 16.Nbd2`, only `15.Qg4` regular). A book that changes
+/// its type for a variation says so with a bracket or a word.
+fn mend_weights(blocks: &mut [Block]) {
+    for block in blocks.iter_mut() {
+        let Block::Paragraph { inlines, .. } = block else { continue };
+        // The moves printed right after one another, up to the last three: their places, whether
+        // they are bold, and the last one's number.
+        let mut run: Vec<(usize, bool)> = Vec::new();
+        let mut at: Option<MoveNumber> = None;
+        let mut light = Vec::new();
+        for (k, inline) in inlines.iter().enumerate() {
+            match inline {
+                Inline::Move(m) => {
+                    let next = at.and_then(move_after);
+                    if m.number.is_some() && m.number != next {
+                        run.clear();
+                    }
+                    at = m.number.or(next);
+                    run.push((k, m.bold));
+                    if let [.., (_, true), (light_at, false), (_, true)] = run.as_slice()
+                        && at.is_some()
+                    {
+                        light.push(*light_at);
+                    }
+                }
+                Inline::Nag { .. } => {}
+                Inline::Text { text, .. } if text.trim().is_empty() => {}
+                _ => {
+                    run.clear();
+                    at = None;
+                }
+            }
+        }
+        for k in light {
+            if let Some(Inline::Move(m)) = inlines.get_mut(k) {
+                m.bold = true;
+            }
+        }
+    }
 }
 
 /// A move in bold of the page: its block and its place in it, its number and its SAN as read.

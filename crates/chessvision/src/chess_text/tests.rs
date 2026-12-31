@@ -386,6 +386,123 @@ fn an_l_for_a_1_is_read_in_numbers_and_in_squares_no_word_ends_in() {
 }
 
 #[test]
+fn a_number_misread_alone_on_its_line_is_read_from_the_lines_around_it() {
+    let numbers = |read: &ChessPageText, line: usize| -> Vec<u16> {
+        read.lines[line].spans.iter().filter_map(|s| if let ChessRun::MoveNumber { number, .. } = s.run { Some(number) } else { None }).collect()
+    };
+    let read = Page::new().text("17.Nd5+ exd5 18.Nc7").newline().text("no number here").newline().text("1S.Bxd5 NfdS").read(Some(Lang::En));
+    assert_eq!(numbers(&read, 2), [18], "{:?}", read.lines[2].spans);
+    let read = Page::new().text("1S.Bxd5 Nfd8").newline().text("After 15...Bb7 16.Nc7").read(Some(Lang::En));
+    assert_eq!(numbers(&read, 0), [15], "{:?}", read.lines[0].spans);
+    // Neither digit is beside 30, both are beside 16 and 17, and lines further than three say nothing.
+    let far = Page::new().text("1S.Bxd5").newline().text("a").newline().text("b").newline().text("c").newline().text("15.Nc7");
+    for page in [Page::new().text("1S.Bxd5").newline().text("30.Nc7"), Page::new().text("1S.Bxd5").newline().text("16.Nc7 17.Nd5"), far] {
+        let read = page.read(Some(Lang::En));
+        assert_eq!(numbers(&read, 0), Vec::<u16>::new(), "{:?}", read.lines[0].spans);
+    }
+}
+
+#[test]
+fn signs_a_scan_misread_are_read_again() {
+    // (printed, the moves read)
+    let cases: [(&str, &[&str]); 10] = [
+        ("1(9 ♘f4 ♕f6 2(). ♘c3", &["Nf4", "Qf6", "Nc3"]),
+        ("29*..♖xe4 15.l.♘cxe5 21..I♕e7 6..l♘f6", &["Rxe4", "Ncxe5", "Qe7", "Nf6"]),
+        ("9.()-() 10...()—O 15.0.o 10...040 11.O-()-0!", &["0-0", "0-0", "0-0", "0-0", "0-0-0"]),
+        ("♗.xf3 ♗+,b2 16.♗-h5 ♕f-3 (♗.Xb4", &["Bxf3", "Bb2", "Bh5", "Qf3", "Bxb4"]),
+        ("♗Kg3 8♘ye5 ♖aKd8 ♖ad8", &["Bxg3", "Nxe5", "Raxd8", "Rad8"]),
+        ("17...♘a4P ♗xf7+!P 9...exd4P! 14...♗d7!2 bxc3P", &["Na4", "Bxf7+", "exd4", "Bd7", "bxc3"]),
+        ("8.0 0 f6", &["0-0", "f6"]),
+        ("12.0 0 0! ♗d6", &["0-0-0", "Bd6"]),
+        ("15♖. d1 ♕c7 16.♖ e 1", &["Rd1", "Qc7", "Re1"]),
+        ("(11...0 0) 12.♖e1", &["0-0", "Re1"]),
+    ];
+    for (printed, want) in cases {
+        let read = Page::new().text(printed).read(Some(Lang::En));
+        let letters = |m: String| -> String {
+            m.chars().map(|c| pdfcraft_chess::san::figurine_piece(c).map_or(c.to_string(), |k| Lang::En.letter(k).to_owned())).collect()
+        };
+        let moves: Vec<String> = moves_of(&read).into_iter().map(letters).collect();
+        assert_eq!(moves, want, "{printed}: {:?}", read.lines[0].spans);
+    }
+    let read = Page::new().text("1(9 ♘f4 ♕f6 2(). ♘c3 1(9 pages").read(Some(Lang::En));
+    assert_eq!(numbers_of(&read), [(19, false), (20, false)]);
+    let read = Page::new().text("29*..♖xe4 ♗xf7+!P").read(Some(Lang::En));
+    assert_eq!(numbers_of(&read), [(29, true)]);
+    assert!(runs(&read).concat().contains(&ChessRun::Nag(5)), "{:?}", read.lines[0].spans);
+}
+
+#[test]
+fn a_word_that_lost_a_space_is_cut_where_it_was() {
+    // (printed, the moves read, their numbers)
+    type Case = (&'static str, &'static [&'static str], &'static [(u16, bool)]);
+    let cases: [Case; 8] = [
+        ("8.0 0 f6As pretas", &["0-0", "f6"], &[(8, false)]),
+        ("♕g5+O rei 12.bxc3Black", &["♕g5+", "bxc3"], &[(12, false)]),
+        ("1.♕a6!!♕c5A única maneira", &["♕a6", "♕c5"], &[(1, false)]),
+        ("10.♗xg7♖g8 11.♘xd7♕xd7", &["♗xg7", "♖g8", "♘xd7", "♕xd7"], &[(10, false), (11, false)]),
+        ("after18...♘b4P Black", &["♘b4"], &[(18, true)]),
+        ("trouble.16.♖fe1 (not16...cxd5", &["♖fe1", "cxd5"], &[(16, false), (16, true)]),
+        ("If25 ...♖xe6, then", &["♖xe6"], &[(25, true)]),
+        ("isso;10...♖f2+", &["♖f2+"], &[(10, true)]),
+    ];
+    for (printed, moves, numbers) in cases {
+        let read = Page::new().text(printed).read(Some(Lang::En));
+        assert_eq!(moves_of(&read), moves, "{printed}: {:?}", read.lines[0].spans);
+        assert_eq!(numbers_of(&read), numbers, "{printed}");
+    }
+    for prose in [
+        "Table12.5 shows",
+        "If25 men",
+        "C1.e4",
+        "mp3.a",
+        "www.site2.e4x",
+        "covid19 ...",
+        "site2♘e4",
+        "covid19♘b4",
+        "the ♗♘ pair",
+        "b4Pawn",
+        "A4Sheet",
+    ] {
+        let read = Page::new().text(prose).read(Some(Lang::En));
+        assert!(moves_of(&read).is_empty(), "{prose}: {:?}", read.lines[0].spans);
+    }
+    // The boxes stay each part's own.
+    let read = Page::new().text("1.♕a6♕c5").read(Some(Lang::En));
+    assert_eq!(read.lines[0].spans.last().map(|s| s.rect), Some(ViewRect::new(5.0 * W, 0.0, 8.0 * W, 10.0)));
+}
+
+#[test]
+fn signs_that_are_no_misread_notation_stay_text() {
+    for prose in [
+        "b4P",
+        "0.0",
+        "0.00 (0.0)",
+        "()",
+        "040",
+        "1.0 0",
+        "8.0 0.5",
+        "8.0 02",
+        "3.0 0",
+        "the ♗. pair",
+        "♗, king",
+        "1.P",
+        "15.l. Then",
+        "4.0",
+        "2.0.0",
+        "version 12.0.0",
+    ] {
+        let read = Page::new().text(prose).read(Some(Lang::En));
+        assert!(moves_of(&read).is_empty(), "{prose}: {:?}", read.lines[0].spans);
+    }
+    // Nor is its text changed.
+    for prose in ["b4P", "1(9 pages", "2(). pages"] {
+        let read = Page::new().text(prose).read(Some(Lang::En));
+        assert_eq!(runs(&read), vec![vec![text(prose)]], "{prose}");
+    }
+}
+
+#[test]
 fn novelty_after_a_move_is_nag_146() {
     let read = Page::new().text("12.Nf4N").read(None);
     assert_eq!(runs(&read), vec![vec![white(12), mv("Nf4", "Nf4"), ChessRun::Nag(146)]]);

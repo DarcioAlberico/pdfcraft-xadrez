@@ -924,6 +924,8 @@ struct Open {
     regular_seen: bool,
     /// The last bold move read on the main level could not be played.
     bold_failed: bool,
+    /// A bold move was read in the brackets open now ([`Walker::leave_unclosed`]).
+    bold_inside: bool,
     /// The game's result is of a game the text cites ([`cites_players`]), or its own: a move
     /// after it says it was the other's.
     cited: bool,
@@ -949,6 +951,7 @@ impl Open {
             strayed: false,
             regular_seen: false,
             bold_failed: false,
+            bold_inside: false,
             cited: false,
             ended: false,
             overtaken_by: None,
@@ -1009,6 +1012,9 @@ pub(crate) struct Walker {
     fragment: bool,
     /// The page being read was read from its picture ([`Walker::read_by_ocr`]).
     ocr: bool,
+    /// A variation was opened by two brackets set together (`((9...exd4`), read as one: two that
+    /// close it together are one too.
+    doubled: bool,
     /// Prose words were read since the last move or bracket ([`WalkRules::prose_moves`]).
     prose_seen: bool,
     /// The last word of the prose read since the last move or bracket, in lower case and without
@@ -2112,6 +2118,8 @@ fn played(game: &mut Game, open: &mut Open, gi: usize, seen: &MoveSeen, at: Opti
         open.strayed = open.bold_tip != Some(node);
     } else if open.lines.len() == 1 {
         weigh_main_line(game, open, node, bold, seen.labelled);
+    } else {
+        open.bold_inside |= bold;
     }
     let n = game.score.nodes.get(node);
     MoveOutcome {
@@ -2170,6 +2178,8 @@ fn not_played(
     if open.lines.len() == 1 {
         open.strayed |= !seen.bold;
         open.bold_failed |= seen.bold;
+    } else {
+        open.bold_inside |= seen.bold;
     }
     comment(game, open, &seen.printed);
     MoveOutcome { tried, ..MoveOutcome::status(status) }
@@ -2985,6 +2995,7 @@ impl Walker {
         }
         let ahead = std::mem::take(&mut self.ahead);
         let implied = self.implied.take();
+        self.leave_unclosed(&seen);
         // A line lost at a move that is none of it (a running head's, a slip) goes on at the move
         // the next number says is its own.
         if seen.number.is_none() && !self.fragment && self.lost() {
@@ -3345,11 +3356,20 @@ impl Walker {
                         self.end(result, text.get(after.saturating_add(len)..).unwrap_or_default());
                         return;
                     }
+                    // Two brackets together are one a scan's text layer set twice: no variation
+                    // starts with another.
+                    self.doubled = text.get(after..).is_some_and(|rest| rest.starts_with(ch));
+                    if self.doubled {
+                        skip_to = after.saturating_add(ch.len_utf8());
+                    }
                     self.open_variation(ch == '[');
                     (self.prose_seen, self.ellipsis, self.separator) = (false, false, Separator::None);
-                    start = after;
+                    start = after.max(skip_to);
                 }
                 ')' | ']' => {
+                    if std::mem::take(&mut self.doubled) && text.get(after..).is_some_and(|rest| rest.starts_with(ch)) {
+                        skip_to = after.saturating_add(ch.len_utf8());
+                    }
                     // A label (`a)`, `b)`) is not a bracket: it separates sibling variations.
                     let label = ch == ')'
                         && self.rules.separators
@@ -3368,7 +3388,7 @@ impl Walker {
                         self.close_variation();
                         (self.prose_seen, self.ellipsis, self.separator) = (false, false, Separator::None);
                     }
-                    start = after;
+                    start = after.max(skip_to);
                 }
                 ';' if self.rules.separators && !self.main_level() => {
                     // The `;` ends the prose before it (`is good;`); standing alone it is no comment.
@@ -3467,6 +3487,28 @@ impl Walker {
         None
     }
 
+    /// A bold move that goes on the bold line by its number, read inside a bracket whose moves are
+    /// all in regular type, is the game's: the bracket's end was lost (a scan's stray `(`), and
+    /// the bold line would be read as part of the variation from there on.
+    fn leave_unclosed(&mut self, seen: &MoveSeen) {
+        if !seen.bold || seen.number.is_none() || seen.labelled || seen.captioned || self.fragment {
+            return;
+        }
+        let Some(open) = self.open.as_mut().filter(|o| o.lines.len() > 1 && !o.bold_inside && !o.bold_failed && o.bold_tip.is_some()) else { return };
+        let Some(game) = self.games.get_mut(open.game) else { return };
+        let base = Line { cursor: open.bold_tip, moved: true, ..Line::default() };
+        if !playable(&game.score, &base, seen.number, seen.san) {
+            return;
+        }
+        while open.lines.len() > 1 {
+            pop_line(game, open);
+        }
+        open.overflow = 0;
+        if let Some(line) = open.lines.last_mut() {
+            (line.cursor, line.moved) = (open.bold_tip, true);
+        }
+    }
+
     /// Open a variation, by `[` when `square`.
     fn open_variation(&mut self, square: bool) {
         let Some(open) = self.open.as_mut() else { return };
@@ -3477,6 +3519,7 @@ impl Walker {
         let Some(game) = self.games.get(open.game) else { return };
         let Some(parent) = open.lines.last() else { return };
         let line = Line { square, ..variation_line(&game.score, parent) };
+        open.bold_inside &= open.lines.len() > 1;
         open.lines.push(line);
     }
 

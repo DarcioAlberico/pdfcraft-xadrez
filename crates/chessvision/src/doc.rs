@@ -86,8 +86,10 @@ pub const FORMAT_VERSION: u32 = 1;
 /// number ends in a comma or nothing (`4,0-0`, `3♔xd5`). 7: so is one an old OCR layer split
 /// (`21 .Rd7`, `Rxc l`) or whose rank it set as an `S` (`RgS`), settled by the position. 8: and one
 /// whose piece it set apart from its square or whose dots it cut (`28...K h8`), or with an `l` for
-/// a 1 in its number or square (`l7.`, `Rdl`).
-pub const READER_VERSION: u32 = 8;
+/// a 1 in its number or square (`l7.`, `Rdl`). 9: so are those whose signs a scan misread
+/// (`29*..♖xe4`, `8.0 0`, `♗Kg3`, `♘a4P`) and those glued to the word or move beside them
+/// (`1.♕a6!!♕c5`, `after18...♘b4`).
+pub const READER_VERSION: u32 = 9;
 
 /// Largest JSON text [`ChessDoc::from_json`] reads.
 pub const MAX_JSON_BYTES: usize = 64 << 20;
