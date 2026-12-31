@@ -207,8 +207,29 @@ fn plausible(san: &San) -> bool {
     }
 }
 
-/// Read `chars` (a whole word core) as a move followed by annotation marks.
+/// Read `chars` (a whole word core) as a move followed by annotation marks. A piece's move to a
+/// square whose rank an old OCR layer set as an `S` (`RgS`, `NxdS+`) is read with a 5; its text
+/// keeps the `S`, and the walker settles it as a 5 or an 8 by the position
+/// ([`unsettled_rank`]).
 fn parse_move(chars: &[char], lang: Lang) -> Option<MoveParse> {
+    if let Some(at) = unsettled_rank(chars) {
+        let five: Vec<char> = chars.iter().enumerate().map(|(i, c)| if i == at { '5' } else { *c }).collect();
+        return parse_printed(&five, lang).filter(|m| m.head == at.saturating_add(1) && is_piece_move(m));
+    }
+    parse_printed(chars, lang)
+}
+
+/// Where a word has an `S` for the rank of the square it goes to: after a file, with nothing but
+/// marks after it.
+pub(crate) fn unsettled_rank(chars: &[char]) -> Option<usize> {
+    let at = chars.iter().position(|c| *c == 'S').filter(|at| *at >= 2)?;
+    let file = chars.get(at.checked_sub(1)?).is_some_and(|c| ('a'..='h').contains(c));
+    let ends = chars.get(at.checked_add(1)?..)?.iter().all(|c| !c.is_alphanumeric());
+    (file && ends).then_some(at)
+}
+
+/// Read `chars` as a move followed by annotation marks, as printed.
+fn parse_printed(chars: &[char], lang: Lang) -> Option<MoveParse> {
     if chars.len() < 2 || chars.len() > MAX_SAN_LEN + MAX_TAIL_CHARS {
         return None;
     }
@@ -258,13 +279,14 @@ fn without_square_marks(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
 }
 
 /// A word an old OCR layer misread where a digit belongs, read again: `l` for a 1 after a file
-/// (`Rfl`, `Qxel`), and `S` for a 5 or an 8 after one (`dxcS`, `fxeS`: a pawn reaches the last
+/// (`Rfl`, `Qxel`) or for the rank a piece leaves (`Rlxd2`), as `I` is (`RcI`), and `S` for a 5 or an 8 after one (`dxcS`, `fxeS`: a pawn reaches the last
 /// rank only promoting, so it is a 5; `e8=Q` keeps its 8). SAN never has a letter there. Either
 /// is read only where the word is notation whatever its last letter: it has a capture, or a move
 /// number or a split number's full stop before it (`27.Rfl`, `.Kbl`); `Tal`, `Dahl` and `del`
 /// stay words, and so does a lone `bS`, which may be the square of a piece set apart (`R bS`).
-/// An `S` is read only when one digit alone makes a move of the word: a piece's `RxbS` could be
-/// on either rank and stays a word. A word that already reads as a move is left alone.
+/// An `S` is read here only when one digit alone makes a move of the word: a piece's `RxbS` could
+/// be on either rank and keeps its `S`, which the position settles ([`parse_move`]). A word that
+/// already reads as a move is left alone.
 fn misread_digits(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
     let at = |k: usize| cells.get(k).map(|c| c.ch);
     let file = |k: Option<usize>| k.and_then(at).is_some_and(|c| ('a'..='h').contains(&c));
@@ -273,9 +295,15 @@ fn misread_digits(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
     let rank = |i: usize| match at(i) {
         Some('S') => notation && file(i.checked_sub(1)) && ends(i),
         Some('l') => notation && file(i.checked_sub(1)) && ends(i),
+        // A capital after a file is no word's: `RcI`; after two small letters it may be one's own
+        // misread `l` (`ReaI`).
+        Some('I') => file(i.checked_sub(1)) && ends(i) && (notation || !i.checked_sub(2).and_then(at).is_some_and(char::is_lowercase)),
         _ => false,
     };
-    if !(0..cells.len()).any(rank) || reads_as_move(cells, lang) {
+    // The rank a piece leaves, before its capture: `Rlxd2`.
+    let leaves =
+        |i: usize| matches!(at(i), Some('l' | 'I')) && at(i + 1) == Some('x') && i.checked_sub(1).and_then(at).is_some_and(|c| c.is_uppercase());
+    if !(0..cells.len()).any(|i| rank(i) || leaves(i)) || reads_as_move(cells, lang) {
         return None;
     }
     let read = |s: char| -> Vec<Cell> {
@@ -284,7 +312,7 @@ fn misread_digits(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
             .enumerate()
             .map(|(i, c)| match c.ch {
                 'S' if rank(i) => Cell { ch: s, ..*c },
-                'l' if rank(i) => Cell { ch: '1', ..*c },
+                'l' | 'I' if rank(i) || leaves(i) => Cell { ch: '1', ..*c },
                 _ => *c,
             })
             .collect()
@@ -443,13 +471,38 @@ fn split_number(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>,
     })
 }
 
+/// A move an old OCR layer split where no word ends, from word `i`: the number apart from its full
+/// stop (`21` `.Rd7`), or the 1 of a capture's square, read as a letter, from its file (`Rxc`
+/// `l`). The number may be split too (`3 1 .Qxe8` is move 31), but not where the line starts: its
+/// first digit may be an exercise's. The words joined, and how many, when together they read as a
+/// move.
+fn split_move(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>, usize)> {
+    let digit = |i: usize| matches!(words.get(i).map(Vec::as_slice), Some([c]) if c.ch.is_ascii_digit());
+    let stopped = |i: usize| matches!(words.get(i).map(Vec::as_slice), Some([a, b, ..]) if a.ch == '.' && b.ch != '.');
+    let join = |count: usize| {
+        let cells = cleaned(words.iter().skip(i).take(count).flatten().copied().collect(), lang);
+        (cells.len() <= MAX_WORD_CHARS && reads_as_move(&cells, lang)).then_some((cells, count))
+    };
+    if digit(i) && digit(i + 1) && stopped(i + 2) {
+        return if i > 0 { join(3) } else { None };
+    }
+    let (word, next) = (words.get(i)?, words.get(i + 1)?);
+    let number = !word.is_empty() && word.len() <= MAX_NUMBER_DIGITS && word.iter().all(|c| c.ch.is_ascii_digit());
+    // The last digit of a number split and not joined is no number.
+    let whole = !i.checked_sub(1).is_some_and(digit);
+    let capture = matches!(word.as_slice(), [.., x, file] if x.ch == 'x' && ('a'..='h').contains(&file.ch));
+    let one = matches!(next.as_slice(), [c, marks @ ..] if matches!(c.ch, 'l' | 'I' | '1') && marks.iter().all(|m| !m.ch.is_alphanumeric()));
+    if number && whole && stopped(i + 1) || capture && one { join(2) } else { None }
+}
+
 /// Step 2b: put back together a move that OCR cut with spaces. A lone figurine and the one or
 /// two words after it (`♖ e1`, `♖ e 1`) join when together they read as a move; so do a move to
 /// the last rank and a promotion written apart (`f1 =♕`). A figurine in prose (`the ♗ pair`)
 /// joins nothing. Each word is first cleaned of an old OCR's misreadings ([`misread_numbers`],
 /// [`cleaned`]), and so are the words joined, so `bxc.3` is `bxc3`, `♕ xc.3` is `♕xc3` and
 /// `Qxel` is `Qxe1`; a move number split at a space is put back ([`split_number`]: `2 1 .fxe6`),
-/// and so is Black's move split from its number ([`split_ellipsis`]: `24. ..b xc5`).
+/// and so are Black's move split from its number ([`split_ellipsis`]: `24. ..b xc5`) and White's,
+/// and a capture split from its rank ([`split_move`]: `21 .Rd7`, `Rxc l`).
 ///
 /// Each word comes with what was printed when a misreading was read again in it (plan A9-L5,
 /// A2-10): the printed words, a space between those joined, when the word's characters are not
@@ -466,7 +519,7 @@ pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang) -> Vec<(Vec<Ce
     };
     let mut i = 0;
     while let Some(word) = words.get(i) {
-        if let Some((cells, n)) = split_number(&words, i, lang).or_else(|| split_ellipsis(&words, i, lang)) {
+        if let Some((cells, n)) = split_number(&words, i, lang).or_else(|| split_ellipsis(&words, i, lang)).or_else(|| split_move(&words, i, lang)) {
             out.push(read_again(cells, i, n));
             i += n;
             continue;

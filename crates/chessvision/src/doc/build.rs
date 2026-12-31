@@ -28,7 +28,7 @@
 use pdfcraft_chess::san::{FigurineSet, Lang, San, figurine};
 
 use super::fragment::{hyphen_join, join_hyphens};
-use super::games::{Key, Loc, Name, Seed, Walker, after_cue, number_of, ply_of};
+use super::games::{Key, Loc, Name, Seed, Walker, after_cue, is_unsettled, number_of, ply_of};
 use super::header::{GameHeader, bare_players_line, event_line, game_label, players_line};
 use super::{
     Block, BlockRole, ChessPage, DiagramBlock, HintKind, Inline, LangTag, MoveInline, MoveNumber, MoveStatus, PageInput, ReviewFlag, UserRect,
@@ -1333,6 +1333,10 @@ pub(super) fn run_after(inlines: &[Inline], k: usize) -> Vec<San> {
                     break;
                 }
                 next = next.or(m.number);
+                // A rank not settled yet says nothing of the moves before it.
+                if is_unsettled(&m.text) {
+                    break;
+                }
                 let Ok(san) = San::read(m.read_san(), Lang::En) else { break };
                 out.push(san);
                 if out.len() >= MAX_AHEAD {
@@ -1357,7 +1361,9 @@ fn bold_moves(blocks: &[Block], skipped: &[usize]) -> Vec<BoldMove> {
             if let Inline::Move(m) = inline
                 && m.bold
             {
-                out.push(((bi, k), m.number, m.read_san().to_owned()));
+                // One with its rank not settled yet ends the line looked at ([`bold_line`]).
+                let san = if is_unsettled(&m.text) { String::new() } else { m.read_san().to_owned() };
+                out.push(((bi, k), m.number, san));
             }
         }
     }

@@ -38,6 +38,7 @@ mod glyph;
 pub mod lang;
 pub mod quality;
 mod token;
+pub(crate) use token::unsettled_rank;
 
 #[cfg(test)]
 mod tests;
