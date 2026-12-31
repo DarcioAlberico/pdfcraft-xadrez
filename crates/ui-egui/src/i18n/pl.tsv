@@ -1110,6 +1110,9 @@ castling	long	długa
 	The book's PGN shows: {changes}	PGN książki pokazuje: {changes}
 	Use the PGN's position	Użyj pozycji z PGN
 	Put the PGN's position on the board. It is kept only when you confirm it.	Stawia pozycję z PGN na szachownicy. Zostanie zachowana dopiero po potwierdzeniu.
+	The moves after the diagram fit: {changes}	Posunięcia po diagramie pasują do: {changes}
+	Use the moves' position	Użyj pozycji z posunięć
+	Put this position on the board. It is kept only when you confirm it.	Stawia tę pozycję na szachownicy. Zostanie zachowana dopiero po potwierdzeniu.
 	This game of the book's PGN can't be read.	Nie udało się odczytać tej partii z PGN książki.
 	Use {name}	Użyj {name}
 	A PGN with the same name sits beside this PDF: keep it as the book's PGN.	Obok tego PDF jest PGN o tej samej nazwie: zachowaj go jako PGN książki.

@@ -1203,6 +1203,9 @@ castling	long	dolga
 	The book's PGN shows: {changes}	PGN knjige kaže: {changes}
 	Use the PGN's position	Uporabi položaj iz PGN
 	Put the PGN's position on the board. It is kept only when you confirm it.	Postavi položaj iz PGN na šahovnico. Shrani se šele, ko ga potrdite.
+	The moves after the diagram fit: {changes}	Poteze za diagramom ustrezajo: {changes}
+	Use the moves' position	Uporabi položaj iz potez
+	Put this position on the board. It is kept only when you confirm it.	Postavi ta položaj na šahovnico. Shrani se šele, ko ga potrdite.
 	This game of the book's PGN can't be read.	Te partije iz PGN knjige ni bilo mogoče prebrati.
 	Use {name}	Uporabi {name}
 	A PGN with the same name sits beside this PDF: keep it as the book's PGN.	Ob tem PDF je PGN z enakim imenom: shranite ga kot PGN knjige.

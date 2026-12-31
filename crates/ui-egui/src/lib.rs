@@ -92,6 +92,7 @@ mod chess_review_ui;
 mod chess_samples;
 mod chess_sibling;
 mod chess_theme;
+mod chess_told;
 mod chess_widgets;
 pub use chess_ocr_area::AreaQuery;
 mod chess_budget;

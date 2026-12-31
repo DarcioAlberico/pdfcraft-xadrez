@@ -1168,6 +1168,9 @@ castling	long	dlouhá
 	The book's PGN shows: {changes}	PGN knihy ukazuje: {changes}
 	Use the PGN's position	Použít pozici z PGN
 	Put the PGN's position on the board. It is kept only when you confirm it.	Postaví pozici z PGN na šachovnici. Uloží se, až ji potvrdíte.
+	The moves after the diagram fit: {changes}	Tahy za diagramem odpovídají: {changes}
+	Use the moves' position	Použít pozici z tahů
+	Put this position on the board. It is kept only when you confirm it.	Postaví tuto pozici na šachovnici. Uloží se, až ji potvrdíte.
 	This game of the book's PGN can't be read.	Tuto partii z PGN knihy nelze přečíst.
 	Use {name}	Použít {name}
 	A PGN with the same name sits beside this PDF: keep it as the book's PGN.	Vedle tohoto PDF je PGN se stejným názvem: uložte ho jako PGN knihy.

@@ -1176,6 +1176,9 @@ castling	long	довга
 	The book's PGN shows: {changes}	У PGN книги: {changes}
 	Use the PGN's position	Узяти позицію з PGN
 	Put the PGN's position on the board. It is kept only when you confirm it.	Ставить позицію з PGN на дошку. Її збережено, лише коли ви її підтвердите.
+	The moves after the diagram fit: {changes}	Ходам після діаграми відповідає: {changes}
+	Use the moves' position	Узяти позицію за ходами
+	Put this position on the board. It is kept only when you confirm it.	Ставить цю позицію на дошку. Її збережено, лише коли ви її підтвердите.
 	This game of the book's PGN can't be read.	Цю партію з PGN книги не вдалося прочитати.
 	Use {name}	Використати {name}
 	A PGN with the same name sits beside this PDF: keep it as the book's PGN.	Поруч із цим PDF лежить PGN з тією самою назвою: збережіть його як PGN книги.
