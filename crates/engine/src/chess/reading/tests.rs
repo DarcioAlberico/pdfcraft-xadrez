@@ -341,14 +341,14 @@ fn the_keys_follow_their_inputs_and_their_recipe_is_fixed() {
         assert!(seen.insert(other), "{other:?}");
     }
     // Frozen: the recipe of version 1, with SCAN_VERSION 3 (2: plan A9-N17a, a reading keeps its
-    // caption's goal; 3: the move number from a short line at the column's margin) and READER_VERSION 4 (the
-    // characters of overlapping ToUnicode ranges).
+    // caption's goal; 3: the move number from a short line at the column's margin) and READER_VERSION 5 (4: the
+    // characters of overlapping ToUnicode ranges; 5: a castling cut between two lines).
     assert_eq!(base.hex(), FROZEN_SCAN_KEY);
     assert_eq!(alone.hex(), FROZEN_ALONE_KEY);
 }
 
-const FROZEN_SCAN_KEY: &str = "446223a5dba245d962b15b72f3361469a5806d2cc23b023ae5420a433af4e2f1";
-const FROZEN_ALONE_KEY: &str = "cbdc488cb64c14f39cdc661a020a4880ba36560bdeb1217223e28ec84e380283";
+const FROZEN_SCAN_KEY: &str = "08f69f1a9ac158a53b719f85a2b1f9139178de3dd5856d39ffd4f0d90135a5b4";
+const FROZEN_ALONE_KEY: &str = "1e4daaec084dd0065afdc09ad3eb11692129fba9964237965aa23516c1eaf3d8";
 
 /// An entry of version 1 as this build wrote it (a page of three diagrams: a font's, read; a
 /// vector board's and an image's, no model), frozen: every later build reads it, or raises

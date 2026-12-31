@@ -41,7 +41,7 @@ use pdfcraft_render::text::{PageText, TextGlyph};
 use super::build::inlines;
 use super::games::{GameScore, Loc, MAX_VARIATION_DEPTH, Walker};
 use super::{GameResult, Inline, MoveInline, MoveNumber, MoveStatus, ReviewFlag, UserRect, plain_text};
-use crate::chess_text::{self, ChessLine, ChessPageText, ChessRun};
+use crate::chess_text::{self, ChessLine, ChessPageText, ChessRun, ChessSpan};
 use crate::coords::PageGeometry;
 
 /// Longest text kept after a result or past [`MAX_FRAGMENT_ITEMS`], in bytes (cut at a character
@@ -358,12 +358,14 @@ fn clean_comment(text: &str) -> Option<String> {
 /// The lines with words cut by a hyphen at a line's end joined: `posi-` and `tion` become
 /// `position` on the first line, when letters stand on both sides of the cut. After one letter
 /// alone the hyphen stays (`e-` `file` is `e-file`). After a square, a digit or a sign nothing is
-/// joined (`Nd7-` `b6`, `e4-` `e5`, `0-` `1`, `+-`).
+/// joined (`Nd7-` `b6`, `e4-` `e5`, `0-` `1`, `+-`), but for a castling: `10.0-0-` and `0` are the
+/// move `10.0-0-0` ([`castling_join`]).
 pub(crate) fn join_hyphens(lines: &[ChessLine]) -> Vec<ChessLine> {
     let mut out: Vec<ChessLine> = lines.to_vec();
     for i in 1..out.len() {
         let Some((head, tail)) = out.split_at_mut_checked(i) else { break };
         let (Some(prev), Some(next)) = (head.last_mut(), tail.first_mut()) else { continue };
+        castling_join(prev, next);
         let Some(ChessRun::Text(end)) = prev.spans.last_mut().map(|s| &mut s.run) else { continue };
         let Some(ChessRun::Text(start)) = next.spans.first().map(|s| &s.run) else { continue };
         let Some((joined, remainder)) = hyphen_join(end, start) else { continue };
@@ -375,6 +377,68 @@ pub(crate) fn join_hyphens(lines: &[ChessLine]) -> Vec<ChessLine> {
         }
     }
     out
+}
+
+/// A castling cut at a hyphen between two lines (`10.0-0-` and `0`, `0-` and `0-0`) made one move at
+/// the end of `prev`, with its number; what follows it on `next` stays there.
+fn castling_join(prev: &mut ChessLine, next: &mut ChessLine) {
+    let (Some(last), Some(first)) = (prev.spans.last(), next.spans.first()) else { return };
+    let ChessRun::Text(end) = &last.run else { return };
+    let (rest, after) = match &first.run {
+        ChessRun::Text(text) => {
+            let (word, after) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+            (word, after)
+        }
+        ChessRun::Move { text, .. } => (text.as_str(), ""),
+        _ => return,
+    };
+    let (before, word) = end.rsplit_once(char::is_whitespace).unwrap_or(("", end));
+    // `10.` or `9...`, then the castling's first part.
+    let digits = word.len().saturating_sub(word.trim_start_matches(|c: char| c.is_ascii_digit()).len());
+    let (figures, printed) = word.split_at_checked(digits).unwrap_or(("", word));
+    let head = printed.trim_start_matches(['.', '\u{2026}']);
+    let dots = printed.get(..printed.len().saturating_sub(head.len())).unwrap_or_default();
+    let number = match (figures.parse::<u16>(), dots) {
+        (Ok(n), ".") => Some(ChessRun::MoveNumber { number: n, black: false }),
+        (Ok(n), "..." | "\u{2026}") => Some(ChessRun::MoveNumber { number: n, black: true }),
+        _ if dots.is_empty() || figures.is_empty() => None,
+        _ => return,
+    };
+    // Without dots the figures are the castling's own (`0-0-`).
+    let head = if dots.is_empty() { word } else { head };
+    let zero = |c: char| matches!(c, '0' | 'O');
+    let dash = |c: char| matches!(c, '-' | '\u{2013}');
+    if !head.ends_with(dash) || !head.starts_with(zero) || !rest.starts_with(zero) {
+        return;
+    }
+    let whole = format!("{head}{rest}");
+    let marks = whole.trim_end_matches(['+', '#', '!', '?', ',', '.', ';', ')', ':']);
+    let plain: String = marks
+        .chars()
+        .map(|c| {
+            if zero(c) {
+                'O'
+            } else if dash(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    if !matches!(plain.as_str(), "O-O" | "O-O-O") {
+        return;
+    }
+    let Ok(san) = San::read(&plain, Lang::En) else { return };
+    let left = [whole.get(marks.len()..).unwrap_or_default(), after].join(" ").trim().to_owned();
+    let (rect, bold, before, text) = (last.rect, last.bold, before.to_owned(), marks.to_owned());
+    prev.spans.pop();
+    let runs = [(!before.is_empty()).then_some(ChessRun::Text(before)), number, Some(ChessRun::Move { san, text, repaired: None })];
+    prev.spans.extend(runs.into_iter().flatten().map(|run| ChessSpan { run, rect, bold }));
+    if left.is_empty() {
+        next.spans.remove(0);
+    } else if let Some(span) = next.spans.first_mut() {
+        span.run = ChessRun::Text(left);
+    }
 }
 
 /// The text `end` (a line's last words) and `start` (the next line's first) when a hyphen at the

@@ -671,6 +671,78 @@ fn the_text_after_the_result_still_speaks_of_the_game() {
 }
 
 #[test]
+fn a_diagrams_game_starts_at_the_first_move_that_can_start_it() {
+    let read = |text: &str, ocr: bool| {
+        let text = page_text(vec![line(230.0, text)]);
+        let doc = build_page(&PageInput { ocr, ..input(0, &text, &[reading(0, 60.0, PHILIDOR, true, true)], &[], &[]) });
+        assert_eq!(doc.games.len(), 1);
+        bare(&doc, 0)
+    };
+    // The text spoke of an earlier move first; the bold one is the book's line.
+    assert_eq!(read("Often by the order 2.d4 exd4 and here *4...Nf6", false), "4... Nf6 *");
+    // Of an idea in a later one.
+    assert_eq!(read("Since 7.Qxd8 is a threat, 4...Nf6 is best", false), "4... Nf6 *");
+    // Or the moves after it say so.
+    assert_eq!(read("Often by the order 2.d4 exd4 and here 4...Nf6 5.Nc3 Be7", true), "4... Nf6 5. Nc3 Be7 *");
+    // A later move alone, or one in the same run of moves, may be the lost line's; a number read
+    // by OCR may be wrong.
+    assert_eq!(read("Often by the order 2.d4 exd4 and here 4...Nf6", false), "*");
+    assert_eq!(read("Often by the order 2.d4 exd4 4...Nf6 5.Nc3 Be7", false), "*");
+    assert_eq!(read("Often by the order 2.d4 exd4 and here *4...Nf6", true), "*");
+}
+
+#[test]
+fn the_move_just_played_led_to_the_diagram() {
+    for text in [
+        "White has just played 4.Nxd4 and now 4...Nf6 5.Nc3",
+        "White hasjust moved 4.Nxd4 and now 4...Nf6 5.Nc3",
+        "As brancas acabam de jogar 4.Nxd4 e agora 4...Nf6 5.Nc3",
+    ] {
+        let page = page_text(vec![line(230.0, text)]);
+        let doc = build_page(&input(0, &page, &[reading(0, 60.0, PHILIDOR, true, true)], &[], &[]));
+        assert_eq!(bare(&doc, 0), "4... Nf6 5. Nc3 *", "{text}");
+        let statuses: Vec<MoveStatus> = moves(&doc.pages[0]).into_iter().map(|(_, s)| s).collect();
+        assert_eq!(statuses, [MoveStatus::Caption, MoveStatus::Valid, MoveStatus::Valid], "{text}");
+        let written = pgn::write_game(&doc.games[0].score);
+        assert!(written.contains("4. Nxd4") || written.contains("4.Nxd4"), "the author's sentence stays whole: {written}");
+    }
+}
+
+#[test]
+fn a_castling_cut_between_two_lines_is_a_move() {
+    let read = |first: &str, second: &str| {
+        let doc = build_page(&input(0, &page_text(vec![line(230.0, first), line(244.0, second)]), &[], &[], &[]));
+        bare(&doc, 0)
+    };
+    let short = "1. e4 e5 2. Nf3 Nf6 3. Bc4 Bc5 4. O-O Nc6 *";
+    assert_eq!(read("1.e4 e5 2.Nf3 Nf6 3.Bc4 Bc5 4.0-", "0 Nc6"), short);
+    assert_eq!(read("1.e4 e5 2.Nf3 Nf6 3.Bc4 Bc5 4.O\u{2013}", "O Nc6"), short);
+    let long = "1. d4 d5 2. Nc3 Nc6 3. Bf4 Bf5 4. Qd2 Qd7 5. O-O-O e6 *";
+    assert_eq!(read("1.d4 d5 2.Nc3 Nc6 3.Bf4 Bf5 4.Qd2 Qd7 5.0-0-", "0 e6"), long);
+    assert_eq!(read("1.d4 d5 2.Nc3 Nc6 3.Bf4 Bf5 4.Qd2 Qd7 5.0-", "0-0 e6"), long);
+    // The rest may read as a castling of its own, and the number may stand in the words.
+    let (mut end, mut start) = (line(230.0, "x"), line(244.0, "x"));
+    end.spans[0].run = ChessRun::Text("and 9...0-".into());
+    start.spans[0].run = ChessRun::Move { san: San::read("O-O", Lang::En).unwrap(), text: "0-0".into(), repaired: None };
+    let joined = crate::doc::fragment::join_hyphens(&[end, start]);
+    let runs: Vec<String> = joined[0]
+        .spans
+        .iter()
+        .map(|s| match &s.run {
+            ChessRun::Text(t) => t.clone(),
+            ChessRun::MoveNumber { number, black } => format!("{number} {black}"),
+            ChessRun::Move { san, text, .. } => format!("{} {text}", san.to_english()),
+            _ => String::new(),
+        })
+        .collect();
+    assert_eq!((runs, joined[1].spans.len()), (vec!["and".to_owned(), "9 true".to_owned(), "O-O-O 0-0-0".to_owned()], 0));
+    // A result, a score and other words are not castlings.
+    for (first, second) in [("1.e4 e5 0-", "1"), ("1.e4 e5 lost 10-", "0"), ("1.e4 e5 and 0-", "0.5"), ("1.e4 e5 O-", "Olive")] {
+        assert!(!read(first, second).contains("O-O"), "{first} {second}");
+    }
+}
+
+#[test]
 fn the_moves_that_follow_tell_which_piece_was_misread() {
     // 3.Kb5 is no move: the bishop's is the only one to b5, and the moves after it play.
     let (doc, _) = read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4 Nf6 5.Nc3", true);
@@ -3252,7 +3324,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 4, "characters of overlapping ToUnicode ranges are read");
+    assert_eq!(READER_VERSION, 5, "a castling cut between two lines is a move");
 }
 
 proptest! {
