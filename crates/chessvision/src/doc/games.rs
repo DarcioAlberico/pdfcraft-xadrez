@@ -102,6 +102,8 @@
 //!   is a cited game's, and the analysis goes on ([`cites_players`]); after the game's own, a
 //!   numbered move that can be played on its line, with those right after it, is said of it (`1-0`,
 //!   then `Because of 29.h7`; [`Open::ended`]).
+//!   A diagram's game that no move started yet starts at the first one that can start it
+//!   ([`Walker::start_again`]), and a move `just played` led to the diagram ([`just_played`]).
 //!   Paragraphs and page breaks do not end a game. A diagram does not end it when it
 //!   shows the position the main line reached (a book reprinting the game's position, often on
 //!   the next page), or when the next move continues the main line and is not a first move from
@@ -1677,6 +1679,18 @@ pub(crate) fn after_cue(text: &str) -> bool {
     cue_start(text).is_some()
 }
 
+/// Whether `text` (the words before a move) says the move was just made: `White has just played`.
+/// A line's end may have lost the space (`hasjust played`).
+fn just_played(text: &str) -> bool {
+    let text = text.trim_end().to_lowercase();
+    let said = |cues: &[(&str, &str)]| {
+        cues.iter().any(|(last, before)| {
+            text.strip_suffix(last).is_some_and(|rest| rest.ends_with(char::is_whitespace) && rest.trim_end().ends_with(before))
+        })
+    };
+    said(&[("played", "just"), ("moved", "just"), ("de jogar", "acaba"), ("de jogar", "acabam"), ("de jogar", "acabou"), ("de jogar", "acabaram")])
+}
+
 /// Where the "position after" cue that `text` ends in starts, a byte offset ([`after_cue`]).
 fn cue_start(text: &str) -> Option<usize> {
     let trimmed = text.trim_end().trim_end_matches([':', '\u{a0}']).trim_end();
@@ -2725,6 +2739,41 @@ impl Walker {
         Some(honour)
     }
 
+    /// A diagram's game whose first moves could not be played from it starts at `san` instead,
+    /// when that one can, with all the moves right after it: the text spoke of a move before it
+    /// (`often by the move order 7...h6`, then `10.Bxe6`) or of the other side's idea (`19.Bxh6 is
+    /// a threat`, then `18...Nd5`). After words, at least [`MIN_AHEAD`] moves after it say
+    /// so; or its own number, no later than the one that failed; or its weight, the first in bold
+    /// (not on a page read by OCR, whose numbers may be misread). Any other later move may be the
+    /// failed line's own.
+    fn start_again(&mut self, number: Option<MoveNumber>, san: &San, bold: bool) {
+        let Some(n) = number.filter(|_| !self.fragment && matches!(self.anchor, Anchor::None)) else { return };
+        let Some(open) = self.open.as_mut() else { return };
+        let (Some(seed), [line]) = (&open.seed, open.lines.as_mut_slice()) else { return };
+        let Some(game) = self.games.get_mut(open.game) else { return };
+        if line.skipped == 0 || line.cursor.is_some() || !game.score.nodes.is_empty() || !seed_fits(seed, number, san) {
+            return;
+        }
+        let Some((score, flags, _)) = seed_score(seed, number) else { return };
+        let plays = score.start_board().map_or(0, |board| run_length(board, san, &self.ahead));
+        let not_later = game.score.start_ply().is_some_and(|start| ply_of(n) <= start);
+        let main_line = bold && !open.bold_failed && !self.ocr;
+        let run = self.prose_seen && self.ahead.len() >= MIN_AHEAD;
+        if plays <= self.ahead.len() || !(run || not_later || main_line) {
+            return;
+        }
+        game.score.start_fen = score.start_fen;
+        let (page, source_rect) = (game.page, None);
+        game.flags.retain(|f| !matches!(f.flag, ReviewFlag::SideConflict | ReviewFlag::SideFromMoveNumber));
+        game.flags.extend(flags.into_iter().map(|flag| GameFlag { page, source_rect, flag }));
+        let place = (seed.page, seed.diagram);
+        if self.numbered.last() != Some(&place) {
+            self.numbered.push(place);
+        }
+        *line = Line { pending: std::mem::take(&mut line.pending), ..Line::default() };
+        (open.strayed, open.bold_failed) = (false, false);
+    }
+
     /// Where the move about to be read ends the open game and starts another (whole-book reading
     /// only; see [`Walker::play`]).
     fn split(&mut self, number: Option<MoveNumber>, san: &San, loc: Loc) {
@@ -2923,6 +2972,10 @@ impl Walker {
         {
             self.anchor = Anchor::Seed(settled);
             self.held_text.drop_caption_cue();
+            // `White has just played 22.d4-d5` is the author's sentence, not a caption.
+            if self.held_text.items.last().is_some_and(|i| matches!(i, HeldItem::Text(t) if just_played(t))) {
+                self.held_text.push(HeldItem::Text(seen.printed.clone()));
+            }
             return Some(MoveOutcome::status(MoveStatus::Caption));
         }
         // A caption that names the open game's next move (a diagram reprinting the game's
@@ -2933,6 +2986,7 @@ impl Walker {
         if !self.fragment {
             self.split(number, san, loc);
         }
+        self.start_again(number, san, seen.bold);
         if self.open.is_some() {
             return None;
         }
@@ -3081,7 +3135,7 @@ impl Walker {
         // Words between a diagram and the move that settles it: a "position after" cue names the
         // move that led to the diagram.
         if matches!(self.anchor, Anchor::Seed(_)) && !text.trim().is_empty() {
-            self.caption = after_cue(text);
+            self.caption = after_cue(text) || just_played(text);
         }
         // Prose and brackets between a diagram and the move that settles it wait for that move:
         // they are the open game's when it goes on past the diagram, else the first comment of
