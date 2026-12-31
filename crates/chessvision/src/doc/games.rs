@@ -98,7 +98,11 @@
 //! - **Where a game ends.** At the next diagram, at a heading (not a running head: one of the two
 //!   pages before set the same words as a heading at the same height), at a result (`1-0`,
 //!   `0-1`, `½-½`, `1/2-1/2`) outside variations, and at a new `1.` when the game started from the initial
-//!   position. Paragraphs and page breaks do not end a game. A diagram does not end it when it
+//!   position. A result with the players after it (`1-0 Karjakin-Tomashevsky, Wijk aan Zee 2016`)
+//!   is a cited game's, and the analysis goes on ([`cites_players`]); after the game's own, a
+//!   numbered move that can be played on its line, with those right after it, is said of it (`1-0`,
+//!   then `Because of 29.h7`; [`Open::ended`]).
+//!   Paragraphs and page breaks do not end a game. A diagram does not end it when it
 //!   shows the position the main line reached (a book reprinting the game's position, often on
 //!   the next page), or when the next move continues the main line and is not a first move from
 //!   the diagram (flagged [`ReviewFlag::ContinuedPastDiagram`]).
@@ -894,6 +898,12 @@ struct Open {
     regular_seen: bool,
     /// The last bold move read on the main level could not be played.
     bold_failed: bool,
+    /// The game's result is of a game the text cites ([`cites_players`]), or its own: a move
+    /// after it says it was the other's.
+    cited: bool,
+    /// The game's own result was read: the book may still speak of its moves (`1-0`, then `Because
+    /// of 29.h7`), and nothing else goes back to it ([`Walker::go_back`]).
+    ended: bool,
 }
 
 impl Open {
@@ -910,6 +920,8 @@ impl Open {
             strayed: false,
             regular_seen: false,
             bold_failed: false,
+            cited: false,
+            ended: false,
         }
     }
 }
@@ -1487,6 +1499,20 @@ fn result_word(word: &str, extended: bool) -> Option<GameResult> {
     })
 }
 
+/// Whether the text after a result starts with two players, a dash between their names
+/// (`Karjakin-Tomashevsky, Wijk aan Zee 2016`, `Hou Yifan-Ilincic`): the result is of the game an
+/// analysis cites.
+pub(super) fn cites_players(rest: &str) -> bool {
+    let name = |w: &str| w.chars().next().is_some_and(char::is_uppercase) && w.chars().filter(|c| c.is_alphabetic()).count() > 1;
+    rest.split_whitespace()
+        .take(MAX_CITED_NAMES)
+        .take_while(|w| w.chars().next().is_some_and(char::is_uppercase))
+        .any(|w| w.split_once(['-', '\u{2013}']).is_some_and(|(white, black)| name(white) && name(black)))
+}
+
+/// The words the players' names are looked for among ([`cites_players`]).
+const MAX_CITED_NAMES: usize = 4;
+
 /// A result closed by a bracket at the start of `text` (the text after an opening bracket):
 /// the result and the bytes up to and including the bracket.
 fn bracketed_result(text: &str) -> Option<(GameResult, usize)> {
@@ -1996,6 +2022,10 @@ fn played(game: &mut Game, open: &mut Open, gi: usize, seen: &MoveSeen, at: Opti
         why: told.why().to_owned(),
         confidence: CONFIDENCE_ONE_SWAP,
     });
+    // The game went on after a result: it was the cited game's.
+    if std::mem::take(&mut open.cited) {
+        game.score.result = GameResult::Unknown;
+    }
     let (pending, own) = open.lines.last_mut().map(|l| (std::mem::take(&mut l.pending), l.after_variations)).unwrap_or_default();
     if !pending.is_empty() {
         // After the variations of the move before, the text is this move's own.
@@ -2199,6 +2229,14 @@ impl Walker {
             if let Some(at) = label.and_then(|label| labelled_at(score, &self.labels, open.game, label, n, san)) {
                 return Some((at, false));
             }
+            if open.ended {
+                // Its last move's place, or one before it on its line; every move after it plays too.
+                // A first move is the next game's.
+                let line = open.lines.first().filter(|_| self.open.is_none() && n.number > 1)?;
+                let Decision::Play(at) = decide(score, line, number) else { return None };
+                let plays = score.board_after(at).map_or(0, |board| run_length(board, san, ahead));
+                return (plays > ahead.len()).then_some((at, false));
+            }
             let base = Line { cursor: open.bold_tip, moved: true, ..Line::default() };
             let bold_line = bold && open.regular_seen && open.bold_tip.is_some() && !open.bold_failed;
             if bold_line && playable(score, &base, number, san) {
@@ -2224,6 +2262,8 @@ impl Walker {
             }
         }
         let mut back = self.parked.remove(i);
+        // The result stays the game's own: what follows is said of it.
+        back.ended = false;
         if let [line] = back.lines.as_mut_slice() {
             *line = Line {
                 cursor,
@@ -2520,6 +2560,18 @@ impl Walker {
         let open = self.open.take();
         for open in std::mem::take(&mut self.parked).into_iter().chain(open) {
             self.settle(open);
+        }
+    }
+
+    /// The open game ends at its result; it alone waits for the text to speak of its moves again
+    /// ([`Open::ended`]).
+    fn close_ended(&mut self) {
+        let ended = self.open.take();
+        self.close();
+        if let Some(mut open) = ended {
+            open.ended = true;
+            self.open = Some(open);
+            self.park();
         }
     }
 
@@ -3173,7 +3225,7 @@ impl Walker {
         if let Some(game) = self.open.as_ref().and_then(|o| self.games.get_mut(o.game)) {
             game.score.result = result;
         }
-        self.close();
+        self.close_ended();
         self.held_text.clear();
         self.anchor = Anchor::None;
         if self.fragment {
@@ -3204,9 +3256,13 @@ impl Walker {
                 let at = text.get(pos..).and_then(|t| t.find(word)).map_or(pos, |k| pos.saturating_add(k));
                 pos = at.saturating_add(word.len());
                 if let Some(result) = result_word(word, extended) {
-                    comment(game, open, &before);
                     game.score.result = result;
-                    self.close();
+                    if !self.fragment && cites_players(text.get(pos..).unwrap_or_default()) {
+                        open.cited = true;
+                        break;
+                    }
+                    comment(game, open, &before);
+                    self.close_ended();
                     self.held_text.clear();
                     self.anchor = Anchor::None;
                     return Some(pos);
