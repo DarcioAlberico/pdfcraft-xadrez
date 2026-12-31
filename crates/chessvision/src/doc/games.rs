@@ -1388,6 +1388,16 @@ fn playable(score: &GameScore, line: &Line, number: Option<MoveNumber>, san: &Sa
     }
 }
 
+/// The moves right after one that most rules weigh.
+const NEAR: usize = 4;
+
+/// The first [`NEAR`] of the moves after one: evidence enough of what it was or of the game it is
+/// of. Only where a line goes on in the open game ([`Walker::go_elsewhere`]) are all of them
+/// tried: two lines of an opening book can part ten moves after a move both took.
+fn near_ahead(ahead: &[San]) -> &[San] {
+    ahead.get(..NEAR).unwrap_or(ahead)
+}
+
 /// How many of `san` and then `ahead` can be played on `board`, one after the other.
 fn run_length(mut board: Board, san: &San, ahead: &[San]) -> usize {
     let mut played = 0usize;
@@ -1403,13 +1413,16 @@ fn run_length(mut board: Board, san: &San, ahead: &[San]) -> usize {
 /// moves right after it (`ahead`) can be played, more than the `here` that can where the reading
 /// is; `None` when there is none. A book goes back to a line without saying so (`14.d4 Bxb3` after
 /// another line's `13...a5`), and only the reply shows that the first line to take `14.d4` is not
-/// the one meant. Among equals the latest read; for a move in bold, one on the main line.
+/// the one meant. Past [`NEAR`] moves only a place that plays them
+/// all is better than another. Among equals the latest read; for a move in bold, one on the main line.
 #[expect(clippy::option_option, reason = "the start of the game is a place too")]
 fn place_for(score: &GameScore, number: MoveNumber, san: &San, bold: bool, ahead: &[San], here: usize) -> Option<Option<usize>> {
     let whole = ahead.len().saturating_add(1);
     if here >= whole {
         return None;
     }
+    // Past the near moves, one or two more may be chance: only a place that plays them all is better.
+    let more = |than: usize| if than > NEAR { whole } else { than.saturating_add(1) };
     let ply = ply_of(number);
     let main = if bold { score.mainline() } else { Vec::new() };
     let read = (0..score.nodes.len()).rev().take(MAX_LOOKED_BACK);
@@ -1417,7 +1430,7 @@ fn place_for(score: &GameScore, number: MoveNumber, san: &San, bold: bool, ahead
     let mut best: Option<(usize, Option<usize>)> = None;
     for at in places.filter(|&at| score.next_ply(at) == Some(ply)) {
         let plays = score.board_after(at).map_or(0, |board| run_length(board, san, ahead));
-        if plays > best.map_or(here, |(most, _)| most) {
+        if plays >= more(best.map_or(here, |(most, _)| most)) {
             best = Some((plays, at));
         }
         if plays >= whole {
@@ -2803,11 +2816,11 @@ impl Walker {
             return;
         }
         let Some((score, flags, _)) = seed_score(seed, number) else { return };
-        let plays = score.start_board().map_or(0, |board| run_length(board, san, &self.ahead));
+        let plays = score.start_board().map_or(0, |board| run_length(board, san, near_ahead(&self.ahead)));
         let not_later = game.score.start_ply().is_some_and(|start| ply_of(n) <= start);
         let main_line = bold && !open.bold_failed && !self.ocr;
         let run = self.prose_seen && self.ahead.len() >= MIN_AHEAD;
-        if plays <= self.ahead.len() || !(run || not_later || main_line) {
+        if plays <= near_ahead(&self.ahead).len() || !(run || not_later || main_line) {
             return;
         }
         game.score.start_fen = score.start_fen;
@@ -2930,7 +2943,7 @@ impl Walker {
         // A diagram's game that played nothing leaves the text to the one before it.
         let unplayed = self.open.as_ref().and_then(|open| open.lines.last()).is_none_or(|line| line.cursor.is_none());
         let numbered = number.or(implied.filter(|_| unplayed && self.lost()));
-        self.go_back(numbered, san, bold, label.as_deref(), &ahead);
+        self.go_back(numbered, san, bold, label.as_deref(), near_ahead(&ahead));
         self.ahead = ahead;
         self.implied = implied;
         let labelled = label.as_deref().is_some_and(|label| self.go_to_labelled(label, number, san));
@@ -2984,7 +2997,7 @@ impl Walker {
         if !seen.captioned && !seen.labelled {
             self.go_elsewhere(&seen, &ahead);
         }
-        self.play_on_line(&seen, &ahead, loc)
+        self.play_on_line(&seen, near_ahead(&ahead), loc)
     }
 
     /// Whether no game is open, or the line being read is lost: its last printed move did not play.

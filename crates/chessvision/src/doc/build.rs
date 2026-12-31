@@ -1196,6 +1196,8 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
     let skipped = heads.page(blocks);
     let mut headers = assign_roles(blocks);
     let bold = bold_moves(blocks, &skipped);
+    // The number that ended the paragraph before, for the move that starts the next.
+    let mut left: Option<MoveNumber> = None;
     for (bi, block) in blocks.iter_mut().enumerate() {
         if skipped.contains(&bi) {
             continue;
@@ -1208,6 +1210,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
         if block.role().is_some_and(|r| !r.is_content()) {
             continue;
         }
+        let mut left_number = left.take();
         let caption = |n: u32| {
             let beside = |j: Option<usize>| j.and_then(|j| numbers.get(j)).copied().flatten() == Some(n);
             beside(bi.checked_sub(1)) || beside(bi.checked_add(1)) || (trailing == Some(n) && last_diagram.is_none_or(|d| d < bi))
@@ -1261,6 +1264,9 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                         }
                         walker.look_ahead(ahead, implied_number(inlines, k));
                     }
+                    // Anything but space before the move, and the number is not its own.
+                    let number =
+                        if matches!(inlines.get(k), Some(Inline::Text { text, .. }) if text.trim().is_empty()) { None } else { left_number.take() };
                     let Some(inline) = inlines.get_mut(k) else { break };
                     match inline {
                         Inline::Text { text, .. } | Inline::Link { text, .. } => {
@@ -1274,14 +1280,34 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                             walker.text(text);
                         }
                         Inline::Nag { code, .. } => walker.nag(*code),
-                        Inline::Move(m) => played(m, page, walker),
+                        Inline::Move(m) => played(m, m.number.or(number), page, walker),
                     }
+                }
+                if let Some(Inline::Text { text, .. }) = inlines.last() {
+                    left = number_left(text);
                 }
             }
         }
     }
     // A page holds far fewer than `u32::MAX` blocks; a place past it names none.
     skipped.into_iter().filter_map(|bi| u32::try_from(bi).ok()).collect()
+}
+
+/// The move number a paragraph's last text ends with, its move printed on the next line, which a
+/// layout can make another paragraph: Black's (`the strength of the set-up:14...`), or White's
+/// when no word comes before it (`8.`; not `on page 12.`).
+pub(super) fn number_left(text: &str) -> Option<MoveNumber> {
+    let text = text.trim_end();
+    let (rest, black) = match text.strip_suffix("...").or_else(|| text.strip_suffix('\u{2026}')) {
+        Some(rest) => (rest, true),
+        None => (text.strip_suffix('.')?, false),
+    };
+    let before = rest.trim_end_matches(|c: char| c.is_ascii_digit());
+    let digits = rest.get(before.len()..).filter(|d| (1..=3).contains(&d.len()))?;
+    let number: u16 = digits.parse().ok().filter(|n| *n > 0)?;
+    let last = before.trim_end().chars().next_back();
+    let own = if black { !before.ends_with(['.', '-', '\u{2013}', '/']) } else { last.is_none_or(|c| matches!(c, ':' | ';' | '(' | '[')) };
+    own.then_some(MoveNumber { number, black })
 }
 
 /// The number of move `k` of `inlines`, printed without one, by the first number of the moves right
@@ -1311,8 +1337,9 @@ pub(super) fn implied_number(inlines: &[Inline], k: usize) -> Option<MoveNumber>
     None
 }
 
-/// The most moves looked at after one ([`run_after`]).
-const MAX_AHEAD: usize = 4;
+/// The most moves looked at after one ([`run_after`]): two lines of an opening book can part ten
+/// moves after a move both took.
+const MAX_AHEAD: usize = 16;
 
 /// The moves printed right after move `k` of `inlines`, nothing but spaces and signs between them
 /// and in its weight: its line's next moves.
@@ -1406,10 +1433,10 @@ fn unwalked(m: &mut MoveInline) {
 /// Play move `m` of page `page` from its reading alone (the SAN read, its number, text, weight
 /// and box), and write what the walk decided: status, SAN, position, node, and its repair flag
 /// after the reader's (before the link's).
-fn played(m: &mut MoveInline, page: u32, walker: &mut Walker) {
+fn played(m: &mut MoveInline, number: Option<MoveNumber>, page: u32, walker: &mut Walker) {
     // The English SAN reads back as the move it was written from.
     let Ok(san) = San::read(m.read_san(), Lang::En) else { return };
-    let out = walker.play(m.number, &san, &m.text, m.bold, Loc { page, rect: m.source_rect });
+    let out = walker.play(number, &san, &m.text, m.bold, Loc { page, rect: m.source_rect });
     m.status = out.status;
     if let Some(s) = out.san {
         m.san = s;

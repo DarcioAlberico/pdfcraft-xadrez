@@ -618,6 +618,38 @@ fn the_moves_that_follow_tell_the_line() {
     assert_eq!(read("After 4.Bxc6 all is well"), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4) 3. Bb5 a6 4. Bxc6 *");
 }
 
+#[test]
+fn a_move_far_ahead_tells_the_line_when_all_of_them_play_there() {
+    let first = [(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6"), (34.0, "2...d6 3.Bc4")];
+    let read = |then: &str| bare(&read_around(&[first[0], first[1], (48.0, then)], &[]), 0);
+    // Seven moves can be played after 2...d6 too; the eighth is the knight's of 2...Nc6.
+    assert_eq!(
+        read("Or 3.d4 exd4 4.Nxd4 Nf6 5.Nc3 Be7 6.Be2 Nxd4"),
+        "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4) 3. Bb5 (3. d4 exd4 4. Nxd4 Nf6 5. Nc3 Be7 6. Be2 Nxd4) 3... a6 *"
+    );
+    // One move more may be chance: the line read last keeps moves that no line plays whole.
+    let text = page_text(vec![line(20.0, first[0].1), line(34.0, first[1].1), line(48.0, "Or 3.d4 exd4 4.Nxd4 Nf6 5.Nc3 Be7 6.Be2 Nxd4 7.Qa8")]);
+    let doc = build_page(&input(0, &text, &[], &[], &[]));
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4 (3. d4 exd4 4. Nxd4 Nf6 5. Nc3 Be7 6. Be2)) 3. Bb5 a6 *");
+}
+
+#[test]
+fn a_number_that_ends_a_paragraph_is_the_next_ones_first_moves() {
+    // Without it `d6` is Black's fourth move, after `4.O-O`.
+    let read = |set_up: &str| {
+        bare(&read_around(&[(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6"), (34.0, "3...Nf6 4.O-O"), (90.0, set_up), (160.0, "d6 4.d4")], &[]), 0)
+    };
+    let expected = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 (3... Nf6 4. O-O) (3... d6 4. d4) *";
+    assert_eq!(read("The strength of this set-up:3..."), expected);
+    assert_eq!(read("3..."), expected);
+    for (text, number) in [("8.", Some((8, false))), ("set-up:14...", Some((14, true))), ("(see 6\u{2026}", Some((6, true)))] {
+        assert_eq!(super::build::number_left(text).map(|n| (n.number, n.black)), number, "{text}");
+    }
+    for text in ["on page 12.", "in 2004.", "1.2...", "0.", "...", "14", "", "drawn 1-0..."] {
+        assert_eq!(super::build::number_left(text), None, "{text}");
+    }
+}
+
 /// The page `text`, read by OCR or from the book's own text, and whether each of its moves plays.
 fn read_line(text: &str, ocr: bool) -> (ChessDoc, Vec<MoveStatus>) {
     let text = page_text(vec![line(230.0, text)]);
