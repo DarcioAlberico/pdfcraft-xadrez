@@ -1464,6 +1464,81 @@ fn a_running_head_does_not_end_the_game() {
     }
 }
 
+/// Two pages: a game, `foot` at the first one's foot over its number and again at the second's,
+/// where the game goes on.
+fn pages_with_foot(foot: [&str; 2], y: f32) -> ChessDoc {
+    let p0 = page_text(vec![
+        line(100.0, "1.d4 d5 2.c4 e6"),
+        line(140.0, "Both sides develop."),
+        line(300.0, "There is more to say."),
+        line(500.0, "And more."),
+        line(y, foot[0]),
+        line(790.0, "61"),
+    ]);
+    let p1 = page_text(vec![
+        line(100.0, "3.Nc3 Nf6"),
+        line(140.0, "The main line."),
+        line(300.0, "There is more to say."),
+        line(500.0, "And more."),
+        line(y, foot[0]),
+        line(790.0, "62"),
+    ]);
+    let p2 = page_text(vec![
+        line(100.0, "4.Bg5 Be7"),
+        line(140.0, "Solid."),
+        line(300.0, "There is more to say."),
+        line(500.0, "And more."),
+        line(y, foot[1]),
+        line(790.0, "63"),
+    ]);
+    let p3 = page_text(vec![line(100.0, "5.e3 h6")]);
+    let mut b = DocBuilder::new();
+    for (i, text) in [&p0, &p1, &p2, &p3].into_iter().enumerate() {
+        b.add_page(&input(i as u32, text, &[], &[], &[]));
+    }
+    b.finish()
+}
+
+#[test]
+fn a_running_head_with_moves_begins_no_game() {
+    // `Volume 8: 1.e4 e5` at the foot of every page of an opening book, read as a paragraph.
+    let foot = "Volume 8: 1.e4 e5";
+    let doc = pages_with_foot([foot, foot], 760.0);
+    // The first is not known for a running head yet: it stands alone.
+    let heads: Vec<usize> = doc.pages.iter().map(|p| p.running_heads.len()).collect();
+    assert_eq!(heads, [0, 1, 1, 0]);
+    let unchecked = |p: usize| moves(&doc.pages[p]).iter().filter(|(_, s)| *s == MoveStatus::Unchecked).count();
+    assert_eq!([unchecked(1), unchecked(2)], [2, 2], "the head's own moves are not played");
+    assert_eq!(doc.games.len(), 2);
+    // Another text there, the same one in the middle of the page and a caption are the book's.
+    assert!(pages_with_foot([foot, "Volume 9: 1.e4 c5"], 760.0).pages[2].running_heads.is_empty());
+    assert!(pages_with_foot([foot, foot], 400.0).pages[2].running_heads.is_empty());
+    let caption = "Position after: 2.c4";
+    assert!(pages_with_foot([caption, caption], 760.0).pages[2].running_heads.is_empty());
+}
+
+#[test]
+fn the_next_bold_moves_tell_the_line_over_a_comment() {
+    // 3...a6 can be played after 3.Bc4, read last; the bold 4.Ba4 after its comment cannot.
+    let read = |last: &str| {
+        let lines = [
+            (20.0, "*1.e4 *e5 *2.Nf3 *Nc6"),
+            (34.0, "*3.Bb5"),
+            (48.0, "*3.Bc4 is quieter."),
+            (62.0, "*3...a6"),
+            (76.0, "Black asks the bishop."),
+            (90.0, last),
+        ];
+        let pgn = one_line_pgn(&read_around(&lines, &[]).games[0]);
+        // The moves after 3.Bb5 and before the variation that 3.Bc4 is.
+        pgn.split(['(', ')']).map(str::to_owned).collect::<Vec<_>>()
+    };
+    let of = |parts: Vec<String>, first: &str| parts.into_iter().find(|p| p.contains(first)).unwrap();
+    assert!(!of(read("*4.Ba4 *Nf6"), "3. Bc4").contains("a6"));
+    // A move both lines take says nothing: the line read last goes on.
+    assert!(of(read("*4.d3 *Nf6"), "3. Bc4").contains("a6"));
+}
+
 /// Two pages of an issue, `Issue 47` atop both at the same height, each with its number at its
 /// foot; a diagram on the first set in a font the catalogue does not know (its glyphs read as
 /// text inside its box), and a game across the page break.
