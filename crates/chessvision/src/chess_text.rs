@@ -181,7 +181,9 @@ fn read(page: &PageText, lang_hint: Option<Lang>, selection: Option<Lang>) -> Ch
     };
     let rules = token::Rules { ellipsis: selection.is_some() };
     // 4. Runs.
-    let lines: Vec<Vec<(Vec<glyph::Cell>, Option<String>)>> = lines.into_iter().map(|words| token::join_split_moves(words, lang.lang)).collect();
+    let numbers: Vec<Vec<u16>> = lines.iter().map(|words| token::line_numbers(words)).collect();
+    let lines: Vec<Vec<(Vec<glyph::Cell>, Option<String>)>> =
+        lines.into_iter().enumerate().map(|(i, words)| token::join_split_moves(words, lang.lang, &token::numbers_near(&numbers, i))).collect();
     let mut tokens: Vec<Vec<Vec<token::Token>>> = lines
         .iter()
         .map(|words| {

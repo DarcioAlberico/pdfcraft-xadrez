@@ -72,7 +72,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// text only quotes leaves the game before it open. 9: up to 16 moves after one tell its line, and
 /// a number at a paragraph's end is the next one's first move's. 10: so do the line's next moves
 /// past words, brackets and paragraphs, and a game goes on past a diagram its moves do not play from.
-pub const KEY_VERSION: u32 = 10;
+/// 11: a regular move right between two bold ones is the bold line's, a bold move leaves a bracket
+/// that was never closed, and two brackets set together are one.
+pub const KEY_VERSION: u32 = 11;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 
