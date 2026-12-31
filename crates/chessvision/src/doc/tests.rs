@@ -627,6 +627,50 @@ fn read_line(text: &str, ocr: bool) -> (ChessDoc, Vec<MoveStatus>) {
 }
 
 #[test]
+fn a_cited_games_result_does_not_end_the_analysis() {
+    let cited = |after: &str| {
+        let lines = [(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5"), (34.0, after), (48.0, "B) 3...Nf6 4.O-O")];
+        read_around(&lines, &[])
+    };
+    for after in ["A) 3...a6 4.Ba4 1-0 Smith-Jones, London 2010;", "A) 3...a6 4.Ba4 1-0 Van Foreest\u{2013}Jones, London 2010;"] {
+        let doc = cited(after);
+        assert_eq!(doc.games.len(), 1);
+        assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 3... a6 (3... Nf6 4. O-O) 4. Ba4 *", "the result was the other game's");
+    }
+    // With nothing after it, the result stays the game's.
+    let doc = read_around(&[(20.0, "1.e4 e5 2.Nf3 Nc6 1-0 Smith-Jones, London 2010")], &[]);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 1-0");
+    for (rest, cites) in [
+        ("Hou Yifan-Ilincic, Budapest", true),
+        ("Smith-Jones", true),
+        ("White-", false),
+        ("A well-known trap", false),
+        ("White wins by A-B", false),
+        ("-", false),
+        ("", false),
+    ] {
+        assert_eq!(games::cites_players(rest), cites, "{rest}");
+    }
+}
+
+#[test]
+fn the_text_after_the_result_still_speaks_of_the_game() {
+    let lines = [(20.0, "1.e4 e5 2.Nf3 Nc6 1-0"), (34.0, "Because of 3.Bb5 a6 or even 2...d6 3.d4"), (48.0, "1.d4 d5 2.c4")];
+    let doc = read_around(&lines, &[]);
+    assert_eq!(doc.games.len(), 2);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4) 3. Bb5 a6 1-0", "the result is its own");
+    assert_eq!(bare(&doc, 1), "1. d4 d5 2. c4 *");
+    // The next game may begin as the last did.
+    assert_eq!(read_around(&[(20.0, "1.e4 e5 1-0 1.e4 e5 0-1")], &[]).games.len(), 2);
+    // Moves of another place, or that do not go on as printed, are not its.
+    for other in ["7.Rd1 h6", "3.Bb5 Bxb5"] {
+        let doc = build_page(&input(0, &page_text(vec![line(20.0, "1.e4 e5 2.Nf3 Nc6 1-0"), line(34.0, other)]), &[], &[], &[]));
+        assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 1-0", "{other}");
+        assert!(moves(&doc.pages[0]).iter().skip(4).all(|(_, s)| *s == MoveStatus::Unchecked), "{other}");
+    }
+}
+
+#[test]
 fn the_moves_that_follow_tell_which_piece_was_misread() {
     // 3.Kb5 is no move: the bishop's is the only one to b5, and the moves after it play.
     let (doc, _) = read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4 Nf6 5.Nc3", true);

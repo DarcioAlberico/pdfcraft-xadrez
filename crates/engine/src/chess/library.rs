@@ -66,7 +66,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// second reading of a diagram mends the first. 4: a running head with moves in it begins no game,
 /// and the next moves in bold tell the line over a comment. 5: the moves after an illegal move of a
 /// scan tell which piece it was, and a lost line goes on where the next number says.
-pub const KEY_VERSION: u32 = 5;
+/// 6: a cited game's result does not end the analysis, and the text after a game's own result
+/// still speaks of it.
+pub const KEY_VERSION: u32 = 6;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 
