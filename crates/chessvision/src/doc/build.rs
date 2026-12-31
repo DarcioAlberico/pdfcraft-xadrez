@@ -1196,6 +1196,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
     let skipped = heads.page(blocks);
     let mut headers = assign_roles(blocks);
     let bold = bold_moves(blocks, &skipped);
+    let printed = printed_moves(blocks, &skipped);
     // The number that ended the paragraph before, for the move that starts the next.
     let mut left: Option<MoveNumber> = None;
     for (bi, block) in blocks.iter_mut().enumerate() {
@@ -1263,6 +1264,10 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                             }
                         }
                         walker.look_ahead(ahead, implied_number(inlines, k));
+                        if m.number.is_some() {
+                            let at = printed.iter().position(|(place, _)| *place == (bi, k));
+                            walker.look_past(at.and_then(|at| printed.get(at..)).map(line_after).unwrap_or_default());
+                        }
                     }
                     // Anything but space before the move, and the number is not its own.
                     let number =
@@ -1415,6 +1420,133 @@ fn bold_line(moves: &[BoldMove]) -> Vec<San> {
     }
     out
 }
+
+/// What a page prints between its moves, and the moves, for the line a move goes on in.
+enum Printed {
+    /// A move: its number, its SAN as read (empty with its rank not settled yet) and its weight.
+    Move { number: Option<MoveNumber>, san: String, bold: bool },
+    /// Words: how many brackets they close of those opened before them, then how many they open, and
+    /// whether they leave a sentence open (`when`, `and now`).
+    Words { closed: usize, opened: usize, hanging: bool },
+    /// A paragraph's start.
+    Paragraph,
+    /// A heading: no line goes on past it.
+    Heading,
+}
+
+/// The page's moves and what is between them, in the text's order, its running heads (`skipped`)
+/// and furniture passed over: each with its block and its place in it.
+fn printed_moves(blocks: &[Block], skipped: &[usize]) -> Vec<((usize, usize), Printed)> {
+    let mut out = Vec::new();
+    for (bi, block) in blocks.iter().enumerate().filter(|(bi, b)| !skipped.contains(bi) && b.role().is_none_or(|r| r.is_content())) {
+        let inlines = match block {
+            Block::Paragraph { inlines, .. } => inlines,
+            Block::Heading { .. } => {
+                out.push(((bi, usize::MAX), Printed::Heading));
+                continue;
+            }
+            Block::Diagram(_) => continue,
+        };
+        out.push(((bi, usize::MAX), Printed::Paragraph));
+        for (k, inline) in inlines.iter().enumerate() {
+            let item = match inline {
+                Inline::Move(m) => {
+                    let san = if is_unsettled(&m.text) { String::new() } else { m.read_san().to_owned() };
+                    Printed::Move { number: m.number, san, bold: m.bold }
+                }
+                Inline::Text { text, .. } | Inline::Link { text, .. } if !text.trim().is_empty() => {
+                    let (mut closed, mut opened) = (0usize, 0usize);
+                    for c in text.chars() {
+                        match c {
+                            '(' | '[' => opened = opened.saturating_add(1),
+                            ')' | ']' if opened > 0 => opened = opened.saturating_sub(1),
+                            ')' | ']' => closed = closed.saturating_add(1),
+                            _ => {}
+                        }
+                    }
+                    Printed::Words { closed, opened, hanging: text.trim_end().ends_with(|c: char| c.is_alphabetic() || matches!(c, ',' | ':')) }
+                }
+                _ => continue,
+            };
+            out.push(((bi, k), item));
+        }
+    }
+    out
+}
+
+/// The next moves of the line the numbered move `printed` begins with, past the words, brackets
+/// and paragraphs between them: each printed right after the one before it, or with the number
+/// that follows its. A paragraph that starts with an earlier number is an alternative's and is
+/// passed over, unless it breaks off in a sentence the next move goes on with; any other number ends the
+/// line, and so do a heading and the end of the bracket the move is in.
+fn line_after(printed: &[((usize, usize), Printed)]) -> Vec<San> {
+    let mut out = Vec::new();
+    let Some((_, Printed::Move { number: Some(first), bold: weight, .. })) = printed.first() else { return out };
+    let (mut at, mut depth) = (*first, 0usize);
+    // Nothing but signs since the last move; no move yet in the paragraph.
+    let (mut close, mut starts) = (true, false);
+    // The last move of the paragraph being passed over, or of the one just passed over that broke
+    // off in a sentence.
+    let (mut aside, mut passed): (Option<MoveNumber>, Option<MoveNumber>) = (None, None);
+    let mut broken = false;
+    for (_, item) in printed.iter().skip(1).take(MAX_LINE_ITEMS) {
+        match item {
+            Printed::Heading => break,
+            Printed::Paragraph if depth > 0 => break,
+            Printed::Paragraph => {
+                passed = aside.take().filter(|_| broken).or(passed);
+                (close, starts) = (false, true);
+            }
+            Printed::Words { closed, opened, hanging } => {
+                broken = *hanging;
+                let Some(left) = depth.checked_sub(*closed) else { break };
+                depth = left.saturating_add(*opened);
+                close = false;
+            }
+            Printed::Move { .. } if depth > 0 => {}
+            Printed::Move { number, .. } if aside.is_some() => {
+                aside = number.or_else(|| aside.filter(|_| close).and_then(move_after)).or(aside);
+                (close, broken) = (true, false);
+            }
+            Printed::Move { bold, .. } if bold != weight => {
+                if *bold {
+                    break;
+                }
+                close = false;
+            }
+            Printed::Move { number, san, .. } => {
+                let Some(next) = move_after(at) else { break };
+                match number {
+                    Some(n) if *n == next && passed.and_then(move_after) != Some(next) => {}
+                    None if close => {}
+                    // A square or a move only spoken of.
+                    None => continue,
+                    Some(n) if starts && ply_of(*n) < ply_of(next) => {
+                        (aside, close, broken) = (Some(*n), true, false);
+                        continue;
+                    }
+                    Some(_) => break,
+                }
+                let Ok(san) = San::read(san, Lang::En) else { break };
+                out.push(san);
+                if out.len() >= MAX_AHEAD {
+                    break;
+                }
+                (at, close, starts, passed) = (next, true, false, None);
+            }
+        }
+    }
+    out
+}
+
+/// The number of the move after the one numbered `n`.
+fn move_after(n: MoveNumber) -> Option<MoveNumber> {
+    let number = if n.black { n.number.checked_add(1)? } else { n.number };
+    Some(MoveNumber { number, black: !n.black })
+}
+
+/// The most items ([`Printed`]) looked at after a move for its line ([`line_after`]).
+const MAX_LINE_ITEMS: usize = 200;
 
 /// Move `m`'s walk part as before any walk (plan A9-L0a): unchecked, its SAN as read, no position
 /// or node, its flags the reader's and then the link's it had (the link's own, which only linking

@@ -84,8 +84,10 @@ pub const FORMAT_VERSION: u32 = 1;
 /// whose `/ToUnicode` ranges overlap are read, which were left out (`4 .fxg3`), so moves appear
 /// where there was text. 5: a castling cut between two lines (`10.0-0-` `0`) is a move. 6: so is one whose
 /// number ends in a comma or nothing (`4,0-0`, `3♔xd5`). 7: so is one an old OCR layer split
-/// (`21 .Rd7`, `Rxc l`) or whose rank it set as an `S` (`RgS`), settled by the position.
-pub const READER_VERSION: u32 = 7;
+/// (`21 .Rd7`, `Rxc l`) or whose rank it set as an `S` (`RgS`), settled by the position. 8: and one
+/// whose piece it set apart from its square or whose dots it cut (`28...K h8`), or with an `l` for
+/// a 1 in its number or square (`l7.`, `Rdl`).
+pub const READER_VERSION: u32 = 8;
 
 /// Largest JSON text [`ChessDoc::from_json`] reads.
 pub const MAX_JSON_BYTES: usize = 64 << 20;

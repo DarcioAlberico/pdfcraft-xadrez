@@ -633,6 +633,37 @@ fn a_move_far_ahead_tells_the_line_when_all_of_them_play_there() {
     assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4 (3. d4 exd4 4. Nxd4 Nf6 5. Nc3 Be7 6. Be2)) 3. Bb5 a6 *");
 }
 
+/// Past words, brackets and other lines' paragraphs too, by the numbers: opening books print a line a
+/// move or two at a time (Jones, Coffeehouse Repertoire).
+#[test]
+fn the_line_past_words_brackets_and_paragraphs_tells_where_a_move_goes() {
+    let read = |then: &[&str]| {
+        let mut lines = vec![(20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6"), (60.0, "2...d6 3.Bc4")];
+        lines.extend(then.iter().zip([100.0, 140.0, 180.0]).map(|(text, y)| (y, *text)));
+        // A black move's number is written again after a comment: which moves have one is not looked at.
+        let line = bare(&build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[], &[], &[])), 0);
+        line.replace(" 3... ", " ").replace(" 4... ", " ")
+    };
+    let knight = "1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4) 3. Bb5 (3. d4 Nxd4 4. Nxd4 exd4) a6 *";
+    assert_eq!(read(&["Or 3.d4 runs into 3...Nxd4 and then 4.Nxd4 exd4"]), knight);
+    assert_eq!(read(&["Or 3.d4 when", "3...Nxd4 4.Nxd4 is met by 4...exd4"]), knight);
+    let bracket = read(&["Or 3.d4 (or 3.c3 too) 3...Nxd4 4.Nxd4 exd4"]);
+    assert!(bracket.contains("3. Bb5 (3. d4 Nxd4 4. Nxd4 exd4)"), "{bracket}");
+    // A paragraph of another line, from an earlier number, is passed over.
+    let aside = read(&["Or 3.d4 now", "3.c3 Nf6 4.d3", "3...exd4 4.Nxd4 Nxd4"]);
+    assert!(aside.contains("3. Bb5 (3. d4 exd4 4. Nxd4 Nxd4)"), "{aside}");
+    // `3.d4 now` breaks off: what follows may be its, and is no evidence of `3.Bc4`'s place.
+    let broken = read(&["Or 3.d4 now", "3.c3 Nf6 4.d3", "3...Nd4 4.Nxd4 exd4"]);
+    assert!(broken.contains("(2... d6 3. Bc4"), "{broken}");
+    // One that no place plays whole, or a line of two moves, may be chance: the line read last keeps it.
+    for then in ["Or 3.d4 runs into 3...Nxd4 and then 4.Nxd4 Qa1", "Or 3.d4 runs into 3...Nxd4 and then 4.c3"] {
+        assert!(read(&[then]).starts_with("1. e4 e5 2. Nf3 Nc6 (2... d6 3. Bc4 (3. d4"), "{}", read(&[then]));
+    }
+    // Another line's number ends it: `3...Nxd4` is of the move after it.
+    let ends = read(&["Or 3.d4 but not 2.f4 as in 3...Nxd4 4.Nxd4 exd4"]);
+    assert!(ends.contains("(3. d4)") && ends.contains("2... d6 3. Bc4 (3. d4"), "{ends}");
+}
+
 #[test]
 fn a_number_that_ends_a_paragraph_is_the_next_ones_first_moves() {
     // Without it `d6` is Black's fourth move, after `4.O-O`.
@@ -1054,6 +1085,23 @@ fn texts_after_two_diagrams_find_their_own() {
     let doc = build_page(&input(0, &page_text(vec![line(380.0, "1.Rh6+ Kd5")]), &diagrams, &[], &[]));
     assert_eq!(doc.games[0].origin, GameOrigin::Diagram { page: 0, diagram: 1, accepted: true });
     assert!(doc.games[0].flags.is_empty());
+}
+
+/// A book can print another position's diagram in a line (the page before's again): the first move
+/// after it is legal there, and those after it play only in the game.
+#[test]
+fn a_game_goes_on_past_a_diagram_its_moves_do_not_play_from() {
+    let game = (20.0, "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6");
+    let doc = read_around(&[game, (230.0, "3...Nf6 4.O-O Be7 5.Re1")], &[PHILIDOR]);
+    assert_eq!(doc.games.len(), 1);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 (3... Nf6 4. O-O Be7 5. Re1) *");
+    assert!(doc.games[0].flags.iter().any(|f| f.flag == ReviewFlag::ContinuedPastDiagram { page: 0, diagram: 0 }));
+    // Moves that play from the diagram too are its own.
+    assert_eq!(read_around(&[game, (230.0, "3...Nf6 4.Nc3 Be7")], &[PHILIDOR]).games.len(), 2);
+    // A later move of the line starts nothing from it, though it could.
+    let (rook, no_rook) = ("8/8/4k3/8/8/4K3/r7/7R w - - 0 1", "8/8/4k3/8/8/4K3/8/7R w - - 0 1");
+    let doc = read_around(&[(230.0, "1.Rh6+ Kd5"), (500.0, "1.Rh5 Ra3+ 2.Kf4 Ra4+"), (530.0, "1.Rh4 Ra3+")], &[rook, no_rook]);
+    assert_eq!(doc.games.len(), 1);
 }
 
 /// A game goes on past a diagram of the position it reached, the book reprinting it on the next
@@ -3411,7 +3459,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 7, "a move an old OCR layer split, or whose rank it set as an S, is a move");
+    assert_eq!(READER_VERSION, 8, "a move whose piece an old OCR layer set apart, or with an l for a 1, is a move");
 }
 
 proptest! {
