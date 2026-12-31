@@ -34,6 +34,7 @@ mod generated;
 mod glyph_simulator;
 pub(crate) mod outline;
 mod standard_font;
+mod to_unicode;
 mod true_type;
 mod type1;
 pub(crate) mod type3;
@@ -938,6 +939,8 @@ pub(crate) fn read_to_unicode(dict: &Dict<'_>, cmap_resolver: &CMapResolverFn) -
         })
         .and_then(|data| {
             let cmap_resolver = cmap_resolver.clone();
+            // PdfCraft patch: see the module.
+            let data = to_unicode::without_overlaps(data);
             CMap::parse(&data, move |name| (cmap_resolver)(name))
         })
 }
