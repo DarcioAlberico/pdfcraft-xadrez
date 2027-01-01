@@ -1452,6 +1452,26 @@ fn place_for(score: &GameScore, number: MoveNumber, san: &San, bold: bool, ahead
     best.map(|(_, at)| at)
 }
 
+/// The place before `san`, numbered `number`, in the main line of `score`, when that is the move the
+/// line plays there: a summary speaks of the game's own moves (`In the game, after 6.♕b3`).
+#[expect(clippy::option_option, reason = "the start of the game is a place too")]
+fn own_move(score: &GameScore, number: MoveNumber, san: &San) -> Option<Option<usize>> {
+    if number.number < MIN_RECALLED {
+        return None;
+    }
+    let ply = ply_of(number);
+    let mut at = None;
+    for node in score.mainline() {
+        if score.next_ply(at) == Some(ply) {
+            let board = score.board_after(at)?;
+            let played = score.nodes.get(node)?.san.as_str();
+            return san.to_move(&board).ok().and_then(|mv| San::from_move(&board, mv).ok()).is_some_and(|s| s.to_english() == played).then_some(at);
+        }
+        at = Some(node);
+    }
+    None
+}
+
 /// Whether the main line takes `san`, numbered `number`, while the reading is elsewhere in the
 /// game (one line open, not at the main line's last move): the move cannot be played where the
 /// reading is, or only as an alternative to a move of that line (its number is earlier than the
@@ -1656,6 +1676,11 @@ const MIN_AHEAD: usize = 2;
 /// text only quotes ([`Open::overtaken_by`]). A longer one is a game of its own: moves of the one
 /// before it are likelier of the new game's lines.
 const MAX_QUOTED: usize = 8;
+/// The same when the move that goes back is one of that game's own main line, number and all
+/// ([`own_move`]).
+const MAX_RECALLED: usize = 16;
+/// The first move number that says a move is a game's own: before it, games share their moves.
+const MIN_RECALLED: u16 = 4;
 /// The most moves a line is looked for among ([`place_for`]).
 const MAX_LOOKED_BACK: usize = 2_000;
 /// The most line labels kept at once.
@@ -2307,7 +2332,14 @@ impl Walker {
         let in_open = self.open.as_ref().and_then(|o| self.games.get(o.game)).is_some_and(|g| place_for(&g.score, n, san, bold, ahead, 0).is_some());
         // Where in `open` the move goes on from, and whether the diagram waiting shows it.
         let takes = |open: &Open| -> Option<(Option<usize>, bool)> {
-            if open.overtaken_by.is_some_and(|by| self.games.get(by).is_none_or(|g| g.score.nodes.len() > MAX_QUOTED)) {
+            let quoted = |most: usize| open.overtaken_by.is_none_or(|by| self.games.get(by).is_some_and(|g| g.score.nodes.len() <= most));
+            if (open.ended || open.overtaken_by.is_some())
+                && quoted(MAX_RECALLED)
+                && let Some(at) = own_move(&self.games.get(open.game)?.score, n, san)
+            {
+                return Some((at, false));
+            }
+            if !quoted(MAX_QUOTED) {
                 return None;
             }
             let score = &self.games.get(open.game)?.score;
