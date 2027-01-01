@@ -110,6 +110,20 @@ pub(crate) fn normalize_symbols(word: &[Cell]) -> Vec<Cell> {
     out.into_iter().map(|c| Cell { bold, ..Cell::new(c, rect) }).collect()
 }
 
+/// A word with the sign of a capture an OCR read as a capital letter set small (`KXf7`, `QXh8`,
+/// `eXd5`): an `X` between a piece, a file or a rank and a square.
+pub(crate) fn small_captures(mut word: Vec<Cell>) -> Vec<Cell> {
+    let at = word.windows(4).position(|w| {
+        matches!(w, [from, sign, file, rank]
+            if sign.ch == 'X' && matches!(file.ch, 'a'..='h') && matches!(rank.ch, '1'..='8')
+                && (from.ch.is_ascii_uppercase() || matches!(from.ch, 'a'..='h' | '1'..='8') || figurine_piece(from.ch).is_some()))
+    });
+    if let Some(sign) = at.and_then(|k| word.get_mut(k.saturating_add(1))) {
+        sign.ch = 'x';
+    }
+    word
+}
+
 /// Whether a word is a row of three or more `=`, `-` or `*` (`=====`, `---`, `* * *` cut into
 /// words aside): a rule or a break set in text, which is prose, not assessments (`=====` was read
 /// as `$144 $144 $10`; plan A9-L7, A2-12).

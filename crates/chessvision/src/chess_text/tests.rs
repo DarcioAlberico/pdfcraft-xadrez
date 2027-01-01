@@ -215,6 +215,15 @@ fn a_few_signs_for_a_piece_make_the_layer_poor() {
     assert!(!poor("10.Nd5 (±) 11.e4 a4-a5 12.(e4) 13.-e5 14.1-0 15.+f7"));
 }
 
+/// An OCR reads the sign of a capture as a capital letter where the font's has its height.
+#[test]
+fn a_capital_x_before_a_square_is_a_capture() {
+    let read = Page::new().text("25.NXf7 KXf7 26.eXd5 RaXd8 XXb2 XIV Xa3").read(Some(Lang::En));
+    let sans: Vec<String> =
+        read.lines[0].spans.iter().filter_map(|s| if let ChessRun::Move { san, .. } = &s.run { Some(san.to_english()) } else { None }).collect();
+    assert_eq!(sans, ["Nxf7", "Kxf7", "exd5", "Raxd8"]);
+}
+
 /// A letter where the rank goes is an OCR's: two such moves, and the page is read again. Words
 /// (`Nel`, `Bel`), names and the moves of a book's own program are not.
 #[test]

@@ -1043,19 +1043,24 @@ fn a_summary_goes_back_to_the_games_own_move() {
 }
 
 /// The side told by a move number near a diagram gives way to the first move's own number, where
-/// the words' or the position's does not.
+/// the words' or the position's does not; nor where the text speaks of another choice for the move
+/// that led to the diagram (`Black should have played 41...`), and the line goes on in bold.
 #[test]
 fn the_first_moves_number_corrects_a_side_told_by_a_number() {
-    let fen = "8/8/4k3/8/8/4K3/r7/7R w - - 0 42";
-    let text = page_text(vec![line(230.0, "41...Ra3+ 42.Kd4 Rh3")]);
-    let start = |source: SideSource| {
+    let start = |source: SideSource, number: u32, played: &str| {
+        let fen = &format!("8/8/4k3/8/8/4K3/r7/7R w - - 0 {number}");
+        let text = page_text(vec![line(230.0, played)]);
         let mut read = reading(0, 60.0, fen, true, false);
         read.outcome.as_mut().unwrap().side.source = source;
         let doc = build_page(&input(0, &text, &[read], &[], &[]));
         (doc.games[0].score.start_fen.clone().unwrap(), moves(&doc.pages[0])[0].1)
     };
-    assert_eq!(start(SideSource::MoveNumber), ("8/8/4k3/8/8/4K3/r7/7R b - - 0 41".to_owned(), MoveStatus::Valid));
-    assert_eq!(start(SideSource::Text).1, MoveStatus::Illegal);
+    let black = ("8/8/4k3/8/8/4K3/r7/7R b - - 0 41".to_owned(), MoveStatus::Valid);
+    assert_eq!(start(SideSource::MoveNumber, 42, "*41...Ra3+ 42.Kd4 Rh3"), black);
+    assert_eq!(start(SideSource::MoveNumber, 45, "41...Ra3+ 42.Kd4 Rh3"), black);
+    assert_eq!(start(SideSource::MoveNumber, 42, "41...Ra3+ 42.Kd4 Rh3"), black);
+    assert_eq!(start(SideSource::MoveNumber, 42, "41...Ra3+ *42.Rh6+ Kd5").1, MoveStatus::Illegal);
+    assert_eq!(start(SideSource::Text, 42, "*41...Ra3+ 42.Kd4 Rh3").1, MoveStatus::Illegal);
 }
 
 /// After a diagram whose moves do not fit it, a `1.` the initial position takes starts a game.

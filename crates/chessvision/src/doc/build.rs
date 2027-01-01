@@ -1246,6 +1246,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
     let mut headers = assign_roles(blocks);
     let bold = bold_moves(blocks, &skipped);
     let printed = printed_moves(blocks, &skipped);
+    let spoken_before: Vec<bool> = (0..blocks.len()).map(|bi| speaks_of_the_move_before(blocks, bi)).collect();
     // The number that ended the paragraph before, for the move that starts the next.
     let mut left: Option<MoveNumber> = None;
     for (bi, block) in blocks.iter_mut().enumerate() {
@@ -1277,7 +1278,8 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                     page,
                     diagram: d.number,
                     puzzle: d.puzzle,
-                    side_assumed: confirmed.is_none() && r.is_some_and(|r| r.side_open()),
+                    side_assumed: confirmed.is_none()
+                        && r.is_some_and(|r| r.side_assumed() || (r.side_open() && !spoken_before.get(bi).copied().unwrap_or(false))),
                     fen: confirmed.or_else(|| d.told_by_moves().and_then(|f| pdfcraft_chess::fen::Fen::parse(f).ok())).or_else(read),
                     accepted: r.is_some_and(|r| r.accepted),
                 });
@@ -1669,6 +1671,21 @@ fn unwalked(m: &mut MoveInline) {
     m.status = MoveStatus::Unchecked;
     m.fen = None;
     m.game = None;
+}
+
+/// Whether the first move printed after the diagram of block `bi` is another choice for the very move
+/// that led to it (`Black should have played 14...Bb7` under a diagram where White plays move 15):
+/// it is numbered just before the diagram's own move, which the line in bold then goes on with.
+fn speaks_of_the_move_before(blocks: &[Block], bi: usize) -> bool {
+    let Some(Block::Diagram(d)) = blocks.get(bi) else { return false };
+    let Some(fen) = d.reading.as_ref().and_then(|r| pdfcraft_chess::fen::Fen::parse(&r.fen).ok()) else { return false };
+    let black = fen.side() == Some(pdfcraft_chess::placement::Color::Black);
+    let Ok(number) = fen.fullmove_number().try_into() else { return false };
+    let own = ply_of(MoveNumber { number, black });
+    let after = blocks.iter().skip(bi.saturating_add(1)).take_while(|b| !matches!(b, Block::Diagram(_)));
+    let mut moves = after.flat_map(Block::inlines).filter_map(|i| if let Inline::Move(m) = i { Some(m) } else { None });
+    let first = moves.next().filter(|m| !m.bold).and_then(|m| m.number);
+    first.is_some_and(|n| ply_of(n).saturating_add(1) == own) && moves.find(|m| m.bold).and_then(|m| m.number).is_some_and(|n| ply_of(n) == own)
 }
 
 /// The fewest squares named one after another that are a list ([`squares_listed`]).
