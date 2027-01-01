@@ -1472,6 +1472,11 @@ fn own_move(score: &GameScore, number: MoveNumber, san: &San) -> Option<Option<u
     None
 }
 
+/// Whether `score` has a place for a move numbered `number`, whatever the move.
+fn numbers_reach(score: &GameScore, number: MoveNumber) -> bool {
+    (0..score.nodes.len()).map(Some).chain([None]).any(|at| score.next_ply(at) == Some(ply_of(number)))
+}
+
 /// Whether the main line takes `san`, numbered `number`, while the reading is elsewhere in the
 /// game (one line open, not at the main line's last move): the move cannot be played where the
 /// reading is, or only as an alternative to a move of that line (its number is earlier than the
@@ -2330,6 +2335,10 @@ impl Walker {
         // A label inside a bracket is one of that variation's ([`rule_separator`]).
         let label = label.filter(|_| self.open.is_none() || self.main_level());
         let in_open = self.open.as_ref().and_then(|o| self.games.get(o.game)).is_some_and(|g| place_for(&g.score, n, san, bold, ahead, 0).is_some());
+        // The open game has no move of that number: for the game read just before it, one move after
+        // this one is evidence enough, unless an OCR may have misread them.
+        let out_of_reach = self.open.as_ref().and_then(|o| self.games.get(o.game)).is_some_and(|g| !numbers_reach(&g.score, n));
+        let last = self.parked.last().filter(|_| out_of_reach && !self.ocr).map(|open| open.game);
         // Where in `open` the move goes on from, and whether the diagram waiting shows it.
         let takes = |open: &Open| -> Option<(Option<usize>, bool)> {
             let quoted = |most: usize| open.overtaken_by.is_none_or(|by| self.games.get(by).is_some_and(|g| g.score.nodes.len() <= most));
@@ -2363,7 +2372,7 @@ impl Walker {
                 return Some((open.bold_tip, false));
             }
             // The moves right after it say that game is the one meant, and no place in the open one.
-            if in_open || ahead.len() < MIN_AHEAD {
+            if in_open || ahead.len() < if last == Some(open.game) { 1 } else { MIN_AHEAD } {
                 return None;
             }
             place_for(score, n, san, bold, ahead, ahead.len()).map(|at| (at, false))
@@ -2948,12 +2957,13 @@ impl Walker {
         }
         // A new `1.` after a game from the initial position has moved on is a new game. So is a
         // `1.` that a game from a later move's diagram cannot play and the initial position can:
-        // a game collection's next game, after the diagrams of the last one.
+        // a game collection's next game, after the diagrams of the last one, though no move after
+        // the diagram was played from it.
         let first = MoveNumber { number: 1, black: false };
         if number == Some(first)
             && let Some(open) = &self.open
             && let [main] = open.lines.as_slice()
-            && main.moved
+            && (main.moved || main.skipped > 0)
             && let Some(game) = self.games.get(open.game)
             && (game.origin == GameOrigin::Initial
                 || (game.score.start_ply().is_some_and(|p| p > ply_of(first).saturating_add(1))

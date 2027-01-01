@@ -170,6 +170,8 @@ fn read(page: &PageText, lang_hint: Option<Lang>, selection: Option<Lang>) -> Ch
             mapper.stats.garbled = mapper.stats.garbled.saturating_add(1);
         } else if quality::is_h_rook(&chars) {
             mapper.stats.h_rooks = mapper.stats.h_rooks.saturating_add(1);
+        } else if quality::is_ocr_rank(&chars) {
+            mapper.stats.ocr_ranks = mapper.stats.ocr_ranks.saturating_add(1);
         }
     }
     // 3. The language.

@@ -1042,6 +1042,49 @@ fn a_summary_goes_back_to_the_games_own_move() {
     assert_ne!(last(&long, "4.Ba4"), MoveStatus::Valid);
 }
 
+/// The side told by a move number near a diagram gives way to the first move's own number, where
+/// the words' or the position's does not.
+#[test]
+fn the_first_moves_number_corrects_a_side_told_by_a_number() {
+    let fen = "8/8/4k3/8/8/4K3/r7/7R w - - 0 42";
+    let text = page_text(vec![line(230.0, "41...Ra3+ 42.Kd4 Rh3")]);
+    let start = |source: SideSource| {
+        let mut read = reading(0, 60.0, fen, true, false);
+        read.outcome.as_mut().unwrap().side.source = source;
+        let doc = build_page(&input(0, &text, &[read], &[], &[]));
+        (doc.games[0].score.start_fen.clone().unwrap(), moves(&doc.pages[0])[0].1)
+    };
+    assert_eq!(start(SideSource::MoveNumber), ("8/8/4k3/8/8/4K3/r7/7R b - - 0 41".to_owned(), MoveStatus::Valid));
+    assert_eq!(start(SideSource::Text).1, MoveStatus::Illegal);
+}
+
+/// After a diagram whose moves do not fit it, a `1.` the initial position takes starts a game.
+#[test]
+fn a_first_move_starts_a_game_after_a_diagrams_lost_moves() {
+    let text = page_text(vec![line(230.0, "Here 10.Nc4 is important. 1.e4 e5 2.Nf3 Nc6")]);
+    let doc = build_page(&input(0, &text, &[reading(0, 60.0, PHILIDOR, true, true)], &[], &[]));
+    let statuses: Vec<MoveStatus> = moves(&doc.pages[0]).iter().map(|(_, s)| *s).collect();
+    assert_ne!(statuses[0], MoveStatus::Valid);
+    assert_eq!(statuses[1..], [MoveStatus::Valid; 4]);
+}
+
+/// The open game has no move of the number printed: the text is back in the game before it, and
+/// the one move after it is enough to say so. Not where an OCR read the page, nor with no move.
+#[test]
+fn a_number_out_of_reach_goes_back_to_the_game_before() {
+    let game = "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 5.O-O Be7 6.Re1 b5";
+    let last = |text: &str, ocr: bool| {
+        let page = page_text(vec![line(60.0, game), line(100.0, text)]);
+        let input = PageInput { ocr, ..input(0, &page, &[], &[], &[]) };
+        moves(&build_page(&input).pages[0]).last().cloned().unwrap().1
+    };
+    let text = "White seldom plays 1.d4 d5 here. An alternative is 6.d3 d6";
+    assert_eq!(last(text, false), MoveStatus::Valid);
+    assert_ne!(last(text, true), MoveStatus::Valid);
+    assert_ne!(last("White seldom plays 1.d4 d5 here. An alternative is 6.d3", false), MoveStatus::Valid);
+    assert_ne!(last("White seldom plays 1.d4 d5 here. An alternative is 6.d3 Ke7", false), MoveStatus::Valid);
+}
+
 /// Squares named one after another are where the pieces stand, not moves: none is judged, and the
 /// game around them goes on.
 #[test]
@@ -3686,7 +3729,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 9, "a move whose signs a scan misread, or glued to the word beside it, is a move");
+    assert_eq!(READER_VERSION, 10, "a page whose layer an old OCR set is read with chess OCR");
 }
 
 proptest! {

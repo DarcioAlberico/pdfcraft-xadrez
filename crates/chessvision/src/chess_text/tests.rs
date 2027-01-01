@@ -215,6 +215,20 @@ fn a_few_signs_for_a_piece_make_the_layer_poor() {
     assert!(!poor("10.Nd5 (±) 11.e4 a4-a5 12.(e4) 13.-e5 14.1-0 15.+f7"));
 }
 
+/// A letter where the rank goes is an OCR's: two such moves, and the page is read again. Words
+/// (`Nel`, `Bel`), names and the moves of a book's own program are not.
+#[test]
+fn letters_for_ranks_make_the_layer_poor() {
+    let poor = |text: &str| matches!(Page::new().text(text).read(Some(Lang::En)).quality, TextQuality::Poor { .. });
+    assert!(poor("24.Kfl Qe5 and then KfS wins"));
+    assert!(poor("32...RfB (33.Rael) wins"));
+    assert!(poor("18.Nxfi Rbxel+ wins"));
+    assert!(poor("18.Nx\u{FB01} ReI wins"));
+    assert!(!poor("24.Kfl Qe5 25.Kg2 wins"));
+    assert!(!poor("Nel 1990 Bel e Kal, Rbel; 24.Kf1 Qe8 25.Rael"));
+    assert!(!poor("24.Kf1 Qe8 25.Rae1 Nxf1 B, S and Bell"));
+}
+
 /// Books (and OCR, which reads it as a cross) print check as `†` and mate as `‡`.
 #[test]
 fn a_dagger_after_a_move_is_check() {

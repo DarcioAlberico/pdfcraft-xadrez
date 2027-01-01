@@ -78,7 +78,10 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// among the solutions names its exercise, and an old OCR's layer is read as an OCR's.
 /// 13: a summary goes back to a move of the game it speaks of, a list of squares is no moves, and
 /// `47.3)` names exercise 3 of set 47.
-pub const KEY_VERSION: u32 = 13;
+/// 14: the first move's number corrects a side told by a number near the diagram, a `1.` starts a
+/// game after a diagram's moves that did not fit it, and one move tells the text went back to the
+/// game before a quoted opening or a diagram when the open one has no such number.
+pub const KEY_VERSION: u32 = 14;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 

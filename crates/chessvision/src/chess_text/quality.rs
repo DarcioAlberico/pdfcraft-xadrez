@@ -17,7 +17,8 @@
 //!    `®f7`, `^d5`), or a few signs for one figurine (`<£>c5`, `4>g6`): an earlier OCR program's
 //!    invisible layer over a scanned book, which read the figurines as whatever symbol looked
 //!    closest. Beside [`MIN_SIGNS`] of them an `H` and a square (`Hf7`) is a rook lost the same way
-//!    ([`is_h_rook`]). The page is to be read again with chess OCR.
+//!    ([`is_h_rook`]). So do [`MIN_OCR_RANKS`] moves with a letter for the rank (`KfS`, `22.Rael`,
+//!    `Nxfi`), which no book's own program sets. The page is to be read again with chess OCR.
 //! 6. **Hidden OCR layer**: more than [`MAX_HIDDEN_RATIO`] of the glyphs are drawn invisibly
 //!    (`3 Tr`) on a page that is a picture. That is the layer FineReader, Acrobat or Tesseract
 //!    write over a scan, and a general OCR guesses at figurines and annotation symbols. The text
@@ -42,6 +43,10 @@ pub const MIN_GARBLED: usize = 3;
 /// The garbled piece words that make an `H` before a square a lost rook too. Alone it is a
 /// Hungarian knight.
 pub const MIN_SIGNS: usize = 2;
+
+/// The moves with a letter for the rank ([`is_ocr_rank`]) that show a page's layer to be an OCR's.
+/// One can be a typo.
+pub const MIN_OCR_RANKS: usize = 2;
 
 /// The most characters a lost figurine was read as (`<£>`, `£}`).
 const MAX_SIGN_CHARS: usize = 4;
@@ -99,6 +104,8 @@ pub(crate) struct GlyphStats {
     pub garbled: usize,
     /// Words that are an `H` and a square (`Hf7`), a rook's figurine when others are garbled.
     pub h_rooks: usize,
+    /// Words that are a move with a letter for its rank (`KfS`, `22.Rael`).
+    pub ocr_ranks: usize,
 }
 
 /// Whether a word is a stray symbol where a figurine belongs, then a square: `&xe5`, `®f7`,
@@ -127,6 +134,27 @@ pub(crate) fn is_h_rook(word: &[char]) -> bool {
     let from = matches!(rest, ['a'..='h' | '1'..='8', ..]).then(|| rest.get(1..)).flatten();
     let exact = |rest: &[char]| matches!(rest, ['x' | ':', 'a'..='h', '1'..='8', ..] | ['a'..='h', '1'..='8', ..]);
     exact(rest) || from.is_some_and(exact)
+}
+
+/// Whether a word is a piece's move with a letter for the rank: an `S` or a `B` for the 8
+/// (`KfS`, `RfB`), or an `I`, an `l` or an `i`, its ligature too, for the 1 (`ReI`, `22.Rael`,
+/// `Nxfi`). The last two need a move
+/// number or a capture, as `Nel` and `Bel` are words.
+pub(crate) fn is_ocr_rank(word: &[char]) -> bool {
+    let signs = after_number(word);
+    let numbered = signs.len() < word.len() && word.iter().any(char::is_ascii_digit);
+    let end = signs.iter().rposition(|c| !"+#!?,.;:)]".contains(*c)).map_or(0, |k| k.saturating_add(1));
+    let Some(['K' | 'Q' | 'R' | 'B' | 'N', rest @ ..]) = signs.get(..end) else { return false };
+    let (before, rank) = match rest {
+        [before @ .., '\u{FB01}'] => (before, 'i'),
+        [before @ .., 'a'..='h', rank] => (before, *rank),
+        _ => return false,
+    };
+    let (from, capture) = match before {
+        [from @ .., 'x'] => (from, true),
+        from => (from, false),
+    };
+    matches!(from, [] | ['a'..='h' | '1'..='8']) && (matches!(rank, 'S' | 'B' | 'I') || (matches!(rank, 'l' | 'i') && (numbered || capture)))
 }
 
 /// A word without its opening bracket or quote and its move number (`50.&xe5`).
@@ -168,7 +196,8 @@ pub(crate) fn verdict(stats: &GlyphStats) -> TextQuality {
         return TextQuality::Poor { reason: PoorReason::UnresolvedChessCodes { glyphs: stats.unresolved } };
     }
     let words = if stats.garbled >= MIN_SIGNS { stats.garbled.saturating_add(stats.h_rooks) } else { stats.garbled };
-    if words >= MIN_GARBLED {
+    let words = words.saturating_add(stats.ocr_ranks);
+    if words >= MIN_GARBLED || stats.ocr_ranks >= MIN_OCR_RANKS {
         return TextQuality::Poor { reason: PoorReason::GarbledPieces { words } };
     }
     TextQuality::Good
