@@ -959,6 +959,70 @@ fn a_later_position_of_the_game_is_no_other_reading_of_a_diagram() {
 }
 
 #[test]
+fn a_queen_read_as_the_lost_king_is_no_move() {
+    // The second print lost the king on e8 and read the queen on d8 as one: no piece moved there.
+    let right = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w - - 0 1";
+    let wrong = "r1bk1bnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w - - 0 1";
+    let doc = mended(&[(right, false), (wrong, false)], &["1.Nf3 d6", "1.Qh5 Qe7 2.Nf3 Nf6"]);
+    assert_eq!(board_told(&doc, 1), Some(vec!["d8kq".to_owned(), "e8.k".to_owned()]));
+}
+
+#[test]
+fn a_board_told_later_than_the_first_move_that_stops_is_found() {
+    // 1.Nc6 is a slip on any board; the line after it needs the queen.
+    let first = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 1";
+    let second = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBBK1NR w KQkq - 0 1";
+    let doc = mended(&[(first, false), (second, false)], &["1.Nf3 d6", "1.Nc6 or 1.Qh5 Nf6 2.Qxf7#"]);
+    assert_eq!(board_told(&doc, 1), Some(vec!["d1BQ".to_owned()]));
+}
+
+/// Two prints of a diagram read wrong on one square, each its own way: nearly all the moves tell
+/// the piece neither reading gives. So they do on a square the reading itself was not sure of.
+#[test]
+fn nearly_all_the_moves_tell_a_piece_no_reading_gives() {
+    let print = |d1: char| format!("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNB{d1}K1NR w KQkq - 0 1");
+    let (bishop, rook) = (print('B'), print('R'));
+    let line_of = "1.Qh5 g6 2.Qf3 Nf6 3.Qb3 Qe7 4.Nf3 Bg7";
+    let queen = Some(vec!["d1BQ".to_owned()]);
+    let twice = |after: &str| board_told(&mended(&[(&rook, false), (&bishop, false)], &["1.Nf3 d6", after]), 1);
+    assert_eq!(twice(line_of), queen);
+    // A few more moves played, and the rest not: another board may do as well.
+    assert_eq!(twice("1.Qh5 g6 2.Qf3 Nf6 3.Qb3 Qe7 4.Kd5 h6 5.Ke6 a6"), None);
+    assert_eq!(twice("1.Qh5 g6 2.Qf3 Nf6"), None);
+    // One print: the piece is told only on a square the model doubted.
+    let once = |unsure: bool| {
+        let mut r = reading(0, 60.0, &bishop, false, true);
+        if unsure && let Ok(p) = &mut r.outcome {
+            p.uncertain.push(pdfcraft_chess::recognize::Uncertain {
+                square: Square::parse("d1").unwrap(),
+                confidence: 0.4,
+                alternative: None,
+                alternative_confidence: 0.3,
+            });
+        }
+        board_told(&build_page(&input(0, &page_text(vec![line(230.0, line_of)]), &[r], &[], &[])), 0)
+    };
+    assert_eq!(once(true), queen);
+    assert_eq!(once(false), None);
+}
+
+/// A text layer that sets an `S` for a 5 was made by an OCR, and its file letters are as doubtful:
+/// 3.e3 after 1.e4 is 3.c3.
+#[test]
+fn a_page_with_misread_ranks_is_read_as_an_ocrs() {
+    let status = |misread: usize| {
+        let mut text = page_text(vec![line(230.0, "1.e4 e5 2.Nf3 Nc6 3.e3 d5 4.exd5 Qxd5")]);
+        let fives = text.lines[0].spans.iter_mut().filter_map(|s| match &mut s.run {
+            ChessRun::Move { text, .. } if text.ends_with("d5") => Some(text),
+            _ => None,
+        });
+        fives.take(misread).for_each(|t| *t = t.replace("d5", "dS"));
+        moves(&build_page(&input(0, &text, &[], &[], &[])).pages[0])[4].1
+    };
+    assert_eq!([0, 1, 2].map(status), [MoveStatus::Illegal, MoveStatus::Illegal, MoveStatus::Valid]);
+}
+
+#[test]
 fn a_label_says_its_group() {
     for (label, group) in [("A", ("(A)", true)), ("C", ("(A)", false)), ("a", ("(a)", true)), ("b", ("(a)", false))] {
         assert_eq!(games::label_group(label), group);
@@ -1751,6 +1815,42 @@ fn exercise_labels_link_solutions_to_diagrams() {
         doc.games.iter().map(|g| g.origin).collect::<Vec<_>>(),
         [GameOrigin::Diagram { page: 0, diagram: 1, accepted: true }, GameOrigin::Diagram { page: 0, diagram: 0, accepted: true }]
     );
+}
+
+/// A translation sets `Exemplo 1-2` over a solution in place of `Ex. 1-2`: under the heading of the
+/// solutions, with no diagram of their own, it names the exercise. Elsewhere an example is its own.
+#[test]
+fn an_examples_label_among_the_solutions_names_the_exercise() {
+    use crate::doc::build::is_solutions;
+    let rook = "8/8/4k3/8/8/4K3/r7/7R w - - 0 1";
+    let p0 = page_text(vec![line(215.0, "Exercício 1 ★△"), line(415.0, "Exercício 2 ★★△")]);
+    let d0 = [reading(0, 60.0, SCHOLAR, true, false), reading(1, 260.0, rook, true, false)];
+    let read = |title: &str, hint: bool| {
+        let p1 = page_text(vec![
+            line(60.0, title),
+            line(100.0, "Exemplo 1–2"),
+            line(160.0, "1.Rh6+ Kd5 2.Rh5+"),
+            line(200.0, "Exemplo 1"),
+            line(240.0, "3.Qh5 Nf6 4.Qxf7#"),
+        ]);
+        let heading = |top: f32| BlockHint { kind: HintKind::Heading { level: 2 }, rect: user_box(30.0, top - 5.0, 300.0, top + 15.0) };
+        let hints = if hint { vec![heading(60.0), heading(100.0)] } else { Vec::new() };
+        let mut b = DocBuilder::new();
+        b.add_page(&input(0, &p0, &d0, &[], &[]));
+        b.add_page(&input(1, &p1, &[], &hints, &[]));
+        let doc = b.finish();
+        doc.games.iter().map(|g| g.origin).filter(|o| matches!(o, GameOrigin::Diagram { .. })).collect::<Vec<_>>()
+    };
+    let told = [GameOrigin::Diagram { page: 0, diagram: 1, accepted: true }, GameOrigin::Diagram { page: 0, diagram: 0, accepted: true }];
+    assert_eq!(read("Soluções", true), told);
+    assert_eq!(read("Soluções", false), told);
+    assert_ne!(read("Ideias", true), told);
+    for title in ["Solutions to Chapter 6", "SOLUÇÕES", "Lösungen:"] {
+        assert!(is_solutions(title), "{title}");
+    }
+    for title in ["", "Resolutions", "The solutions", "Exercícios"] {
+        assert!(!is_solutions(title), "{title}");
+    }
 }
 
 /// An exercise's label names a solution only standing alone: prose that starts with the word and

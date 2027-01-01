@@ -1015,6 +1015,8 @@ pub(crate) struct Walker {
     /// A variation was opened by two brackets set together (`((9...exd4`), read as one: two that
     /// close it together are one too.
     doubled: bool,
+    /// A heading over the solutions was read, and no diagram since ([`Walker::solving`]).
+    solving: bool,
     /// Prose words were read since the last move or bracket ([`WalkRules::prose_moves`]).
     prose_seen: bool,
     /// The last word of the prose read since the last move or bracket, in lower case and without
@@ -2389,6 +2391,7 @@ impl Walker {
     /// A diagram: the next moves start from it, unless they continue the open game (see
     /// [`Walker::resolve_held`]). A diagram before it that no game started from is kept spare.
     pub fn diagram(&mut self, seed: Seed) {
+        self.solving = false;
         self.puzzles.keep(&seed);
         self.note_shown(&seed);
         if let Anchor::Seed(old) = std::mem::take(&mut self.anchor) {
@@ -2477,6 +2480,17 @@ impl Walker {
             self.held_text.clear();
             self.anchor = Anchor::Blocked;
         }
+    }
+
+    /// A heading stands over the book's solutions (`Soluções`).
+    pub fn solutions(&mut self) {
+        self.solving = true;
+    }
+
+    /// Whether what is read is a list of solutions with no diagrams of its own: a label there,
+    /// whatever its word, names an exercise printed before.
+    pub fn solving(&self) -> bool {
+        self.solving
     }
 
     /// A heading, with what it says about its chapter ([`Key`]): the open game ends, and no
