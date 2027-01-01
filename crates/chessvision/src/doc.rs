@@ -94,8 +94,10 @@ pub const FORMAT_VERSION: u32 = 1;
 /// (`♕e5m`) or castling with zeros lost (`8.0 00`, `13...0`) is a move.
 /// 12: a diagram printed from Black's side is turned the right way, the squares below the model's
 /// own gate are listed as uncertain, the full stops of a game set whole in a figurine font are no
-/// lost pieces, and Black's castling printed `00` with no number is a move.
-pub const READER_VERSION: u32 = 12;
+/// lost pieces, and Black's castling printed `00` with no number is a move. 13: a scan's letters
+/// in doubt are read a second time with thicker strokes, and its broken letters and squares
+/// (`♘(14`, `♗,d.3`, `thc`, `B1ack`) are put together.
+pub const READER_VERSION: u32 = 13;
 
 /// Largest JSON text [`ChessDoc::from_json`] reads.
 pub const MAX_JSON_BYTES: usize = 64 << 20;

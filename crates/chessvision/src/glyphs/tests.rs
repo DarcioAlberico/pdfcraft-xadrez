@@ -113,7 +113,7 @@ impl GlyphClassifier for Templates {
     fn classify(&self, cells: &[f32], count: usize) -> Result<Vec<f32>, ModelError> {
         self.calls.set(self.calls.get() + 1);
         assert_eq!(cells.len(), count * CELL_VALUES);
-        let (tau, d0) = (0.01f32, 0.03f32);
+        let (tau, d0) = (0.01f32, 0.045f32);
         let mut out = Vec::new();
         for c in cells.chunks(CELL_VALUES) {
             let mut best = vec![f32::INFINITY; self.names.len()];
@@ -538,6 +538,98 @@ fn an_empty_pair_of_brackets_is_a_round_letter_cut_in_two() {
     assert_eq!(line, ordered);
 }
 
+/// A letter a scan cut beside what reads as a bracket: `(]` 4 px apart and a `(` that all but
+/// touches a bar are a `d`, where their union reads as a letter of a square. A whole capital's
+/// shape (`(if` is no `Gf`) is no such letter, and a bracket farther from its neighbour stands alone.
+#[test]
+fn a_letter_cut_beside_a_bracket_is_joined() {
+    let arc = |c: &mut Canvas, x: i64| {
+        c.rect(x, 30, x + 3, 60).rect(x, 30, x + 6, 33).rect(x, 57, x + 6, 60);
+    };
+    let back = |c: &mut Canvas, x: i64| {
+        c.rect(x + 3, 30, x + 6, 60).rect(x, 30, x + 6, 33).rect(x, 57, x + 6, 60);
+    };
+    let bar = |c: &mut Canvas, x: i64| {
+        c.rect(x, 30, x + 4, 60);
+    };
+    let draw = |left: &dyn Fn(&mut Canvas, i64), right: &dyn Fn(&mut Canvas, i64), gap: i64| {
+        let mut c = Canvas::new(120, 90);
+        left(&mut c, 20);
+        right(&mut c, 26 + gap);
+        c
+    };
+    let one = |part: &dyn Fn(&mut Canvas, i64)| {
+        let mut c = Canvas::new(40, 90);
+        part(&mut c, 10);
+        c
+    };
+    let read = |right: &dyn Fn(&mut Canvas, i64), sign: &str, gap: i64, whole: &str| {
+        let c = draw(&arc, right, gap);
+        let model = Templates::new(&["(", sign, whole]).learn("(", &one(&arc)).learn(sign, &one(right)).learn(whole, &c);
+        let (boxes, _) = c.boxes(SCALE);
+        let ordered = seg::order_in_strip(&boxes);
+        assert_eq!(ordered.len(), 2, "{sign} {gap}: {ordered:?}");
+        let r = reader(&model, &c);
+        let reads = r.read(&ordered).unwrap();
+        let (_, reads) = r.join_bracket_pairs(ordered, reads, SCALE).unwrap();
+        reads.iter().map(|r| model.names[r.class].clone()).collect::<Vec<_>>().join("")
+    };
+    assert_eq!(read(&back, "]", 4, "d"), "d");
+    assert_eq!(read(&bar, "l", 1, "d"), "d");
+    assert_eq!(read(&bar, "l", 1, "4"), "4");
+    assert_eq!(read(&bar, "l", 1, "G"), "(l");
+    assert_eq!(read(&bar, "l", 6, "d"), "(l");
+}
+
+/// Two boxes read at `first` the first time, and all of the second time at `again`.
+struct Twice {
+    names: Vec<String>,
+    first: [f32; 4],
+    seen: std::cell::RefCell<Vec<Vec<f32>>>,
+}
+
+impl GlyphClassifier for Twice {
+    fn classes(&self) -> &[String] {
+        &self.names
+    }
+    fn classify(&self, cells: &[f32], count: usize) -> Result<Vec<f32>, ModelError> {
+        let mut seen = self.seen.borrow_mut();
+        seen.push(cells.to_vec());
+        Ok(if seen.len() == 1 { self.first.to_vec() } else { [0.1, 0.9].repeat(count) })
+    }
+}
+
+/// A dot thickened is a square of two by two, down and to the right, and the page's edge is paper.
+#[test]
+fn a_stroke_is_thickened_by_a_pixel_each_way() {
+    let mut c = Canvas::new(6, 6);
+    c.ink(0, 0);
+    c.ink(3, 2);
+    let g = c.gray();
+    let dark: Vec<(usize, usize)> = (0..6).flat_map(|y| (0..6).map(move |x| (x, y))).filter(|&(x, y)| g.thick(x, y) < 128).collect();
+    assert_eq!(dark, [(0, 0), (1, 0), (0, 1), (1, 1), (3, 2), (4, 2), (3, 3), (4, 3)]);
+}
+
+/// A box in doubt is read again with its strokes thicker and the two readings averaged; a sure one
+/// is not. (Fails with the second look off, and with every box read twice.)
+#[test]
+fn a_box_in_doubt_is_read_again_with_thicker_strokes() {
+    let mut c = Canvas::new(90, 90);
+    c.stroke(12.0, 30.0, 28.0, 58.0, 1.2).stroke(52.0, 58.0, 68.0, 30.0, 1.2);
+    let boxes = [bx(10, 28, 30, 60), bx(50, 28, 70, 60)];
+    let read = |first: [f32; 4]| {
+        let model = Twice { names: names(&["a", "b"]), first, seen: Default::default() };
+        let reads = Reader::new(&model, Classes::new(&model.names), c.gray()).read(&boxes).unwrap();
+        (reads.iter().map(|r| (r.class, (r.p * 100.0).round() as i32)).collect::<Vec<_>>(), model.seen.into_inner())
+    };
+    let (reads, seen) = read([0.6, 0.4, 0.99, 0.01]);
+    assert_eq!(reads, [(1, 65), (0, 99)]);
+    let ink = |cells: &[f32]| cells.iter().map(|v| 1.0 - v).sum::<f32>();
+    assert_eq!(seen.iter().map(Vec::len).collect::<Vec<_>>(), [2 * CELL_VALUES, CELL_VALUES]);
+    assert!(ink(&seen[1]) > 1.2 * ink(&seen[0][..CELL_VALUES]), "{} {}", ink(&seen[1]), ink(&seen[0][..CELL_VALUES]));
+    assert_eq!(read([0.99, 0.01, 0.99, 0.01]).1.len(), 1);
+}
+
 /// A `g` whose ear a scan cut off: the ear (6 × 6 px) stands over the `g`'s columns but one, and
 /// reads `y` at full confidence, so `merge_broken` keeps it; joined to the `g` here. The same ear
 /// beside the `g`, or a stroke 23 px tall over its columns, is a glyph of its own, even where
@@ -798,6 +890,11 @@ fn a_narrow_one_stays_in_its_number() {
     ];
     let reads: Vec<Read> = ["a", "1", "9", "7", "0", "a", "1", "0"].iter().map(|t| read_of(&classes, t)).collect();
     assert_eq!(fix::words(&boxes, &reads, &classes), vec![(0, 1), (1, 5), (5, 6), (6, 7), (7, 8)]);
+    // An oval and a bar beside a figure are figures, whatever they read as (`105` read `1o5`).
+    let (names, figures) = (self::names(&["1", "9", "7", "0", "a", "o", "l"]), ["a", "l", "9", "o", "7", "a", "1", "0"]);
+    let shaped = Classes::new(&names);
+    let reads: Vec<Read> = figures.iter().map(|t| read_of(&shaped, t)).collect();
+    assert_eq!(fix::words(&boxes, &reads, &shaped), vec![(0, 1), (1, 5), (5, 6), (6, 7), (7, 8)]);
     // A square's rank before a space stays apart: `d1 0-0` (Hawkins 2012 p. 98 read `d10-0`).
     let reads: Vec<Read> = ["a", "1", "9", "7", "0", "a", "1", "0"].iter().map(|t| read_of(&classes, t)).collect();
     let mut square = boxes;
@@ -869,6 +966,76 @@ fn a_u_before_a_square_is_the_captures_x() {
     assert_eq!(texts[5..], prose);
     assert_eq!(words[0].glyphs.iter().map(|g| g.text.as_str()).collect::<Vec<_>>(), ["gx", "f", "6"]);
     assert!(words.iter().all(|w| w.text == w.glyphs.iter().map(|g| g.text.as_str()).collect::<String>()));
+}
+
+/// The texts `rule` makes of `words`.
+fn mended(rule: fn(&mut [GlyphWord]), words: &[&str]) -> Vec<String> {
+    let mut words: Vec<GlyphWord> = words.iter().map(|w| gw(w, 0, 90)).collect();
+    rule(&mut words);
+    for w in &words {
+        assert_eq!(w.text, w.glyphs.iter().map(|g| g.text.as_str()).collect::<String>(), "the word and its glyphs agree");
+    }
+    words.into_iter().map(|w| w.text).collect()
+}
+
+/// A lone `1` or `0` in a word of prose is the letter of its shape; numbers, moves, ordinals and
+/// results keep theirs. (Fails with the rule off.)
+#[test]
+fn a_digit_among_the_letters_of_a_word_is_a_letter() {
+    let prose = ["simu1taneous", "Dub0v", "B1ack.s", "1oses,", "wil1"];
+    assert_eq!(mended(fix::digits_in_words, &prose), ["simultaneous", "Dubov", "Black.s", "loses,", "will"]);
+    let kept = ["R1e2", "b1c3", "1st", "1.e4", "1-0", "♘1d2", "10th", "x11yz", "1rst", "0pen", "♖1xe2"];
+    assert_eq!(mended(fix::digits_in_words, &kept), kept);
+}
+
+/// A piece's move whose square a scan broke is put back together, its glyph over both parts; words
+/// without a figurine and whole moves stay. (Fails with any of its cases off.)
+#[test]
+fn a_square_a_scan_broke_is_put_together() {
+    let broken = ["♘(14", "♗x(l5", "♕(]8+", "♗1)6", "♖l)8", "♘:15", "♗,d3", "♗d.3", "♘.xe5", "1.3♗d3"];
+    let whole = ["♘d4", "♗xd5", "♕d8+", "♗b6", "♖b8", "♘a5", "♗d3", "♗d3", "♘xe5", "13♗d3"];
+    assert_eq!(mended(fix::broken_squares, &broken), whole);
+    let kept = ["(14", "1)6", "♘e5.", "1.♘f3", "1...♘f6", "♗d3,", "♘(a4)", "♘e5.3", "10.♗d3", "b.3♗", "12.3♗d3"];
+    assert_eq!(mended(fix::broken_squares, &kept), kept);
+    let mut words = vec![gw("♘(14", 0, 40)];
+    if let Some(w) = words.first_mut() {
+        for (i, g) in w.glyphs.iter_mut().enumerate() {
+            (g.rect.x0, g.rect.x1) = (i as u32 * 10, i as u32 * 10 + 8);
+        }
+    }
+    fix::broken_squares(&mut words);
+    assert_eq!(words[0].glyphs.iter().map(|g| (g.rect.x0, g.rect.x1)).collect::<Vec<_>>(), [(0, 8), (10, 28), (30, 38)]);
+}
+
+/// A `c` with the right end of an `e`'s bar still under its arch is an `e`; a plain `c`, one that
+/// ends in a ball, and one whose widest row is at its foot are not. (Fails with the rule off.)
+#[test]
+fn a_c_with_the_end_of_a_bar_is_an_e() {
+    let names = names(&["c", "e", "o"]);
+    let classes = Classes::new(&names);
+    let b = bx(20, 30, 44, 60);
+    let read = |parts: &[(i64, i64, i64, i64)], text: &str| {
+        let mut c = Canvas::new(80, 90);
+        c.rect(20, 30, 24, 60).rect(20, 30, 44, 33).rect(20, 57, 44, 60);
+        for &(x0, y0, x1, y1) in parts {
+            c.rect(x0, y0, x1, y1);
+        }
+        let mut reads = vec![read_of(&classes, text)];
+        fix::lost_bars(&mut reads, &[b], &c.bin(), &classes);
+        (classes.text(reads[0].class).to_owned(), reads[0].p)
+    };
+    let (stroke, bar) = ((41, 33, 44, 40), (34, 40, 44, 42));
+    assert_eq!(read(&[stroke, bar], "c"), ("e".to_owned(), 0.9));
+    assert_eq!(read(&[stroke, bar], "o").0, "o");
+    assert_eq!(read(&[stroke], "c").0, "c");
+    // A ball: the widest rows are above the last.
+    assert_eq!(read(&[(37, 33, 44, 40), (41, 40, 44, 42)], "c").0, "c");
+    // Too low for a bar, and too little of one.
+    assert_eq!(read(&[(41, 33, 44, 52), (34, 52, 44, 54)], "c").0, "c");
+    assert_eq!(read(&[stroke, (39, 40, 44, 42)], "c").0, "c");
+    assert_eq!(read(&[(42, 33, 44, 40), (39, 40, 44, 42)], "c").0, "c");
+    // A ball that narrows.
+    assert_eq!(read(&[(42, 33, 44, 35), (36, 35, 44, 38), (37, 38, 44, 41)], "c").0, "c");
 }
 
 /// An `x` with a speck over it stands as tall as a capital and the case by height makes it `X`
@@ -1166,6 +1333,9 @@ proptest! {
 
     #[test]
     fn notation_rules_never_panic(s in "\\PC{0,24}") {
+        for rule in [fix::broken_squares, fix::digits_in_words] {
+            rule(&mut [gw(&s, 0, 40)]);
+        }
         let _ = notation::is_notation(&s);
         let _ = notation::has_move(&notation::fold(&s));
     }
@@ -1464,7 +1634,8 @@ fn an_italic_page_is_read_in_a_handful_of_calls() {
     let c = italic_page(40, 60);
     let lines = read(&c.image(), None, None, &model, &GlyphOptions::default()).unwrap();
     assert!(!lines.is_empty());
-    assert!(model.calls.get() <= 10, "{} calls", model.calls.get());
+    // Each batch and, for its boxes in doubt (the hash is sure of few), a second look.
+    assert!(model.calls.get() <= 2 * 10, "{} calls", model.calls.get());
     // The merges are the pair-by-pair ones.
     let r = hashed_reader(&model, &c);
     let comps = seg::components(&c.bin(), MAX_COMPONENTS).unwrap();

@@ -409,6 +409,8 @@ pub fn read_ink(ink: &PageInk, model: &dyn GlyphClassifier, options: &GlyphOptio
         if options.case_by_height {
             fix::case_by_height(&mut reads, &line, &reader.classes);
         }
+        // After the case: a small `c` often reads `C` until then.
+        fix::lost_bars(&mut reads, &line, bin, &reader.classes);
         let ranges = fix::words(&line, &reads, &reader.classes);
         fix::numbers(&mut reads, &ranges, &reader.classes);
         let mut words = Vec::with_capacity(ranges.len());
@@ -427,6 +429,8 @@ pub fn read_ink(ink: &PageInk, model: &dyn GlyphClassifier, options: &GlyphOptio
         if options.capture_x {
             fix::capture_x(&mut words);
         }
+        fix::broken_squares(&mut words);
+        fix::digits_in_words(&mut words);
         if let Some(rect) = words.iter().map(|w| w.rect).reduce(union_rect) {
             out.push(GlyphLine { words, rect });
         }

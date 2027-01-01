@@ -861,6 +861,29 @@ fn a_castling_cut_between_two_lines_is_a_move() {
 }
 
 #[test]
+fn many_moves_after_it_tell_a_move_with_a_sign_misread() {
+    let line = |third: &str, rest: &str| read_line(&format!("1.e4 e5 2.Nf3 Nc6 3.{third} a6 4.Ba4 Nf6 {rest}"), true);
+    let rest = "5.O-O Be7 6.Re1 b5";
+    // Its rank, its file, its piece lost.
+    for third in ["Bb6", "Bd5", "b5"] {
+        let (doc, _) = line(third, rest);
+        assert_eq!(mainline(&doc).get(4).copied(), Some("Bb5"), "{third}");
+        let flags: Vec<ReviewFlag> = walked(&doc).into_iter().flat_map(|(_, _, _, flags)| flags).collect();
+        assert!(matches!(flags.as_slice(), [ReviewFlag::TextRepaired { to, .. }] if to == "3.Bb5"), "{third}: {flags:?}");
+    }
+    // Another piece elsewhere, or both the file and the rank wrong: no move with one sign changed.
+    for third in ["Qb6", "Qa7", "Bh6"] {
+        assert_eq!(line(third, rest).1[4], MoveStatus::Illegal, "{third}");
+    }
+    // Too few of the moves after it play.
+    assert_eq!(line("Bb6", "5.O-O Qh3 6.Re1 b5").1[4], MoveStatus::Illegal);
+    // The king's pawn goes to e3 or e4 and the moves after it do not say which.
+    assert_eq!(read_line("1.d4 d5 2.e5 a6 3.a3 b6 4.b3 c6 5.c3 h6", true).1[2], MoveStatus::Illegal);
+    // The book's own text printed what it meant.
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Bb6 a6 4.Ba4 Nf6 5.O-O Be7 6.Re1 b5", false).1[4], MoveStatus::Illegal);
+}
+
+#[test]
 fn the_moves_that_follow_tell_which_piece_was_misread() {
     // 3.Kb5 is no move: the bishop's is the only one to b5, and the moves after it play.
     let (doc, _) = read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4 Nf6 5.Nc3", true);
@@ -874,7 +897,7 @@ fn the_moves_that_follow_tell_which_piece_was_misread() {
     assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Bb4 Nf6 5.Nc3", true).1[4], MoveStatus::Illegal);
     // The queen and the bishop both reach e2, and the moves after it say nothing of which.
     assert_eq!(read_line("1.e4 e5 2.Nf3 a6 3.Re2 h6 4.a3 h5 5.a4", true).1[4], MoveStatus::Illegal);
-    // Neither a square nor a pawn's move is read otherwise.
+    // Neither a square nor a pawn's move is read otherwise by so few.
     assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Bb6 a6 4.Ba4 Nf6 5.Nc3", true).1[4], MoveStatus::Illegal);
     assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.b5 a6 4.Ba4 Nf6 5.Nc3", true).1[4], MoveStatus::Illegal);
 }
@@ -3840,7 +3863,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 12, "diagrams printed from Black's side are turned");
+    assert_eq!(READER_VERSION, 13, "a scan's letters in doubt are read twice");
 }
 
 proptest! {
