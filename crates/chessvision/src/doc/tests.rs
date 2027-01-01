@@ -2803,6 +2803,8 @@ fn a_label_over_the_players_names_the_diagram_below_them() {
     assert_eq!(puzzles(lines(), &[60.0, 265.0]), [Some(21), Some(22)]);
     assert_eq!(puzzles(vec![line(36.0, "Miami"), line(48.0, "2009")], &[60.0]), [None], "a year");
     assert_eq!(puzzles(vec![line(48.0, "2009")], &[60.0]), [Some(2009)], "a number alone");
+    let long = [line(8.0, "Exercise 40"), line(24.0, "Andrey Sokolov"), line(40.0, "Anatoly Karpov"), line(56.0, "Linares 1987")];
+    assert_eq!(puzzles(long.to_vec(), &[82.0]), [Some(40)], "four lines over the diagram");
 }
 
 /// The diagram without a caption between 21 and 23 is 22, unless 22 is printed elsewhere.
