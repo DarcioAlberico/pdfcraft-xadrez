@@ -92,7 +92,10 @@ pub const FORMAT_VERSION: u32 = 1;
 /// (`4>g6`, `<£>c5`) or letters for ranks (`KfS`, `Nxfi`) is read with chess OCR. 11:
 /// a label at the foot of a column or over the players numbers its diagram, and a mate drawn as `m`
 /// (`♕e5m`) or castling with zeros lost (`8.0 00`, `13...0`) is a move.
-pub const READER_VERSION: u32 = 11;
+/// 12: a diagram printed from Black's side is turned the right way, the squares below the model's
+/// own gate are listed as uncertain, the full stops of a game set whole in a figurine font are no
+/// lost pieces, and Black's castling printed `00` with no number is a move.
+pub const READER_VERSION: u32 = 12;
 
 /// Largest JSON text [`ChessDoc::from_json`] reads.
 pub const MAX_JSON_BYTES: usize = 64 << 20;

@@ -698,6 +698,44 @@ fn split_castling(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell
     (n > 1).then_some((cells, n))
 }
 
+/// Black's castling with its hyphens lost and no number before it, from word `i` (`8.♘xd4 00 9.♗xc6`,
+/// `14.♔b1 00 0`): the words joined, and how many. Two zeros alone are castling where a move stands:
+/// after White's numbered move, before a numbered one (when a move or nothing is before them), or
+/// on a line of their own between lines of numbered moves (`near`).
+fn bare_castling(words: &[Vec<Cell>], i: usize, lang: Lang, near: &[u16]) -> Option<(Vec<Cell>, usize)> {
+    let zero = |c: &Cell| c.ch == '0';
+    let [first, second, marks @ ..] = words.get(i)?.as_slice() else { return None };
+    if !zero(first) || !zero(second) || !marks.iter().all(|c| matches!(c.ch, '!' | '?' | '+' | '#' | ',' | '.' | ')')) {
+        return None;
+    }
+    let numbered = |w: &Vec<Cell>| {
+        let digits: String = w.iter().map(|c| c.ch).take_while(char::is_ascii_digit).collect();
+        digits.parse::<u16>().is_ok_and(|n| n > MIN_CASTLING_NUMBER) && number_end(w) > digits.len() && reads_as_move(w, lang)
+    };
+    let before = i.checked_sub(1).and_then(|k| words.get(k));
+    let after = words.get(i + 1);
+    let placed = before.is_some_and(numbered)
+        || (before.is_none_or(|w| reads_as_move(w, lang)) && after.is_some_and(numbered))
+        || (words.len() == 1 && near.iter().any(|&n| n > MIN_CASTLING_NUMBER));
+    if !placed {
+        return None;
+    }
+    let hyphen = Cell { ch: '-', ..*first };
+    let mut cells = vec![*first, hyphen, *second];
+    // A third zero apart is the long castling's.
+    if marks.is_empty()
+        && let Some([third, more @ ..]) = after.map(Vec::as_slice)
+        && zero(third)
+        && more.iter().all(|c| !c.ch.is_alphanumeric())
+    {
+        cells.extend([hyphen, *third]);
+        cells.extend_from_slice(more);
+        return Some((cells, 2));
+    }
+    cells.extend_from_slice(marks);
+    Some((cells, 1))
+}
+
 /// The first move number castling with its hyphens lost is read at ([`split_castling`]).
 const MIN_CASTLING_NUMBER: u16 = 4;
 
@@ -924,6 +962,7 @@ pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang, near: &[u16]) 
             .or_else(|| split_ellipsis(&words, i, lang))
             .or_else(|| split_move(&words, i, lang))
             .or_else(|| split_castling(&words, i, lang))
+            .or_else(|| bare_castling(&words, i, lang, near))
         {
             out.push(read_again(cells, i, n));
             i += n;

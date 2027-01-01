@@ -291,6 +291,13 @@ fn is_capture(c: char) -> bool {
     matches!(c, 'x' | ':' | '×')
 }
 
+/// Whether a figurine font's character before a square is the notation's own, not a lost piece: a
+/// file, rank, number or capture, or the signs before a move in a book that sets its whole games
+/// in the figurine font (`1.e4`, `...d5`, `(e4`, `d5-d4`).
+fn is_notation_sign(c: char) -> bool {
+    is_file(c) || is_capture(c) || c.is_ascii_digit() || matches!(c, '.' | '…' | '-' | '–' | '—' | '(' | '[' | '=')
+}
+
 /// Whether the characters after a letter make it a piece: a square (`Na3`), a capture (`Nxe5`),
 /// a file or rank disambiguation (`Nbd7`, `R1e2`, `R1xe2`).
 fn notation_after(next: &[char]) -> bool {
@@ -336,7 +343,7 @@ pub(crate) fn resolve_figurines(cells: &mut [Cell], stats: &mut GlyphStats) {
                 if isolated || notation_after(next) || promotion_before(prev) {
                     cell.ch = figurine(kind, FigurineSet::Outline);
                 }
-            } else if cell.odd_code && !(is_file(cell.ch) || is_capture(cell.ch) || cell.ch.is_ascii_digit()) && notation_after(next) {
+            } else if cell.odd_code && !is_notation_sign(cell.ch) && notation_after(next) {
                 stats.unresolved = stats.unresolved.saturating_add(1);
             }
         }

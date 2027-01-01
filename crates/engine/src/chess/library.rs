@@ -83,7 +83,8 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// game before a quoted opening or a diagram when the open one has no such number.
 /// 15: castling a scan cut (`0-0` for `0-0-0`) is the one that can be played, and
 /// an idea the text speaks of under a diagram does not start its game.
-pub const KEY_VERSION: u32 = 15;
+/// 16: with `READER_VERSION` 12 the moves tell a diagram's piece on every square below the model's gate.
+pub const KEY_VERSION: u32 = 16;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 
