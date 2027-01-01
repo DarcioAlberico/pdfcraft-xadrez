@@ -510,7 +510,9 @@ fn cleaned(word: Vec<Cell>, lang: Lang) -> Vec<Cell> {
 /// - castling with its zeros or its hyphen set as others (`()-()`, `10...040`: [`mend_castling`]);
 /// - specks after a figurine, or its `x` as another letter (`♗.xf3`, `♕f-3`, `♗Kg3`:
 ///   [`mend_figurine`]);
-/// - the question mark after a move set as a `P` (`17...♘a4P`, `♗xf7+!P`: [`mend_question`]).
+/// - the question mark after a move set as a `P` (`17...♘a4P`, `♗xf7+!P`: [`mend_question`]);
+/// - the sign of a mate or of zugzwang a book's own font draws on a letter (`♕e5m`, `♕a5D`:
+///   [`mend_sign`]).
 ///
 /// Only a word that then reads as a move, and did not before, is read again.
 fn misread_signs(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
@@ -519,6 +521,7 @@ fn misread_signs(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
     mend_castling(&mut mended);
     mend_figurine(&mut mended);
     mend_question(&mut mended);
+    mend_sign(&mut mended);
     let same = mended.len() == cells.len() && mended.iter().zip(cells).all(|(a, b)| a.ch == b.ch);
     (!same && !reads_as_move(cells, lang) && reads_as_move(&mended, lang)).then_some(mended)
 }
@@ -545,6 +548,23 @@ fn mend_ellipsis(cells: &mut [Cell]) {
     let stops = dots.iter().filter(|c| c.ch == '.').count();
     if stops == 2 && dots.iter().all(|c| matches!(c.ch, '.' | '*' | 'l' | 'I' | ',' | '\'')) {
         dots.iter_mut().for_each(|c| c.ch = '.');
+    }
+}
+
+/// The last letter of a move right after its square, where a font with no name of its own draws the
+/// signs on ISChess's letters or near them: `m` is mate, `D` zugzwang.
+fn mend_sign(cells: &mut [Cell]) {
+    let Some(at) = cells.iter().rposition(|c| c.ch.is_alphanumeric()) else { return };
+    let square = at
+        .checked_sub(2)
+        .and_then(|k| cells.get(k..at))
+        .is_some_and(|s| matches!(s, [f, r] if matches!(f.ch, 'a'..='h') && matches!(r.ch, '1'..='8')));
+    if let Some(sign) = cells.get_mut(at).filter(|_| square) {
+        sign.ch = match sign.ch {
+            'm' => '#',
+            'D' => '⨀',
+            other => other,
+        };
     }
 }
 
@@ -628,10 +648,10 @@ fn mend_question(cells: &mut [Cell]) {
     }
 }
 
-/// Castling after its move number with its hyphens lost, from word `i` (`8.0` `0`, `12.0` `0` `0`):
+/// Castling after its move number with its hyphens lost, from word `i` (`8.0` `0`, `12.0` `0` `0`, `8.0` `00`):
 /// the words joined, and how many. No king castles before move 4 of either side, and a word of
 /// more than a zero and its marks is no castling (`4.0 0.5`).
-fn split_castling(words: &[Vec<Cell>], i: usize) -> Option<(Vec<Cell>, usize)> {
+fn split_castling(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>, usize)> {
     let zero = |c: &Cell| matches!(c.ch, '0' | 'O');
     let word = words.get(i)?;
     let start = number_end(word);
@@ -643,6 +663,17 @@ fn split_castling(words: &[Vec<Cell>], i: usize) -> Option<(Vec<Cell>, usize)> {
     }
     let mut cells = word.clone();
     let mut n = 1;
+    // The last two zeros may stand together (`8.0` `00`).
+    if let Some([second, third, marks @ ..]) = words.get(i + 1).map(Vec::as_slice)
+        && zero(second)
+        && zero(third)
+        && marks.iter().all(|c| !c.ch.is_alphanumeric())
+    {
+        let hyphen = Cell { ch: '-', ..*second };
+        cells.extend([hyphen, *second, hyphen, *third]);
+        cells.extend_from_slice(marks);
+        return Some((cells, 2));
+    }
     while n < 3
         && let Some(next) = words.get(i + n)
         && next.first().is_some_and(zero)
@@ -656,6 +687,13 @@ fn split_castling(words: &[Vec<Cell>], i: usize) -> Option<(Vec<Cell>, usize)> {
         if next.len() > 1 {
             break;
         }
+    }
+    // Black's castling with only its first zero left (`13...0 14.♘f3`): the short one, which is far
+    // the more common.
+    let black = word.iter().filter(|c| c.ch == '.').count() == 3;
+    if n == 1 && black && words.get(i + 1).is_some_and(|w| number_end(w) > 1 || reads_as_move(w, lang)) {
+        cells.extend([Cell { ch: '-', ..*last }, *last]);
+        return Some((cells, 1));
     }
     (n > 1).then_some((cells, n))
 }
@@ -885,7 +923,7 @@ pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang, near: &[u16]) 
         if let Some((cells, n)) = split_number(&words, i, lang)
             .or_else(|| split_ellipsis(&words, i, lang))
             .or_else(|| split_move(&words, i, lang))
-            .or_else(|| split_castling(&words, i))
+            .or_else(|| split_castling(&words, i, lang))
         {
             out.push(read_again(cells, i, n));
             i += n;

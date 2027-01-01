@@ -89,8 +89,10 @@ pub const FORMAT_VERSION: u32 = 1;
 /// a 1 in its number or square (`l7.`, `Rdl`). 9: so are those whose signs a scan misread
 /// (`29*..♖xe4`, `8.0 0`, `♗Kg3`, `♘a4P`) and those glued to the word or move beside them
 /// (`1.♕a6!!♕c5`, `after18...♘b4`). 10: a page whose layer has pieces read as a few signs
-/// (`4>g6`, `<£>c5`) or letters for ranks (`KfS`, `Nxfi`) is read with chess OCR.
-pub const READER_VERSION: u32 = 10;
+/// (`4>g6`, `<£>c5`) or letters for ranks (`KfS`, `Nxfi`) is read with chess OCR. 11:
+/// a label at the foot of a column or over the players numbers its diagram, and a mate drawn as `m`
+/// (`♕e5m`) or castling with zeros lost (`8.0 00`, `13...0`) is a move.
+pub const READER_VERSION: u32 = 11;
 
 /// Largest JSON text [`ChessDoc::from_json`] reads.
 pub const MAX_JSON_BYTES: usize = 64 << 20;
