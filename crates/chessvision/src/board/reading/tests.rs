@@ -336,6 +336,12 @@ fn the_models_own_gate_decides_what_goes_to_review() {
     let default = Fixed::new(matrix(OPENING, 0.9));
     let readings = read(&page.image(), &geometry, DPI, &given, Some(&default));
     assert!(readings[0].accepted(), "{:?}", readings[0]);
+    // 0.92 is past the usual doubt (0.90) too: the squares that made the model refuse are listed.
+    let doubted = |gate: f32| {
+        let model = Gated(Fixed::new(matrix(OPENING, 0.92)), gate);
+        read(&page.image(), &geometry, DPI, &given, Some(&model))[0].position().unwrap().uncertain.len()
+    };
+    assert_eq!((doubted(0.8), doubted(0.95)), (0, 64));
     let strict = Gated(Fixed::new(matrix(OPENING, 0.9)), 0.95);
     let readings = read(&page.image(), &geometry, DPI, &given, Some(&strict));
     let position = readings[0].position().unwrap_or_else(|| panic!("{:?}", readings[0]));

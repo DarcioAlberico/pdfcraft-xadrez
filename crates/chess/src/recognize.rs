@@ -188,7 +188,8 @@ pub struct Reading {
     pub confidences: [f32; 64],
     /// The lowest of `confidences`.
     pub min_confidence: f32,
-    /// Squares at or below [`UNCERTAIN_SQUARE_THRESHOLD`], in reading order.
+    /// Squares at or below [`UNCERTAIN_SQUARE_THRESHOLD`], or the higher threshold the reading was
+    /// made with ([`Reading::doubting`]), in reading order.
     pub uncertain: Vec<Uncertain>,
     /// What the decoder did.
     pub decoded: decode::Decoded,
@@ -198,13 +199,19 @@ pub struct Reading {
 impl Reading {
     /// Decode `probs` and describe the result.
     pub fn new(probs: &Probabilities, limits: &decode::Limits) -> Reading {
+        Reading::doubting(probs, limits, UNCERTAIN_SQUARE_THRESHOLD)
+    }
+
+    /// [`Reading::new`], with every square below `gate` uncertain too: with a model whose own gate
+    /// is above [`UNCERTAIN_SQUARE_THRESHOLD`], the square that made it refuse a board is listed.
+    pub fn doubting(probs: &Probabilities, limits: &decode::Limits, gate: f32) -> Reading {
         let decoded = decode::decode(probs, limits);
         let cells = decoded.cells;
         let mut confidences = [0.0f32; 64];
         let mut uncertain = Vec::new();
         for (i, (conf, &class)) in confidences.iter_mut().zip(&cells).enumerate() {
             *conf = probs.get(i, class);
-            if *conf <= UNCERTAIN_SQUARE_THRESHOLD
+            if (*conf <= UNCERTAIN_SQUARE_THRESHOLD || *conf < gate)
                 && let (Some(square), Some(row)) = (Square::from_reading_index(i), probs.row(i))
             {
                 let alt = best_class(row, Some(class));

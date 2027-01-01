@@ -17,7 +17,7 @@
 //!    can be exported without review ([`Reading::accepted_at`]: legal, and the weakest square at
 //!    least the model's own gate, `accept_min_confidence` in its description, or
 //!    `ACCEPT_MIN_CONFIDENCE` = 0.80 when it names none; squares at or below `UNCERTAIN_SQUARE_THRESHOLD` =
-//!    0.90 are listed). A reading the decoder repaired has a square at most 0.5 and never passes:
+//!    0.90, or below the gate, are listed). A reading the decoder repaired has a square at most 0.5 and never passes:
 //!    a person confirms it.
 //! 6. A board the gate refused is read once more, in one more call for the batch, after the
 //!    retry's preprocessing ([`Preprocessing`]: by default its empty hatched or stippled dark
@@ -466,8 +466,8 @@ fn model_position(probabilities: &[f32], gate: f32) -> Result<ReadPosition, Unre
     let half = 64 * CLASS_COUNT;
     let (upright, turned) = (probabilities.get(..half).unwrap_or(&[]), probabilities.get(half..).unwrap_or(&[]));
     let limits = Limits::default();
-    let upright = Reading::new(&Probabilities::new(upright).map_err(Unreadable::Probabilities)?, &limits);
-    let turned = Reading::new(&Probabilities::new(turned).map_err(Unreadable::Probabilities)?, &limits);
+    let upright = Reading::doubting(&Probabilities::new(upright).map_err(Unreadable::Probabilities)?, &limits, gate);
+    let turned = Reading::doubting(&Probabilities::new(turned).map_err(Unreadable::Probabilities)?, &limits, gate);
     // No printed coordinates are read yet: Black's point of view comes from the pieces alone.
     let verdict = orient(&upright, &turned, None);
     let chosen = if verdict.upright { upright } else { turned };

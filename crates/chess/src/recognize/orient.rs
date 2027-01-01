@@ -13,7 +13,15 @@
 //! Confidence decides well when the reading is good and stops deciding when it is poor: on a
 //! badly printed book both orientations came out near 0.04 with margins of 0.001 and 0.019, which
 //! is noise. The pawn prior looks at the structure of the position rather than the look of the
-//! pieces and stays informative there, so it comes after the margin rule, not before.
+//! pieces and stays informative there, so it comes after the margin rule, not before. It is wrong
+//! on every board printed from Black's point of view, so one that looks so, and whose squares
+//! together are likelier as printed, is settled first ([`Rule::BlackView`]). The squares' sum alone
+//! is no rule: on boards spoilt on purpose it was wrong as often as right.
+//!
+//! One bad square ruins the minimum confidence of a board read well. The number of uncertain
+//! squares does not hang on one: on boards clean, spoilt on purpose and from a book of poor
+//! pictures (490), five fewer pointed the right way 171 times and the wrong way once, and never
+//! on a clean board or in the book, where the minimum was wrong twice.
 //!
 //! A diagram printed from Black's point of view is not upside down: the pieces stand upright and
 //! what changes is which square is which. The printed coordinates reveal it ([`Coordinates`]);
@@ -23,7 +31,7 @@
 //! say Black's side for 3 (endgames with pawns about to promote); in 38 books, for 39 diagrams,
 //! all in three books that print Black-to-move exercises from Black's side.
 
-use super::Reading;
+use super::{Reading, UNCERTAIN_SQUARE_THRESHOLD};
 use crate::placement::{Color, Piece, PieceKind, Placement};
 use crate::rules::fatal_violations;
 
@@ -31,12 +39,26 @@ use crate::rules::fatal_violations;
 /// times out of 320; below it, it becomes noise.
 pub const DECISIVE_MARGIN: f32 = 0.20;
 
+/// The orientation with at least this many fewer uncertain squares decides, when it has at most
+/// [`MAX_DOUBTS`] itself.
+pub const DOUBT_MARGIN: usize = 5;
+
+/// With more uncertain squares than this, neither way up was read.
+pub const MAX_DOUBTS: usize = 8;
+
+/// A board that looks printed from Black's side is upright when its squares as printed are this
+/// much likelier than turned, in natural-log units ([`certainty`]): about twenty to one.
+pub const CERTAINTY_MARGIN: f32 = 3.0;
+
 /// The pawn prior decides when the two readings differ by at least this many ranks.
 pub const PAWN_PRIOR_MARGIN: f32 = 1.0;
 
 /// The pieces say a board was printed from Black's side when at least this many more pawns stand
 /// on the other side's starting rank than on their own ([`looks_printed_from_black`]).
 pub const BLACK_VIEW_PAWN_GAP: usize = 2;
+
+/// The same with the kings anywhere.
+pub const BLACK_VIEW_PAWNS_ALONE: usize = 4;
 
 /// Coordinates printed around a diagram, when they were read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -84,8 +106,13 @@ pub enum Rule {
     Coordinates,
     /// Only one orientation is legal.
     SingleLegal,
+    /// One orientation has [`DOUBT_MARGIN`] fewer uncertain squares, and few of them.
+    FewerDoubts,
     /// The minimum confidences differ by at least [`DECISIVE_MARGIN`].
     ConfidenceMargin,
+    /// The pieces as printed stand as Black sees them, and the squares together are likelier as
+    /// printed by [`CERTAINTY_MARGIN`]: the pawns alone would call the board upside down.
+    BlackView,
     /// The pawns point one way by at least [`PAWN_PRIOR_MARGIN`] ranks.
     PawnPrior,
     /// Nothing decided: the more confident reading, marked ambiguous.
@@ -96,7 +123,8 @@ pub enum Rule {
 }
 
 /// The cascade, in order.
-pub const CASCADE: [Rule; 5] = [Rule::Coordinates, Rule::SingleLegal, Rule::ConfidenceMargin, Rule::PawnPrior, Rule::Fallback];
+pub const CASCADE: [Rule; 7] =
+    [Rule::Coordinates, Rule::SingleLegal, Rule::FewerDoubts, Rule::ConfidenceMargin, Rule::BlackView, Rule::PawnPrior, Rule::Fallback];
 
 /// What a rule concluded.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -130,6 +158,13 @@ pub fn pawn_direction_score(placement: &Placement) -> Option<f32> {
     Some(mean_rank(Color::Black)? - mean_rank(Color::White)?)
 }
 
+/// How sure a reading is of its 64 squares together: the sum of their log probabilities, 0 for a
+/// certain board. One bad square ruins the minimum confidence of both orientations; the pieces
+/// seen upside down lower this one on every square.
+pub fn certainty(reading: &Reading) -> f32 {
+    reading.confidences.iter().map(|c| if c.is_finite() { c.clamp(1e-6, 1.0).ln() } else { 1e-6_f32.ln() }).sum()
+}
+
 /// What one rule says about the two readings, or `None` when it has nothing to say.
 pub fn apply(rule: Rule, upright: &Reading, turned: &Reading, coordinates: Option<&Coordinates>) -> Option<Verdict> {
     let margin = upright.min_confidence - turned.min_confidence;
@@ -160,7 +195,17 @@ pub fn apply(rule: Rule, upright: &Reading, turned: &Reading, coordinates: Optio
             // what "ambiguous" means, not something to settle silently.
             (legal_up != legal_turned).then(|| verdict(legal_up, (margin > 0.0) != legal_up))
         }
+        Rule::FewerDoubts => {
+            let doubts = |r: &Reading| r.confidences.iter().filter(|c| **c <= UNCERTAIN_SQUARE_THRESHOLD).count();
+            let (up, down) = (doubts(upright), doubts(turned));
+            (up.abs_diff(down) >= DOUBT_MARGIN && up.min(down) <= MAX_DOUBTS).then(|| verdict(up < down, false))
+        }
         Rule::ConfidenceMargin => (margin.abs() >= DECISIVE_MARGIN).then(|| verdict(margin > 0.0, false)),
+        Rule::BlackView => {
+            let likelier = certainty(upright) - certainty(turned) >= CERTAINTY_MARGIN;
+            let black_view = looks_printed_from_black(&upright.placement) || pawns_printed_from_black(&upright.placement);
+            (likelier && black_view).then(|| Verdict { black_point_of_view: true, black_view_from_pieces: true, ..verdict(true, false) })
+        }
         Rule::PawnPrior => {
             let gap = pawn_gap?;
             (gap.abs() >= PAWN_PRIOR_MARGIN).then(|| verdict(gap > 0.0, false))
@@ -176,11 +221,24 @@ pub fn apply(rule: Rule, upright: &Reading, turned: &Reading, coordinates: Optio
 /// (White's on the eighth or Black's on the first), and a legal position once turned. A real
 /// position seen from White's side has its unmoved pawns at home and its kings behind them.
 pub fn looks_printed_from_black(placement: &Placement) -> bool {
-    let count = |color, kind, rank: u8| placement.pieces().filter(|(sq, p)| *p == Piece::new(color, kind) && sq.rank() == rank).count();
-    let away = count(Color::White, PieceKind::Pawn, 6).saturating_add(count(Color::Black, PieceKind::Pawn, 1));
-    let home = count(Color::White, PieceKind::Pawn, 1).saturating_add(count(Color::Black, PieceKind::Pawn, 6));
-    let king_far = count(Color::White, PieceKind::King, 7).saturating_add(count(Color::Black, PieceKind::King, 0)) > 0;
-    away >= home.saturating_add(BLACK_VIEW_PAWN_GAP) && king_far && fatal_violations(&placement.rotated()).is_empty()
+    let on = |color, rank: u8| placement.pieces().any(|(sq, p)| p == Piece::new(color, PieceKind::King) && sq.rank() == rank);
+    let king_far = on(Color::White, 7) || on(Color::Black, 0);
+    king_far && pawns_away(placement, BLACK_VIEW_PAWN_GAP) && fatal_violations(&placement.rotated()).is_empty()
+}
+
+/// [`looks_printed_from_black`] when the kings have left their back ranks: so many pawns stand on
+/// the other side's starting rank ([`BLACK_VIEW_PAWNS_ALONE`]) that hardly a position seen by
+/// White has them. For a board whose other way up is the worse reading, not a verdict by itself.
+fn pawns_printed_from_black(placement: &Placement) -> bool {
+    pawns_away(placement, BLACK_VIEW_PAWNS_ALONE) && fatal_violations(&placement.rotated()).is_empty()
+}
+
+/// Whether `gap` more pawns stand on the other side's starting rank than on their own.
+fn pawns_away(placement: &Placement, gap: usize) -> bool {
+    let count = |color, rank: u8| placement.pieces().filter(|(sq, p)| *p == Piece::new(color, PieceKind::Pawn) && sq.rank() == rank).count();
+    let away = count(Color::White, 6).saturating_add(count(Color::Black, 1));
+    let home = count(Color::White, 1).saturating_add(count(Color::Black, 6));
+    away >= home.saturating_add(gap)
 }
 
 /// For a diagram set in a chess font, read exactly as printed: a verdict only when the pieces say
@@ -214,6 +272,9 @@ pub fn orient(upright: &Reading, turned: &Reading, coordinates: Option<&Coordina
         return verdict;
     }
     let chosen = if verdict.upright { upright } else { turned };
+    if verdict.black_point_of_view {
+        return verdict;
+    }
     let from_pieces = looks_printed_from_black(&chosen.placement);
     Verdict { black_point_of_view: from_pieces, black_view_from_pieces: from_pieces, ..verdict }
 }
@@ -315,6 +376,65 @@ mod tests {
         assert!(v.pawn_gap.unwrap() >= PAWN_PRIOR_MARGIN);
     }
 
+    /// Hansen, Chess Tactics 4, exercise 27.1, printed from Black's side with one square spoilt: the
+    /// pawns say it is upside down, but upside down every piece is a guess.
+    #[test]
+    fn a_board_seen_by_black_is_not_upside_down() {
+        let printed = "1K1Q2R1/PP3N2/2PB2P1/4P3/2pP4/3q1pb1/ppb2pp1/1k2r3";
+        let p = crate::fen::parse_placement(printed).unwrap();
+        let up = reading_with_weak_square(printed, 0.99, 0.05);
+        let turned = reading_with_weak_square(&crate::fen::format_placement(&p.rotated()), 0.92, 0.04);
+        assert!(!apply(Rule::PawnPrior, &up, &turned, None).unwrap().upright, "premise: the pawns say upside down");
+        let v = orient(&up, &turned, None);
+        assert_eq!(v.rule, Rule::BlackView);
+        assert!(v.upright && v.black_point_of_view);
+        // A board seen by White whose pieces are a little likelier turned stays with the pawns, and
+        // so does Black's view when neither way up is the likelier.
+        assert_eq!(orient(&turned, &up, None).rule, Rule::PawnPrior);
+        let alike = reading_with_weak_square(&crate::fen::format_placement(&p.rotated()), 0.99, 0.04);
+        assert_eq!(orient(&up, &alike, None).rule, Rule::PawnPrior);
+        // A square that is not a number is a guess, and turns no sum into one.
+        let mut odd = up.clone();
+        odd.confidences[0] = f32::NAN;
+        assert!(certainty(&odd).is_finite());
+    }
+
+    /// Chess Tactics 4, exercise 29.3, an endgame printed from Black's side: no king stands on a
+    /// back rank, and the pawns alone say whose side it is seen from.
+    #[test]
+    fn an_endgame_seen_by_black_is_told_by_its_pawns() {
+        let printed = "4R3/4RPPP/2K1B3/PP1Pb2b/N2p4/pr1p3p/2pk2p1/5r2";
+        let p = crate::fen::parse_placement(printed).unwrap();
+        assert!(!looks_printed_from_black(&p));
+        let up = reading_with_weak_square(printed, 0.99, 0.05);
+        let v = orient(&up, &reading_with_weak_square(&crate::fen::format_placement(&p.rotated()), 0.92, 0.04), None);
+        assert!(v.rule == Rule::BlackView && v.upright && v.black_point_of_view && v.black_view_from_pieces, "{v:?}");
+        // Three pawns away from home are White's view of an endgame, as far as this rule goes.
+        let fewer = crate::fen::parse_placement("4R3/4RPP1/2K1B3/PP1Pb2b/N2p4/pr1p3p/2pk4/5r2").unwrap();
+        assert!(!pawns_printed_from_black(&fewer));
+    }
+
+    /// One square of the right way up is a guess (Chess Tactics 4, exercise 30.2: 0.004 against 0.41);
+    /// the other way up, a dozen are.
+    #[test]
+    fn many_uncertain_squares_outweigh_one_bad_one() {
+        let up = Reading { min_confidence: 0.004, ..reading(UP, 0.99) };
+        let doubtful = |n: usize| {
+            let mut v = matrix(TURNED, 0.99);
+            for name in ["a5", "b5", "c5", "d5", "e5", "f5", "g5", "h5", "a4", "b4", "c4", "d4", "e4", "f4"].iter().take(n) {
+                set(&mut v, name, None, 0.6, piece('N'), 0.39);
+            }
+            Reading::new(&Probabilities::new(&v).unwrap(), &Limits::default())
+        };
+        let v = orient(&up, &doubtful(6), None);
+        assert!(v.rule == Rule::FewerDoubts && v.upright, "{v:?}");
+        assert!(!orient(&doubtful(6), &up, None).upright);
+        assert_eq!(orient(&up, &doubtful(4), None).rule, Rule::ConfidenceMargin, "four more are no margin");
+        // With more than a few on both sides neither way up was read.
+        let poor = Reading { confidences: doubtful(9).confidences, ..up };
+        assert_eq!(orient(&poor, &doubtful(14), None).rule, Rule::ConfidenceMargin);
+    }
+
     #[test]
     fn nothing_decides_and_it_says_so() {
         let up = reading("4k3/8/8/8/8/8/8/4K3", 0.97);
@@ -323,8 +443,8 @@ mod tests {
         assert_eq!(v.rule, Rule::Fallback);
         assert!(!v.upright && v.ambiguous);
         let all = explain(&up, &turned, None);
-        assert_eq!(all.len(), 5);
-        assert!(all.iter().take(4).all(|(_, v)| v.is_none()));
+        assert_eq!(all.len(), CASCADE.len());
+        assert!(all.iter().take(6).all(|(_, v)| v.is_none()));
     }
 
     #[test]

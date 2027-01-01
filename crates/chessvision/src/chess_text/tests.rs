@@ -465,6 +465,26 @@ fn signs_a_scan_misread_are_read_again() {
         let moves: Vec<String> = moves_of(&read).into_iter().map(letters).collect();
         assert_eq!(moves, want, "{printed}: {:?}", read.lines[0].spans);
     }
+    // Black's castling with no hyphen and no number: only where a move stands.
+    for (printed, want) in [
+        ("8.♘xd4 00 9.♗xc6 bxc6", &["♘xd4", "0-0", "♗xc6", "bxc6"][..]),
+        ("00 14.f4 dxc4", &["0-0", "f4", "dxc4"]),
+        ("14.♔b1 00 0 Dr. Perlis", &["♔b1", "0-0-0"]),
+        ("8.♘f3 00! Depois", &["♘f3", "0-0"]),
+        ("♕c2 00 resulta", &["♕c2"]),
+        ("at 00 14.f4", &["f4"]),
+        ("2.♘xd4 00 3.f4", &["♘xd4", "f4"]),
+    ] {
+        let read = Page::new().text(printed).read(Some(Lang::En));
+        assert_eq!(moves_of(&read), want, "{printed}: {:?}", read.lines[0].spans);
+    }
+    // Alone on a line, between lines of numbered moves; two zeros in a line of prose stay text.
+    let between = |line: &str, next: &str| {
+        let read = Page::new().text("7.♕c4 ♗d7 8.♘f3").newline().text(line).newline().text(next).read(Some(Lang::En));
+        read.lines[1].spans.iter().any(|s| matches!(&s.run, ChessRun::Move { text, .. } if text == "0-0"))
+    };
+    assert!(between("00", "9.♖e1 ♖e8"));
+    assert!(!between("at 00 hours", "9.♖e1 ♖e8"));
     let read = Page::new().text("1(9 ♘f4 ♕f6 2(). ♘c3 1(9 pages").read(Some(Lang::En));
     assert_eq!(numbers_of(&read), [(19, false), (20, false)]);
     // Zugzwang, as ISChess draws it; a queen's letter after a pawn's last square is a promotion.
@@ -852,6 +872,20 @@ fn unknown_chess_fonts_are_flagged_not_guessed() {
     let read =
         Page::new().text("1.").text_in("l", "SemFig").text("f3 2.").text_in("l", "SemFig").text("c3 3.").text_in("l", "SemFig").text("e2").read(None);
     assert_eq!(read.quality, TextQuality::Poor { reason: PoorReason::UnresolvedChessCodes { glyphs: 3 } });
+}
+
+/// Nimzowitsch's Meu Sistema sets whole games in its figurine font: the full stop before `e4` is no
+/// piece the font lost, and the page is read from its text.
+#[test]
+fn the_signs_of_games_set_in_a_figurine_font_are_no_lost_pieces() {
+    let read = Page::new().text_in("1.e4 e5 2.Nf3 ...d6 (d4 3.d4-d5 4.c4 0–0", "FigurineSolis").read(None);
+    assert_eq!(read.quality, TextQuality::Good);
+    assert_eq!(moves_of(&read), ["e4", "e5", "♘f3", "d4", "d4-d5", "c4", "0–0"]);
+    // Each sign alone, as often as makes a page poor.
+    for sign in [".", "…", "-", "–", "—", "(", "[", "="] {
+        let read = Page::new().text_in(&format!("{sign}d4 {sign}e5 {sign}c5"), "FigurineSolis").read(None);
+        assert_eq!(read.quality, TextQuality::Good, "{sign}");
+    }
 }
 
 #[test]

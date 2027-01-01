@@ -3840,7 +3840,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 11, "labels at the foot of a column number the next one's diagram");
+    assert_eq!(READER_VERSION, 12, "diagrams printed from Black's side are turned");
 }
 
 proptest! {
