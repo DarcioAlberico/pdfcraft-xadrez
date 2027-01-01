@@ -4,7 +4,7 @@
 
 use super::classify::{Classes, Read};
 use super::notation::{fold, has_move, is_figurine};
-use super::seg::{Bx, SHORT_BOX};
+use super::seg::{Bin, Bx, SHORT_BOX};
 use super::{GlyphWord, union_rect};
 
 /// Letters whose capital is the small letter drawn bigger.
@@ -50,6 +50,59 @@ pub(crate) fn stacked(reads: &mut [Read], boxes: &[Bx], classes: &Classes) {
             r.set(colon);
         }
     }
+}
+
+/// The rows of a letter in which an `e`'s bar leaves its right end, as shares of its height.
+const BAR_ROWS: (f64, f64) = (0.2, 0.6);
+/// What is left of an `e`'s bar is at least this share of the letter's width.
+const BAR_MIN_WIDTH: f64 = 0.25;
+/// It is this much wider than the arch's stroke above it, in shares of the letter's width.
+const BAR_MIN_GROWTH: f64 = 0.1;
+
+/// An `e` whose thin bar a scan lost is an `e`: the model reads a `c` (Garamond in Pinski 2005:
+/// `thc`, `♘xc5`, `♖c8`), and the right end of the bar is still there. The two probabilities
+/// change places, so that what follows sees an `e` as sure as the `c` was.
+pub(crate) fn lost_bars(reads: &mut [Read], boxes: &[Bx], bin: &Bin, classes: &Classes) {
+    let (Some(c), Some(e)) = (classes.of("c"), classes.of("e")) else { return };
+    for (r, b) in reads.iter_mut().zip(boxes) {
+        if r.class == c && bar_end(bin, b) {
+            if c < r.probs.len() && e < r.probs.len() {
+                r.probs.swap(c, e);
+            }
+            r.set(e);
+        }
+    }
+}
+
+/// Whether the stroke that comes down the right of `b` in its upper half ends in its widest row,
+/// grown to the left: the end of an `e`'s bar. A `c`'s ends in a ball or a cut that narrows.
+fn bar_end(bin: &Bin, b: &Bx) -> bool {
+    let (w, h) = (b.w() as f64, b.h() as f64);
+    // The last run of ink of a row, when it stands apart in the right half: its width.
+    let run = |y: i64| -> Option<i64> {
+        let right = (b.x0..b.x1).rev().find(|&x| bin.at(x, y))?;
+        let left = (b.x0..right).rev().find(|&x| !bin.at(x, y))?;
+        ((left + 1 - b.x0) as f64 >= 0.4 * w).then_some(right - left)
+    };
+    let mut widths: Vec<i64> = Vec::new();
+    for y in b.y0..b.y1 {
+        match run(y) {
+            Some(n) => widths.push(n),
+            // Rows before the two sides of the arch part.
+            None if widths.len() < 3 => widths.clear(),
+            None => {
+                let at = (y - b.y0) as f64 / h.max(1.0);
+                let Some((last, above)) = widths.split_last() else { return false };
+                let thin = above.iter().copied().min().unwrap_or(*last);
+                return at >= BAR_ROWS.0
+                    && at <= BAR_ROWS.1
+                    && above.iter().all(|n| n <= last)
+                    && *last as f64 >= BAR_MIN_WIDTH * w
+                    && (last - thin) as f64 >= BAR_MIN_GROWTH * w;
+            }
+        }
+    }
+    false
 }
 
 /// A dash floats at mid height and is wider than tall; a box read as a dash that sits on the
@@ -124,6 +177,8 @@ pub(crate) fn words(boxes: &[Bx], reads: &[Read], classes: &Classes) -> Vec<(usi
     let limit = WORD_GAP * if med == 0.0 { 1.0 } else { med };
     let text = |i: usize| reads.get(i).map_or("", |r| classes.text(r.class));
     let digit = |i: usize| matches!(text(i).as_bytes(), [b'0'..=b'9']);
+    // A bar or an oval beside a digit is one, whatever it read as: [`numbers`] comes after this.
+    let shaped = |i: usize| digit(i) || matches!(text(i), "l" | "I" | "o" | "O");
     // A figure's advance: the median width of the line's digits other than `1`.
     let mut figures: Vec<i64> = boxes.iter().enumerate().filter(|&(i, _)| digit(i) && text(i) != "1").map(|(_, b)| b.w()).collect();
     figures.sort_unstable();
@@ -139,7 +194,7 @@ pub(crate) fn words(boxes: &[Bx], reads: &[Read], classes: &Classes) -> Vec<(usi
         // half of what it lacks of a figure's width on each side (`1 970`, `Game 1 8`): inside a
         // number, not after a letter, where a square's rank stands before a space (`♖d1 0-0`).
         let in_number = i == start || !text(i.wrapping_sub(1)).chars().any(char::is_alphabetic);
-        if digit(i) && digit(i + 1) && in_number {
+        if (digit(i) && shaped(i + 1) || shaped(i) && digit(i + 1)) && in_number {
             let figure = figure.unwrap_or_else(|| prev.w().max(cur.w())) as f64;
             gap -= (figure - prev.w() as f64).max(0.0) / 2.0 + (figure - cur.w() as f64).max(0.0) / 2.0;
         }
@@ -288,6 +343,128 @@ pub(crate) fn capture_x(words: &mut [GlyphWord]) {
         }
         w.text = w.glyphs.iter().map(|g| g.text.as_str()).collect();
     }
+}
+
+/// The glyphs of a piece's move whose square a scan broke, put back together: after a figurine, or
+/// the capture after one, `(1` `(l` `(]` before a rank is a `d` cut in two (`♘(14`), `1)` `l)` a
+/// `b` (`♗1)6`) and `:1` an `a` (`♘:15`); and a speck read as a mark between the figurine, the file
+/// and the rank goes (`♗,d.3`), as does one inside the move's number (`1.3♗d3`). No notation writes
+/// any of these.
+pub(crate) fn broken_squares(words: &mut [GlyphWord]) {
+    for w in words.iter_mut() {
+        let Some(chars) = w.glyphs.iter().map(|g| one_char(&g.text)).collect::<Option<Vec<char>>>() else { continue };
+        let parts = mended_parts(&chars);
+        if parts.len() == chars.len() && parts.iter().all(|(_, _, c)| c.is_none()) {
+            continue;
+        }
+        let mut glyphs = Vec::with_capacity(parts.len());
+        for (from, to, meant) in parts {
+            let Some((first, rest)) = w.glyphs.get(from..to).and_then(|g| g.split_first()) else { continue };
+            let mut g = first.clone();
+            g.rect = rest.iter().fold(g.rect, |r, o| union_rect(r, o.rect));
+            if let Some(c) = meant {
+                g.text = c.to_string();
+            }
+            glyphs.push(g);
+        }
+        w.glyphs = glyphs;
+        w.text = w.glyphs.iter().map(|g| g.text.as_str()).collect();
+    }
+}
+
+/// The character `text` is, when it is one.
+fn one_char(text: &str) -> Option<char> {
+    let mut cs = text.chars();
+    cs.next().filter(|_| cs.next().is_none())
+}
+
+/// The parts [`broken_squares`] makes of a word: each its first glyph, the one past its last, and
+/// the letter they are together when it is not the first's own. A speck is in no part.
+fn mended_parts(chars: &[char]) -> Vec<(usize, usize, Option<char>)> {
+    let speck = |c: &char| matches!(c, '.' | ',' | '\'' | '‘' | '’');
+    let file = |c: &char| matches!(c, 'a'..='h');
+    let rank = |c: &char| matches!(c, '1'..='8');
+    let bar = |c: &char| matches!(c, '1' | 'l' | 'I');
+    let mut out: Vec<(usize, usize, Option<char>)> = Vec::with_capacity(chars.len());
+    // After a figurine or its capture; after the file that follows.
+    let (mut piece, mut square) = (false, false);
+    let mut i = 0;
+    while let Some(c) = chars.get(i) {
+        let rest = chars.get(i..).unwrap_or(&[]);
+        let whole = match rest {
+            ['(', b, r, ..] if piece && (bar(b) || *b == ']') && rank(r) => Some('d'),
+            [b, ')', r, ..] if piece && bar(b) && rank(r) => Some('b'),
+            [':', b, r, ..] if piece && bar(b) && rank(r) => Some('a'),
+            _ => None,
+        };
+        if whole.is_some() {
+            out.push((i, i + 2, whole));
+            (piece, square) = (false, true);
+            i += 2;
+            continue;
+        }
+        let dust = match rest {
+            [s, f, ..] if piece && speck(s) && (file(f) || *f == 'x') => true,
+            [s, r, ..] if square && speck(s) && rank(r) => true,
+            [s, d, f, ..] if i == 1 && *s == '.' && chars.first().is_some_and(char::is_ascii_digit) && d.is_ascii_digit() => is_figurine(*f),
+            _ => false,
+        };
+        if !dust {
+            out.push((i, i + 1, None));
+            square = piece && file(c);
+            piece = is_figurine(*c) || (piece && *c == 'x');
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Letters a move is written with: a word of no others may be one (`R1e2`, `b1c3`).
+const MOVE_LETTERS: &str = "abcdefghxKQRBNSTLDCAFWO";
+/// Least length of a word whose first letter is read back from a `1` (`1oses`; `1st` is none).
+const MIN_LED_WORD: usize = 4;
+
+/// A lone `1` or `0` among the letters of a word of prose is an `l` or an `o` (`simu1taneous`,
+/// `Dub0v`): the shapes are the same in many fonts. At the head of a word only a `1` before a
+/// vowel is (`1oses`).
+pub(crate) fn digits_in_words(words: &mut [GlyphWord]) {
+    for w in words.iter_mut() {
+        let mut chars: Vec<char> = w.glyphs.iter().flat_map(|g| g.text.chars()).collect();
+        // Each run of letters, ones and zeros on its own (`B1ack's`, `1oses,`).
+        let mut mended = false;
+        for run in chars.split_mut(|c| !c.is_alphabetic() && !matches!(c, '1' | '0')) {
+            mended |= mend_run(run);
+        }
+        if !mended {
+            continue;
+        }
+        let mut next = chars.into_iter();
+        for g in &mut w.glyphs {
+            g.text = g.text.chars().map(|c| next.next().unwrap_or(c)).collect();
+        }
+        w.text = w.glyphs.iter().map(|g| g.text.as_str()).collect();
+    }
+}
+
+/// [`digits_in_words`] on one run of letters, ones and zeros: whether it changed.
+fn mend_run(run: &mut [char]) -> bool {
+    let prose = run.iter().any(|c| c.is_alphabetic() && !is_figurine(*c) && !MOVE_LETTERS.contains(*c));
+    let apart = run.windows(2).all(|p| !p.iter().all(char::is_ascii_digit));
+    if !prose || !apart {
+        return false;
+    }
+    let leads = run.len() >= MIN_LED_WORD && run.get(1).is_some_and(|c| "aeiouy".contains(*c));
+    let mut mended = false;
+    for (k, c) in run.iter_mut().enumerate() {
+        let meant = match c {
+            '1' if k > 0 || leads => 'l',
+            '0' if k > 0 => 'o',
+            _ => continue,
+        };
+        *c = meant;
+        mended = true;
+    }
+    mended
 }
 
 /// The trunk's `juntar_numero_de_lance`, as the spike simplified it: on a line that carries

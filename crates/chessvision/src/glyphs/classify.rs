@@ -30,6 +30,8 @@ const BROKEN_MIN_ROWS: f64 = 0.5;
 /// scales apart (Pinski 2005), each read as a bracket at full confidence. Print never sets an
 /// empty pair of brackets.
 const BRACKETS_MAX_GAP: f64 = 0.25;
+/// A box whose best class is below this is read a second time ([`Reader::second_look`]).
+const SECOND_LOOK_P: f32 = 0.98;
 /// Least confidence for the union of two arcs to be taken as the letter it reads as.
 const BRACKETS_MIN_P: f32 = 0.5;
 /// A fragment of its neighbour's letter lies in at least this share of its own columns over the
@@ -87,6 +89,11 @@ impl<'a> Classes<'a> {
 /// OpenCV on a `uint8` image, as values in 0..1 (dark ink on light paper). Outside the image
 /// is paper.
 pub(crate) fn cell(g: &Gray, b: &Bx) -> Vec<f32> {
+    cell_of(&|x, y| g.at(x, y), b)
+}
+
+/// [`cell`] of the pixels `at` gives.
+fn cell_of(at: &dyn Fn(usize, usize) -> u8, b: &Bx) -> Vec<f32> {
     let n = GLYPH_SIDE;
     let bw = usize::try_from(b.w().max(1)).unwrap_or(1);
     let bh = usize::try_from(b.h().max(1)).unwrap_or(1);
@@ -95,7 +102,7 @@ pub(crate) fn cell(g: &Gray, b: &Bx) -> Vec<f32> {
         let gx = b.x0.saturating_add(x.min(bw - 1) as i64);
         let gy = b.y0.saturating_add(y.min(bh - 1) as i64);
         match (usize::try_from(gx), usize::try_from(gy)) {
-            (Ok(x), Ok(y)) => f64::from(g.at(x, y)),
+            (Ok(x), Ok(y)) => f64::from(at(x, y)),
             _ => 255.0,
         }
     };
@@ -154,10 +161,11 @@ impl<'a> Reader<'a> {
             for b in chunk {
                 data.extend(cell(&self.gray, b));
             }
-            let probs = self.model.classify(&data, chunk.len())?;
+            let mut probs = self.model.classify(&data, chunk.len())?;
             if probs.len() != chunk.len().saturating_mul(k) {
                 return Err(GlyphError::Output { expected: chunk.len().saturating_mul(k), got: probs.len() });
             }
+            self.second_look(chunk, &mut probs)?;
             let mut seen = self.seen.borrow_mut();
             for (b, row) in chunk.iter().zip(probs.chunks(k.max(1))) {
                 let row: Vec<f32> = row.iter().map(|v| if v.is_finite() { *v } else { 0.0 }).collect();
@@ -167,6 +175,36 @@ impl<'a> Reader<'a> {
         }
         let seen = self.seen.borrow();
         Ok(boxes.iter().filter_map(|b| seen.get(b).cloned()).collect())
+    }
+
+    /// The boxes whose class is in doubt ([`SECOND_LOOK_P`]) read again with their strokes a pixel
+    /// thicker ([`Gray::thick`]), and the two readings averaged. A scan loses the hairlines of a
+    /// light font, and the model, trained on whole letters, then has only half an opinion. The
+    /// segmentation stays the page's own: thickened, neighbours would touch.
+    fn second_look(&self, boxes: &[Bx], probs: &mut [f32]) -> Result<(), GlyphError> {
+        let k = self.classes.names.len().max(1);
+        let doubted: Vec<usize> = probs.chunks(k).enumerate().filter(|(_, row)| row.iter().all(|p| *p < SECOND_LOOK_P)).map(|(i, _)| i).collect();
+        let again: Vec<Bx> = doubted.iter().filter_map(|&i| boxes.get(i)).copied().collect();
+        if again.is_empty() {
+            return Ok(());
+        }
+        let mut data = Vec::with_capacity(again.len() * CELL_VALUES);
+        for b in &again {
+            let b = Bx { x1: b.x1.saturating_add(1), y1: b.y1.saturating_add(1), ..*b };
+            data.extend(cell_of(&|x, y| self.gray.thick(x, y), &b));
+        }
+        let more = self.model.classify(&data, again.len())?;
+        let expected = again.len().saturating_mul(k);
+        if more.len() != expected {
+            return Err(GlyphError::Output { expected, got: more.len() });
+        }
+        for (&i, seen) in doubted.iter().zip(more.chunks(k)) {
+            let row = i.checked_mul(k).and_then(|a| probs.get_mut(a..a.saturating_add(k)));
+            for (p, q) in row.into_iter().flatten().zip(seen) {
+                *p = (*p + q) / 2.0;
+            }
+        }
+        Ok(())
     }
 
     /// Mean winning confidence of two parts: the trunk's arbiter.
@@ -380,21 +418,36 @@ impl<'a> Reader<'a> {
             let rows = (b.y1.min(next.y1) - b.y0.max(next.y0)) as f64;
             let shorter = b.h().min(next.h()).max(1) as f64;
             let close = (-b.common_x(next) as f64) <= BRACKETS_MAX_GAP * s;
-            (is(r, "(")
-                && is(nr, ")")
-                && close
+            // `(]` and `[)` are a `d` and a `b` cut the same way (`♕(]8`); a bracket that all but
+            // touches its neighbour (`l)` for `b`, `(1` for `d`) is a part of it.
+            let bracket = |r: &Read| ["(", ")", "[", "]"].iter().any(|n| is(r, n));
+            let pair = (is(r, "(") || is(r, "[")) && (is(nr, ")") || is(nr, "]"));
+            let touching = (bracket(r) || bracket(nr)) && (-b.common_x(next) as f64) <= BROKEN_MAX_GAP * s;
+            (((pair && close) || touching)
                 && (u.w() as f64) <= BROKEN_LETTER_WIDTH * s
                 && (u.h() as f64) <= BROKEN_MAX_HEIGHT * s
                 && rows >= BROKEN_MIN_ROWS * shorter)
                 .then_some(u)
         };
-        self.join_read_unions(lines, |line, reads, i| candidate(line, reads, i))
+        // A bracket and a whole letter are read apart (`(if` is no `Gf`): the joined letter is one
+        // moves and numbers are written with, or the two were an empty pair.
+        let empty = |r: &Read, nr: &Read| is(r, "(") && is(nr, ")");
+        self.join_read_unions(
+            lines,
+            |line, reads, i| candidate(line, reads, i),
+            |r, nr, whole| empty(r, nr) || matches!(self.classes.text(whole.class).as_bytes(), [b'a'..=b'h' | b'0'..=b'9']),
+        )
     }
 
     /// Each line's pairs (`i`, `i + 1`) whose union `candidate` gives, the unions read in one
     /// batch, joined left to right where the union reads as a letter or a digit at
     /// [`BRACKETS_MIN_P`] or more (a joined pair's right box joins nothing else).
-    fn join_read_unions(&self, lines: Vec<ReadLine>, candidate: impl Fn(&[Bx], &[Read], usize) -> Option<Bx>) -> Result<Vec<ReadLine>, GlyphError> {
+    fn join_read_unions(
+        &self,
+        lines: Vec<ReadLine>,
+        candidate: impl Fn(&[Bx], &[Read], usize) -> Option<Bx>,
+        wanted: impl Fn(&Read, &Read, &Read) -> bool,
+    ) -> Result<Vec<ReadLine>, GlyphError> {
         // (line, i) of each candidate, and its union.
         let mut at: Vec<(usize, usize)> = Vec::new();
         let mut unions: Vec<Bx> = Vec::new();
@@ -423,6 +476,7 @@ impl<'a> Reader<'a> {
                 }
                 if let Some(((_, _), (u, whole))) = found.next_if(|((fl, fi), _)| (*fl, *fi) == (l, i))
                     && joins(&whole)
+                    && reads.get(i + 1).is_some_and(|next| wanted(r, next, &whole))
                 {
                     boxes.push(u);
                     kept.push(whole);
@@ -459,9 +513,13 @@ impl<'a> Reader<'a> {
                 && (f.y0 as f64) >= host.y0 as f64 - slack
                 && (f.y1 as f64) <= host.y1 as f64 + slack
         };
-        self.join_read_unions(lines, |line, _, i| {
-            let (b, next) = (line.get(i)?, line.get(i + 1)?);
-            (fragment_of(next, b) || fragment_of(b, next)).then(|| b.union(next))
-        })
+        self.join_read_unions(
+            lines,
+            |line, _, i| {
+                let (b, next) = (line.get(i)?, line.get(i + 1)?);
+                (fragment_of(next, b) || fragment_of(b, next)).then(|| b.union(next))
+            },
+            |_, _, _| true,
+        )
     }
 }

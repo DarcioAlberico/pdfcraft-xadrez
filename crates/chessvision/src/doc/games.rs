@@ -426,6 +426,44 @@ fn told_by_next(score: &GameScore, at: Option<usize>, san: &San, ahead: &[San]) 
     best.filter(|(plays, _)| !tied && *plays >= least).map(|(_, reading)| San { body: reading.body, suffix: san.suffix.clone() })
 }
 
+/// The fewest moves after an illegal one that must play for them to say it was another with one
+/// sign changed ([`told_by_many`]), and how many more than after any other such move.
+const MIN_TOLD_BY_MANY: usize = 5;
+const TOLD_BY_MANY_LEAD: usize = 3;
+
+/// What the illegal `san` of a page read by OCR was, told by a long run of the moves after it
+/// (`ahead`): the one legal move a sign or two from it (another to its square, whatever the piece and the
+/// capture: `b4` for `♗b4`; else the same piece to a square with its file or its rank changed:
+/// `♕h2` for `♕b2`) after which [`MIN_TOLD_BY_MANY`] of them can be played, and
+/// [`TOLD_BY_MANY_LEAD`] more than after any other.
+fn told_by_many(score: &GameScore, at: Option<usize>, san: &San, ahead: &[San]) -> Option<San> {
+    let SanBody::Move { piece, to, capture, .. } = san.body else { return None };
+    if ahead.len() < MIN_TOLD_BY_MANY {
+        return None;
+    }
+    let board = score.board_after(at)?;
+    let legal: Vec<(San, usize, bool)> = pdfcraft_chess::legal_moves(&board)
+        .into_iter()
+        .filter_map(|mv| San::from_move(&board, mv).ok())
+        .filter_map(|s| {
+            let SanBody::Move { piece: p, to: t, capture: c, .. } = s.body else { return None };
+            let near = p == piece && c == capture && (t.file() == to.file()) != (t.rank() == to.rank());
+            (t == to || near).then(|| (t == to, s))
+        })
+        .map(|(same, s)| {
+            let plays = run_length(board.clone(), &s, ahead).saturating_sub(1);
+            (s, plays, same)
+        })
+        .collect();
+    // A move to the printed square first: fewer signs have to be wrong.
+    [true, false].into_iter().find_map(|square| {
+        let (best, plays, _) = legal.iter().filter(|(_, _, same)| *same == square).max_by_key(|(_, plays, _)| *plays)?;
+        let others = legal.iter().filter(|(s, _, same)| *same == square && s.body != best.body).map(|(_, plays, _)| *plays).max().unwrap_or(0);
+        (*plays >= MIN_TOLD_BY_MANY && *plays >= others.saturating_add(TOLD_BY_MANY_LEAD))
+            .then(|| San { body: best.body, suffix: san.suffix.clone() })
+    })
+}
+
 /// Why an illegal move was played as another reading of it.
 #[derive(Clone, Copy, Debug)]
 enum Told {
@@ -447,12 +485,21 @@ impl Told {
 /// Play `san` after `at` ([`GameScore::play`]); an illegal move is played as the reading that one
 /// misread file letter explains (with `misreads`, [`misread`]) or the moves after it tell
 /// ([`told_by_next`]), which is returned with its node.
-fn play_read(score: &mut GameScore, at: Option<usize>, san: &San, misreads: bool, ahead: &[San]) -> Result<(usize, Option<(San, Told)>), PlayError> {
+fn play_read(
+    score: &mut GameScore,
+    at: Option<usize>,
+    san: &San,
+    misreads: bool,
+    ahead: &[San],
+    far: &[San],
+) -> Result<(usize, Option<(San, Told)>), PlayError> {
     match score.play(at, san, true) {
         Err(PlayError::Illegal(near)) => {
             let told = || {
                 let by_file = misread(score, at, san).map(|reading| (reading, Told::File));
-                by_file.or_else(|| told_by_next(score, at, san, ahead).map(|reading| (reading, Told::Next)))
+                by_file
+                    .or_else(|| told_by_next(score, at, san, ahead).map(|reading| (reading, Told::Next)))
+                    .or_else(|| told_by_many(score, at, san, far).map(|reading| (reading, Told::Next)))
             };
             if let Some((reading, told)) = misreads.then(told).flatten()
                 && let Ok(node) = score.play(at, &reading, true)
@@ -3068,6 +3115,8 @@ impl Walker {
             return outcome;
         }
         let ahead = std::mem::take(&mut self.ahead);
+        // The longest run known of the moves after this one, for a move misread ([`told_by_many`]).
+        let far = if self.past.len() > ahead.len() { self.past.clone() } else { ahead.clone() };
         let implied = self.implied.take();
         self.leave_unclosed(&seen);
         // A line lost at a move that is none of it (a running head's, a slip) goes on at the move
@@ -3100,7 +3149,7 @@ impl Walker {
         if !seen.captioned && !seen.labelled {
             self.go_elsewhere(&seen, &ahead);
         }
-        self.play_on_line(&seen, near_ahead(&ahead), loc)
+        self.play_on_line(&seen, near_ahead(&ahead), &far, loc)
     }
 
     /// Whether no game is open, or the line being read is lost: its last printed move did not play.
@@ -3295,7 +3344,7 @@ impl Walker {
 
     /// The last step of [`Walker::play`]: the move decided and played on the line being read,
     /// or kept as text with why it was not ([`Walker::played`], [`Walker::not_played`]).
-    fn play_on_line(&mut self, seen: &MoveSeen, ahead: &[San], loc: Loc) -> MoveOutcome {
+    fn play_on_line(&mut self, seen: &MoveSeen, ahead: &[San], far: &[San], loc: Loc) -> MoveOutcome {
         let misreads = self.rules.misread_files && self.ocr;
         let Some(open) = self.open.as_mut() else { return MoveOutcome::status(MoveStatus::Unchecked) };
         let gi = open.game;
@@ -3314,7 +3363,7 @@ impl Walker {
             let flag = ReviewFlag::AmbiguousMove { text: seen.printed.clone(), candidates };
             return not_played(game, open, seen, loc, MoveStatus::Ambiguous, Some(flag), tried);
         }
-        match play_read(&mut game.score, at, seen.san, misreads, ahead) {
+        match play_read(&mut game.score, at, seen.san, misreads, ahead, far) {
             Ok((node, reading)) => played(game, open, gi, seen, at, node, reading),
             Err(PlayError::Illegal(near)) => {
                 // An idea the text speaks of (`threatens ♘h5-g3`), printed as the book meant it, is no

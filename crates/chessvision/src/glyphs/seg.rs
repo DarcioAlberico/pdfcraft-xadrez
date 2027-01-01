@@ -83,6 +83,21 @@ pub(crate) struct Gray<'a> {
 }
 
 impl Gray<'_> {
+    /// The pixel at `(x, y)` with the strokes one pixel wider and taller.
+    pub fn thick(&self, x: usize, y: usize) -> u8 {
+        let mut v = self.at(x, y);
+        if let Some(l) = x.checked_sub(1) {
+            v = v.min(self.at(l, y));
+            if let Some(u) = y.checked_sub(1) {
+                v = v.min(self.at(l, u));
+            }
+        }
+        if let Some(u) = y.checked_sub(1) {
+            v = v.min(self.at(x, u));
+        }
+        v
+    }
+
     /// The pixel at `(x, y)`, paper (255) outside the image.
     pub fn at(&self, x: usize, y: usize) -> u8 {
         if x >= self.w || y >= self.h {
