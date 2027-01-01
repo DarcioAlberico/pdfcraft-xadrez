@@ -201,6 +201,43 @@ fn stray_symbols_for_pieces_make_the_layer_poor() {
     assert_eq!(read.quality, TextQuality::Good);
 }
 
+/// A figurine read as a few signs is lost too, and beside two of them so is a rook read as `H`.
+/// In a Hungarian book `H` is the knight, and evaluation signs stand before no square.
+#[test]
+fn a_few_signs_for_a_piece_make_the_layer_poor() {
+    let poor = |text: &str| matches!(Page::new().text(text).read(Some(Lang::En)).quality, TextQuality::Poor { .. });
+    assert!(poor("25.4>xe5 then £}f3-g5 and 26.<£>c5 wins"));
+    assert!(poor("39...Hd8 40.4>g6 Hfc8 41.<4>f5 wins"));
+    assert!(!poor("25.4>xe5 then £}f3-g5 wins"));
+    assert!(!poor("39...Hd8 40.4>g6 Hfc8 41.Hxf5 wins"));
+    assert!(!poor("1.e4 e5 2.Hf3 Hc6 3.Hc3 Hf6 4.d4"));
+    assert!(!poor("25.4>xe5 then £}f3-g5, Halifax and Hamburg"));
+    assert!(!poor("10.Nd5 (±) 11.e4 a4-a5 12.(e4) 13.-e5 14.1-0 15.+f7"));
+}
+
+/// An OCR reads the sign of a capture as a capital letter where the font's has its height.
+#[test]
+fn a_capital_x_before_a_square_is_a_capture() {
+    let read = Page::new().text("25.NXf7 KXf7 26.eXd5 RaXd8 XXb2 XIV Xa3").read(Some(Lang::En));
+    let sans: Vec<String> =
+        read.lines[0].spans.iter().filter_map(|s| if let ChessRun::Move { san, .. } = &s.run { Some(san.to_english()) } else { None }).collect();
+    assert_eq!(sans, ["Nxf7", "Kxf7", "exd5", "Raxd8"]);
+}
+
+/// A letter where the rank goes is an OCR's: two such moves, and the page is read again. Words
+/// (`Nel`, `Bel`), names and the moves of a book's own program are not.
+#[test]
+fn letters_for_ranks_make_the_layer_poor() {
+    let poor = |text: &str| matches!(Page::new().text(text).read(Some(Lang::En)).quality, TextQuality::Poor { .. });
+    assert!(poor("24.Kfl Qe5 and then KfS wins"));
+    assert!(poor("32...RfB (33.Rael) wins"));
+    assert!(poor("18.Nxfi Rbxel+ wins"));
+    assert!(poor("18.Nx\u{FB01} ReI wins"));
+    assert!(!poor("24.Kfl Qe5 25.Kg2 wins"));
+    assert!(!poor("Nel 1990 Bel e Kal, Rbel; 24.Kf1 Qe8 25.Rael"));
+    assert!(!poor("24.Kf1 Qe8 25.Rae1 Nxf1 B, S and Bell"));
+}
+
 /// Books (and OCR, which reads it as a cross) print check as `†` and mate as `‡`.
 #[test]
 fn a_dagger_after_a_move_is_check() {

@@ -14,8 +14,11 @@
 //!    the catalogue does not know, or stand where a piece belongs under a figurine-font code that
 //!    is not a piece letter. Their letters would be read as the wrong pieces.
 //! 5. **Garbled pieces**: at least [`MIN_GARBLED`] words are a stray symbol and a square (`&xe5`,
-//!    `®f7`, `^d5`): an earlier OCR program's invisible layer over a scanned book, which read the
-//!    figurines as whatever symbol looked closest. The page is to be read again with chess OCR.
+//!    `®f7`, `^d5`), or a few signs for one figurine (`<£>c5`, `4>g6`): an earlier OCR program's
+//!    invisible layer over a scanned book, which read the figurines as whatever symbol looked
+//!    closest. Beside [`MIN_SIGNS`] of them an `H` and a square (`Hf7`) is a rook lost the same way
+//!    ([`is_h_rook`]). So do [`MIN_OCR_RANKS`] moves with a letter for the rank (`KfS`, `22.Rael`,
+//!    `Nxfi`), which no book's own program sets. The page is to be read again with chess OCR.
 //! 6. **Hidden OCR layer**: more than [`MAX_HIDDEN_RATIO`] of the glyphs are drawn invisibly
 //!    (`3 Tr`) on a page that is a picture. That is the layer FineReader, Acrobat or Tesseract
 //!    write over a scan, and a general OCR guesses at figurines and annotation symbols. The text
@@ -36,6 +39,17 @@ pub const MIN_UNRESOLVED: usize = 3;
 /// This many garbled piece words make the layer poor: one `&e4` can be a typo, a few are a
 /// figurine the layer lost every time.
 pub const MIN_GARBLED: usize = 3;
+
+/// The garbled piece words that make an `H` before a square a lost rook too. Alone it is a
+/// Hungarian knight.
+pub const MIN_SIGNS: usize = 2;
+
+/// The moves with a letter for the rank ([`is_ocr_rank`]) that show a page's layer to be an OCR's.
+/// One can be a typo.
+pub const MIN_OCR_RANKS: usize = 2;
+
+/// The most characters a lost figurine was read as (`<£>`, `£}`).
+const MAX_SIGN_CHARS: usize = 4;
 
 /// Above this share of invisible glyphs, a layer over a picture of the page is another program's
 /// OCR: "mostly invisible". Born-digital text has none; a scan's OCR layer has nothing else.
@@ -88,30 +102,73 @@ pub(crate) struct GlyphStats {
     pub invisible: usize,
     /// Words that are a stray symbol and a square (`&xe5`).
     pub garbled: usize,
+    /// Words that are an `H` and a square (`Hf7`), a rook's figurine when others are garbled.
+    pub h_rooks: usize,
+    /// Words that are a move with a letter for its rank (`KfS`, `22.Rael`).
+    pub ocr_ranks: usize,
 }
 
 /// Whether a word is a stray symbol where a figurine belongs, then a square: `&xe5`, `®f7`,
-/// `^d5`, `§fl` (an OCR'd `1`). The symbol is no letter, digit, figurine or punctuation a move
-/// is written with.
+/// `^d5`, `§fl` (an OCR'd `1`), or a few signs of which one is such a symbol: `<£>c5`, `£}f3`,
+/// `34.4>d3`. The symbol is no letter, digit, figurine or punctuation a move is written with.
 pub(crate) fn is_garbled_piece(word: &[char]) -> bool {
     const MOVE_PUNCTUATION: &str = ".…-–—,;:()[]{}\"'«»“”‘’!?+#=/×";
-    // After an opening bracket or quote, and a move number (`50.&xe5`).
-    let mut chars =
-        word.iter().copied().skip_while(|c| "([{\"'«“‘".contains(*c)).skip_while(char::is_ascii_digit).skip_while(|c| *c == '.' || *c == '…');
-    let Some(symbol) = chars.next() else { return false };
-    if symbol.is_alphanumeric()
-        || symbol.is_whitespace()
-        || MOVE_PUNCTUATION.contains(symbol)
-        || pdfcraft_chess::san::figurine_piece(symbol).is_some()
-    {
-        return false;
+    let signs = after_number(word);
+    let mut stray = false;
+    for (k, &c) in signs.iter().take(MAX_SIGN_CHARS).enumerate() {
+        if c.is_alphabetic() || c.is_whitespace() || pdfcraft_chess::san::figurine_piece(c).is_some() {
+            return false;
+        }
+        stray |= !c.is_numeric() && !MOVE_PUNCTUATION.contains(c);
+        if stray && signs.get(k.saturating_add(1)..).is_some_and(starts_with_square) {
+            return true;
+        }
     }
-    let rest: Vec<char> = chars.collect();
-    let square = match rest.as_slice() {
-        ['x' | ':', file, rank, ..] | [file, rank, ..] => (*file, *rank),
+    false
+}
+
+/// Whether a word is an `H` and a square (`Hf7`, `39...Hd8`, `Hfc8`, `H3c7`, `Hxc2+`): what
+/// another program's OCR makes of a rook's figurine.
+pub(crate) fn is_h_rook(word: &[char]) -> bool {
+    let ['H', rest @ ..] = after_number(word) else { return false };
+    let from = matches!(rest, ['a'..='h' | '1'..='8', ..]).then(|| rest.get(1..)).flatten();
+    let exact = |rest: &[char]| matches!(rest, ['x' | ':', 'a'..='h', '1'..='8', ..] | ['a'..='h', '1'..='8', ..]);
+    exact(rest) || from.is_some_and(exact)
+}
+
+/// Whether a word is a piece's move with a letter for the rank: an `S` or a `B` for the 8
+/// (`KfS`, `RfB`), or an `I`, an `l` or an `i`, its ligature too, for the 1 (`ReI`, `22.Rael`,
+/// `Nxfi`). The last two need a move
+/// number or a capture, as `Nel` and `Bel` are words.
+pub(crate) fn is_ocr_rank(word: &[char]) -> bool {
+    let signs = after_number(word);
+    let numbered = signs.len() < word.len() && word.iter().any(char::is_ascii_digit);
+    let end = signs.iter().rposition(|c| !"+#!?,.;:)]".contains(*c)).map_or(0, |k| k.saturating_add(1));
+    let Some(['K' | 'Q' | 'R' | 'B' | 'N', rest @ ..]) = signs.get(..end) else { return false };
+    let (before, rank) = match rest {
+        [before @ .., '\u{FB01}'] => (before, 'i'),
+        [before @ .., 'a'..='h', rank] => (before, *rank),
         _ => return false,
     };
-    ('a'..='h').contains(&square.0) && ("12345678lI|".contains(square.1))
+    let (from, capture) = match before {
+        [from @ .., 'x'] => (from, true),
+        from => (from, false),
+    };
+    matches!(from, [] | ['a'..='h' | '1'..='8']) && (matches!(rank, 'S' | 'B' | 'I') || (matches!(rank, 'l' | 'i') && (numbered || capture)))
+}
+
+/// A word without its opening bracket or quote and its move number (`50.&xe5`).
+fn after_number(word: &[char]) -> &[char] {
+    let opened = word.iter().position(|c| !"([{\"'«“‘".contains(*c)).unwrap_or(word.len());
+    let word = word.get(opened..).unwrap_or_default();
+    let digits = word.iter().position(|c| !c.is_ascii_digit()).unwrap_or(word.len());
+    let dots = word.iter().skip(digits).take_while(|c| matches!(c, '.' | '…')).count();
+    word.get(digits.saturating_add(dots)..).unwrap_or_default()
+}
+
+/// Whether characters start with a square, perhaps after a capture, an OCR'd `1` among its ranks.
+fn starts_with_square(rest: &[char]) -> bool {
+    matches!(rest, ['x' | ':', 'a'..='h', '1'..='8' | 'l' | 'I' | '|', ..] | ['a'..='h', '1'..='8' | 'l' | 'I' | '|', ..])
 }
 
 fn ratio(part: usize, whole: usize) -> f32 {
@@ -138,8 +195,10 @@ pub(crate) fn verdict(stats: &GlyphStats) -> TextQuality {
     if stats.unresolved >= MIN_UNRESOLVED {
         return TextQuality::Poor { reason: PoorReason::UnresolvedChessCodes { glyphs: stats.unresolved } };
     }
-    if stats.garbled >= MIN_GARBLED {
-        return TextQuality::Poor { reason: PoorReason::GarbledPieces { words: stats.garbled } };
+    let words = if stats.garbled >= MIN_SIGNS { stats.garbled.saturating_add(stats.h_rooks) } else { stats.garbled };
+    let words = words.saturating_add(stats.ocr_ranks);
+    if words >= MIN_GARBLED || stats.ocr_ranks >= MIN_OCR_RANKS {
+        return TextQuality::Poor { reason: PoorReason::GarbledPieces { words } };
     }
     TextQuality::Good
 }

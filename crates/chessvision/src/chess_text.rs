@@ -163,11 +163,16 @@ fn read(page: &PageText, lang_hint: Option<Lang>, selection: Option<Lang>) -> Ch
         glyph::resolve_figurines(line, &mut mapper.stats);
     }
     // 2. Publisher symbols, word by word.
-    let lines: Vec<Vec<Vec<glyph::Cell>>> = lines.iter().map(|l| token::words(l).map(token::normalize_symbols).collect()).collect();
+    let lines: Vec<Vec<Vec<glyph::Cell>>> =
+        lines.iter().map(|l| token::words(l).map(token::normalize_symbols).map(token::small_captures).collect()).collect();
     for word in lines.iter().flatten() {
         let chars: Vec<char> = word.iter().map(|c| c.ch).collect();
         if quality::is_garbled_piece(&chars) {
             mapper.stats.garbled = mapper.stats.garbled.saturating_add(1);
+        } else if quality::is_h_rook(&chars) {
+            mapper.stats.h_rooks = mapper.stats.h_rooks.saturating_add(1);
+        } else if quality::is_ocr_rank(&chars) {
+            mapper.stats.ocr_ranks = mapper.stats.ocr_ranks.saturating_add(1);
         }
     }
     // 3. The language.

@@ -88,8 +88,9 @@ pub const FORMAT_VERSION: u32 = 1;
 /// whose piece it set apart from its square or whose dots it cut (`28...K h8`), or with an `l` for
 /// a 1 in its number or square (`l7.`, `Rdl`). 9: so are those whose signs a scan misread
 /// (`29*..♖xe4`, `8.0 0`, `♗Kg3`, `♘a4P`) and those glued to the word or move beside them
-/// (`1.♕a6!!♕c5`, `after18...♘b4`).
-pub const READER_VERSION: u32 = 9;
+/// (`1.♕a6!!♕c5`, `after18...♘b4`). 10: a page whose layer has pieces read as a few signs
+/// (`4>g6`, `<£>c5`) or letters for ranks (`KfS`, `Nxfi`) is read with chess OCR.
+pub const READER_VERSION: u32 = 10;
 
 /// Largest JSON text [`ChessDoc::from_json`] reads.
 pub const MAX_JSON_BYTES: usize = 64 << 20;
@@ -939,6 +940,12 @@ impl DiagramReading {
     /// Nothing said who is to move: White was assumed.
     pub fn side_assumed(&self) -> bool {
         self.side_source == SideSource::Assumed
+    }
+
+    /// The side is assumed or comes from a move number found near the diagram, which the number of
+    /// the first move read after it may correct (a diagram over `1...♔b2`, with `2.♖b8+` nearer).
+    pub(crate) fn side_open(&self) -> bool {
+        matches!(self.side_source, SideSource::Assumed | SideSource::MoveNumber)
     }
 }
 
