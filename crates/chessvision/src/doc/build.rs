@@ -62,6 +62,27 @@ pub const MAX_PUZZLE: u32 = 99_999;
 /// diagram, `Ex. 6–12` (chapter 6, exercise 12) over its solution.
 const EXERCISE_WORDS: [&str; 9] = ["Exercício", "Exercicio", "Exercise", "Exercice", "Ejercicio", "Esercizio", "Aufgabe", "Übung", "Ex."];
 
+/// The words for an example, which some translations of a workbook set over a solution in place of
+/// its exercise's (`Exemplo 1-1` for `Ex. 1-1`, [`example_name`]).
+const EXAMPLE_WORDS: [&str; 5] = ["Exemplo", "Example", "Ejemplo", "Exemple", "Beispiel"];
+/// How the heading over the solutions starts, in lower case ([`is_solutions`]).
+const SOLUTION_WORDS: [&str; 7] = ["solutions", "soluções", "solucoes", "soluciones", "soluzioni", "lösungen", "oplossingen"];
+
+/// Whether a heading or a line alone stands over a book's solutions (`Soluções`, `Solutions to
+/// Chapter 6`).
+pub(crate) fn is_solutions(text: &str) -> bool {
+    let first = text.split_whitespace().next().unwrap_or_default().trim_end_matches([':', '.']).to_lowercase();
+    text.chars().count() <= MAX_TITLE_CHARS && SOLUTION_WORDS.contains(&first.as_str())
+}
+
+/// The exercise an example's label names where only solutions are printed ([`Walker::solving`]):
+/// as [`solution_name`].
+fn example_name(text: &str) -> Option<(u32, Option<u32>)> {
+    let t = text.trim_start();
+    let rest = EXAMPLE_WORDS.iter().find_map(|w| t.strip_prefix(w)).filter(|r| r.starts_with(char::is_whitespace))?;
+    solution_name(&format!("Ex.{rest}"))
+}
+
 /// The puzzle number a text starts with: `№185.`, `N!!185.` (how text layers extract `№`),
 /// `N9191.` (how OCR reads it), `No. 12`, `Nr. 12`, `#12`, an exercise (`Exercício 12`), followed
 /// by a full stop, a bracket, a colon or a space. A chapter's number before it (`Ex. 6–12`, `Ex.
@@ -199,6 +220,22 @@ pub(crate) fn heading_keys(text: &str) -> Vec<Key> {
         }
     }
     keys
+}
+
+/// Moves with a letter for a rank that show a page's text layer to be an old OCR's.
+const MIN_MISREAD_RANKS: usize = 2;
+
+/// Whether the moves of a page say its text layer was set by an OCR: some have an `S` or an `l`
+/// where the rank goes (`NxfS`, `Rhl`), which no book's own program sets.
+pub(super) fn old_ocr(blocks: &[Block]) -> bool {
+    let inlines = blocks.iter().filter_map(|b| if let Block::Paragraph { inlines, .. } = b { Some(inlines) } else { None }).flatten();
+    let misread =
+        |text: &str| text.chars().zip(text.chars().skip(1)).any(|(file, rank)| matches!(file, 'a'..='h') && matches!(rank, 'S' | 'l' | 'I'));
+    let printed = |m: &MoveInline| {
+        let repaired = m.read_review.iter().any(|f| matches!(f, ReviewFlag::TextRepaired { from, .. } if misread(from)));
+        repaired || misread(&m.text)
+    };
+    inlines.filter(|i| matches!(i, Inline::Move(m) if printed(m))).take(MIN_MISREAD_RANKS).count() == MIN_MISREAD_RANKS
 }
 
 /// A caption line's text, or `None` for a line with moves in it.
@@ -1190,7 +1227,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
             inlines.iter_mut().filter_map(|i| if let Inline::Move(m) = i { Some(m) } else { None }).for_each(unwalked);
         }
     }
-    walker.read_by_ocr(ocr);
+    walker.read_by_ocr(ocr || old_ocr(blocks));
     mend_weights(blocks);
     let numbers: Vec<Option<u32>> = blocks.iter().map(|b| if let Block::Diagram(d) = b { d.puzzle } else { None }).collect();
     let last_diagram = blocks.iter().rposition(|b| matches!(b, Block::Diagram(_)));
@@ -1237,9 +1274,14 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
             Block::Heading { inlines, .. } => {
                 let texts: Vec<&str> =
                     inlines.iter().filter_map(|i| if let Inline::Text { text, .. } = i { Some(text.as_str()) } else { None }).collect();
-                walker.heading(heading_keys(&texts.join(" ")));
+                let title = texts.join(" ");
+                walker.heading(heading_keys(&title));
+                if is_solutions(&title) {
+                    walker.solutions();
+                }
                 // A solution's heading names its exercise (`Ex. 6–12`): its moves start from it.
-                if let Some(label) = solution_name(&texts.concat()) {
+                let text = texts.concat();
+                if let Some(label) = solution_name(&text).or_else(|| example_name(&text).filter(|_| walker.solving())) {
                     walker.puzzle(name(label));
                 }
             }
@@ -1254,6 +1296,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                         _ => None,
                     })
                     .collect();
+                let alone = inlines.len() == 1;
                 for k in 0..inlines.len() {
                     if let Some(Inline::Move(m)) = inlines.get(k) {
                         let mut ahead = run_after(inlines, k);
@@ -1278,12 +1321,15 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                         Inline::Text { text, .. } | Inline::Link { text, .. } => {
                             // A solution names its puzzle (`№191. Lasker – Steinitz`): its moves
                             // start from that puzzle's diagram.
-                            if let Some(label) = solution_name(text) {
+                            if let Some(label) = solution_name(text).or_else(|| example_name(text).filter(|_| walker.solving())) {
                                 walker.puzzle(name(label));
                             } else if let Some(n) = solutions.get(k).copied().flatten() {
                                 walker.solution(name((n, None)));
                             }
                             walker.text(text);
+                            if alone && is_solutions(text) {
+                                walker.solutions();
+                            }
                         }
                         Inline::Nag { code, .. } => walker.nag(*code),
                         Inline::Move(m) => played(m, m.number.or(number), page, walker),

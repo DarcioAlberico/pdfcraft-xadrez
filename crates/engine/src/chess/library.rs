@@ -74,7 +74,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// past words, brackets and paragraphs, and a game goes on past a diagram its moves do not play from.
 /// 11: a regular move right between two bold ones is the bold line's, a bold move leaves a bracket
 /// that was never closed, and two brackets set together are one.
-pub const KEY_VERSION: u32 = 11;
+/// 12: the moves tell a diagram's piece on the squares its readings doubt, an example's label
+/// among the solutions names its exercise, and an old OCR's layer is read as an OCR's.
+pub const KEY_VERSION: u32 = 12;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 
