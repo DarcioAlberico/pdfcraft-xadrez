@@ -879,8 +879,49 @@ fn many_moves_after_it_tell_a_move_with_a_sign_misread() {
     assert_eq!(line("Bb6", "5.O-O Qh3 6.Re1 b5").1[4], MoveStatus::Illegal);
     // The king's pawn goes to e3 or e4 and the moves after it do not say which.
     assert_eq!(read_line("1.d4 d5 2.e5 a6 3.a3 b6 4.b3 c6 5.c3 h6", true).1[2], MoveStatus::Illegal);
-    // The book's own text printed what it meant.
-    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Bb6 a6 4.Ba4 Nf6 5.O-O Be7 6.Re1 b5", false).1[4], MoveStatus::Illegal);
+}
+
+#[test]
+fn many_moves_after_it_tell_a_misprint_of_the_books_own_text() {
+    let (doc, _) = read_line("1.e4 e5 2.Nf3 Nc6 3.Bb6 a6 4.Ba4 Nf6 5.O-O Be7 6.Re1 b5", false);
+    assert_eq!(mainline(&doc).get(4).copied(), Some("Bb5"));
+    let flags: Vec<ReviewFlag> = walked(&doc).into_iter().flat_map(|(_, _, _, flags)| flags).collect();
+    assert!(matches!(flags.as_slice(), [ReviewFlag::TextRepaired { from, to, .. }] if from == "3.Bb6" && to == "3.Bb5"), "{flags:?}");
+    // Its next few moves alone say nothing there.
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Bb6 a6 4.Ba4 Nf6", false).1[4], MoveStatus::Illegal);
+}
+
+#[test]
+fn a_reply_without_a_number_is_told_by_the_moves_past_the_words() {
+    let read = |then: &str| read_line(&format!("1.e4 e5 2.Nf3 Nc6 3.Bb5 Ng6 {then}"), false);
+    let (doc, _) = read("4.O-O and after that 4...Nxe4 5.Re1 Nd6 6.Nxe5");
+    assert_eq!(mainline(&doc), ["e4", "e5", "Nf3", "Nc6", "Bb5", "Nf6", "O-O", "Nxe4", "Re1", "Nd6", "Nxe5"]);
+    // The moves past the words are another place's.
+    assert_eq!(read("4.O-O and after that 7...Nxe4 8.Re1 Nd6 9.Nxe5").1[5], MoveStatus::Illegal);
+}
+
+#[test]
+fn an_opening_quoted_under_a_diagram_starts_a_game() {
+    // The diagram is numbered from 1, and its own pawn can go to e4 too.
+    let ending = "4k3/8/8/8/8/3K4/4P3/8 w - - 0 1";
+    let read = |then: &str| {
+        let lines = [(230.0, "1.Kd4 Kd7 2.Kd5 Ke7"), (250.0, then)];
+        build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[reading(0, 60.0, ending, true, true)], &[], &[]))
+    };
+    let doc = read("This is as useful as after 1.e4 c5 2.Nf3 Nc6 3.Nc3 in the opening");
+    assert_eq!(bare(&doc, 0), "1. Kd4 Kd7 2. Kd5 Ke7 *");
+    assert_eq!(bare(&doc, 1), "1. e4 c5 2. Nf3 Nc6 3. Nc3 *");
+    // Another first move of the diagram's, whose moves play there: its variation.
+    let doc = read("This is better than 1.e4 Ke7 2.e5 Ke6 3.Ke4 to hold");
+    assert_eq!(doc.games.len(), 1);
+    assert_eq!(bare(&doc, 0), "1. Kd4 (1. e4 Ke7 2. e5 Ke6 3. Ke4) 1... Kd7 2. Kd5 Ke7 *");
+    // A game at odds: the first moves of its variation play from the initial position too.
+    let odds = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1";
+    let lines = [(230.0, "1.d4 d5 2.Nf3 Nf6"), (250.0, "Another way is 1.e4 c5 2.Nf3 d6 3.d4 cxd4")];
+    let text = page_text(lines.iter().map(|(y, l)| line(*y, l)).collect());
+    assert_eq!(build_page(&input(0, &text, &[reading(0, 60.0, odds, true, true)], &[], &[])).games.len(), 1);
+    // Too few moves to say it is no variation with a misprint in it.
+    assert_eq!(read("This is as useful as 1.e4 c5 now").games.len(), 1);
 }
 
 #[test]
@@ -890,7 +931,7 @@ fn the_moves_that_follow_tell_which_piece_was_misread() {
     assert_eq!(mainline(&doc), ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "Nc3"]);
     let flags: Vec<ReviewFlag> = walked(&doc).into_iter().flat_map(|(_, _, _, flags)| flags).collect();
     assert!(matches!(flags.as_slice(), [ReviewFlag::TextRepaired { from, to, .. }] if from == "3.Kb5" && to == "3.Bb5"), "{flags:?}");
-    // The book's own text printed what it meant.
+    // So few moves do not say the book's own text has a misprint.
     assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4 Nf6 5.Nc3", false).1[4], MoveStatus::Illegal);
     // Too few moves after it, or moves that do not play: it stays illegal.
     assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4", true).1[4], MoveStatus::Illegal);

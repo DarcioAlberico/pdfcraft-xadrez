@@ -1178,7 +1178,7 @@ On the same 748-page book, the moves confirmed by its PGN went from 14,000 to 14
 
 On the 748-page book nothing changes; the other 39 documents went from 28,804 valid moves to 29,103.
 
-**A piece misread.** On a page read by OCR a figurine is often read as another (`♔a3` for `♕a3`): the move is illegal, and its line used to end there. When exactly one other piece can go to that square and lets at least three of the moves printed right after be played, the move is that piece's, flagged as repaired. A move of the book's own text is never changed, nor a pawn's move or a square: there the position was usually wrong, not the print.
+**A piece misread.** On a page read by OCR a figurine is often read as another (`♔a3` for `♕a3`): the move is illegal, and its line used to end there. When exactly one other piece can go to that square and lets at least three of the moves printed right after be played, the move is that piece's, flagged as repaired. Three moves do not change a move of the book's own text, nor a pawn's move or a square (a long run does, see **Misprints** below): there the position was usually wrong, not the print.
 
 **A lost line found again.** A move without a number has the one the next numbers tell (`Nf6 5.d3` is `4...Nf6`). When the line was lost at a move that is none of it (a running head's), it goes on at the move whose number fits; a diagram whose game played nothing leaves the text to the game before it. Not yet: a line in which a move was not read at all.
 
@@ -1245,6 +1245,12 @@ On the 39 other documents the walk went from 30,177 valid moves to 30,348 (181 g
 **A long run of moves tells the one misread.** When a move of a page read by OCR is illegal and neither a file letter nor another piece explains it, the moves with one sign changed are tried: to the same square by any piece or pawn, or by the same piece to a square of the same file or rank. The one that lets at least five of the moves after it be played, three more than any other, is played, flagged as repaired. So `♗d5` is `♗b5` where the rest of the line plays only then.
 
 Read again from their PDFs at three places each (16 pages in the middle, at 30% and at 70%), the 38 books went from 25,084, 23,858 and 24,599 valid moves to 25,228, 24,197 and 25,029, and the moves lost from 5,172 to 4,428 in all. The gain is in the scans: two copies of one book (Pinski) and *Amateur to IM*. No book lost more than one move, nor did six books with a text layer, read as images, lose any.
+
+**Misprints.** A book's own text has slips of the same kind: `60.♗f2` printed for `60.♗f3`, or the wrong piece. The long run of moves above now corrects them too, in any book, on the same terms: one sign changed, five of the moves after it played, three more than any other reading. The move is flagged as repaired and the flag gives what was printed. A reply printed without its number is looked at the same way, past the words between the moves.
+
+**An opening quoted under a diagram.** After a diagram numbered from move 1, a `1.` was read as another try from the diagram. When more than two of the moves after it play from the initial position, and more than play from the diagram's, it starts a game of its own (`as useful as after 1.e4 c5 2.♘f3 ♘c6 3.♘c3`, or a book's next annotated game).
+
+On the same three places of the 38 books these two rules take the valid moves from 74,454 to 74,646 and the moves lost from 4,428 to 4,245, with no book losing any. On the benchmark's stored readings 55 more moves are read in four books, and one book (*My System*) loses 7, on pages whose diagrams were misread, where they had played by chance.
 
 **What a scan makes of the signs.** The text layer of a scanned book misreads the signs of the notation as often as its letters. The reader now reads castling with its hyphen or zeros lost (`8.0 0`, `()-()`, `10...040`), Black's dots with another sign among them (`29*..♖xe4`, `15.l.♘cxe5`), specks after a figurine (`♗.xf3`, `♕f-3`) or its `x` as another letter (`♗Kg3`), a question mark set as a `P` (`17...♘a4P`), and a number's last digit as a bracket (`1(9 f4`), which used to open a variation. A move number misread alone on its line (`1S.Bxd5`) is read from the numbers of the lines around it. Each is read again only when the word is then a move and was none before; `b4P`, `0.0` and `4.0 0.5` stay text.
 

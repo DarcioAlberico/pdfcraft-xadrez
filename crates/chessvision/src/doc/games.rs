@@ -431,8 +431,8 @@ fn told_by_next(score: &GameScore, at: Option<usize>, san: &San, ahead: &[San]) 
 const MIN_TOLD_BY_MANY: usize = 5;
 const TOLD_BY_MANY_LEAD: usize = 3;
 
-/// What the illegal `san` of a page read by OCR was, told by a long run of the moves after it
-/// (`ahead`): the one legal move a sign or two from it (another to its square, whatever the piece and the
+/// What the illegal `san`, misread or misprinted (`60.♗f2` where a book means `60.♗f3`), was, told by a
+/// long run of the moves after it (`ahead`): the one legal move a sign or two from it (another to its square, whatever the piece and the
 /// capture: `b4` for `♗b4`; else the same piece to a square with its file or its rank changed:
 /// `♕h2` for `♕b2`) after which [`MIN_TOLD_BY_MANY`] of them can be played, and
 /// [`TOLD_BY_MANY_LEAD`] more than after any other.
@@ -483,8 +483,9 @@ impl Told {
 }
 
 /// Play `san` after `at` ([`GameScore::play`]); an illegal move is played as the reading that one
-/// misread file letter explains (with `misreads`, [`misread`]) or the moves after it tell
-/// ([`told_by_next`]), which is returned with its node.
+/// misread file letter explains or the next moves tell (with `misreads`: [`misread`],
+/// [`told_by_next`]), or a long run of the moves after it tells, misread or misprinted
+/// ([`told_by_many`]), which is returned with its node.
 fn play_read(
     score: &mut GameScore,
     at: Option<usize>,
@@ -495,13 +496,12 @@ fn play_read(
 ) -> Result<(usize, Option<(San, Told)>), PlayError> {
     match score.play(at, san, true) {
         Err(PlayError::Illegal(near)) => {
-            let told = || {
+            let of_ocr = || {
                 let by_file = misread(score, at, san).map(|reading| (reading, Told::File));
-                by_file
-                    .or_else(|| told_by_next(score, at, san, ahead).map(|reading| (reading, Told::Next)))
-                    .or_else(|| told_by_many(score, at, san, far).map(|reading| (reading, Told::Next)))
+                by_file.or_else(|| told_by_next(score, at, san, ahead).map(|reading| (reading, Told::Next)))
             };
-            if let Some((reading, told)) = misreads.then(told).flatten()
+            let told = misreads.then(of_ocr).flatten().or_else(|| told_by_many(score, at, san, far).map(|reading| (reading, Told::Next)));
+            if let Some((reading, told)) = told
                 && let Ok(node) = score.play(at, &reading, true)
             {
                 return Ok((node, Some((reading, told))));
@@ -3023,8 +3023,15 @@ impl Walker {
         // A new `1.` after a game from the initial position has moved on is a new game. So is a
         // `1.` that a game from a later move's diagram cannot play and the initial position can:
         // a game collection's next game, after the diagrams of the last one, though no move after
-        // the diagram was played from it.
+        // the diagram was played from it. And so is one whose next moves play from the initial
+        // position, and not where the open game, a diagram's, is or starts: an opening quoted
+        // under a diagram (`com as pretas, após 1.e4 c5 2.♘f3 ♘c6`), or the next annotated game.
         let first = MoveNumber { number: 1, black: false };
+        let opening = || {
+            let ahead = near_ahead(&self.ahead);
+            let plays = run_length(Board::default(), san, ahead);
+            plays > MIN_AHEAD && plays > self.plays(number, san)
+        };
         if number == Some(first)
             && let Some(open) = &self.open
             && let [main] = open.lines.as_slice()
@@ -3033,7 +3040,8 @@ impl Walker {
             && (game.origin == GameOrigin::Initial
                 || (game.score.start_ply().is_some_and(|p| p > ply_of(first).saturating_add(1))
                     && !playable(&game.score, main, number, san)
-                    && fits_initial(san)))
+                    && fits_initial(san))
+                || opening())
         {
             self.overtaken();
             self.anchor = Anchor::None;
