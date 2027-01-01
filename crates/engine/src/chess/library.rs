@@ -76,7 +76,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// that was never closed, and two brackets set together are one.
 /// 12: the moves tell a diagram's piece on the squares its readings doubt, an example's label
 /// among the solutions names its exercise, and an old OCR's layer is read as an OCR's.
-pub const KEY_VERSION: u32 = 12;
+/// 13: a summary goes back to a move of the game it speaks of, a list of squares is no moves, and
+/// `47.3)` names exercise 3 of set 47.
+pub const KEY_VERSION: u32 = 13;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 

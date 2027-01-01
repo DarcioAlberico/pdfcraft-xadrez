@@ -2,7 +2,8 @@
 //!
 //! A workbook may number each chapter's exercises from 1 and print the solutions later, all
 //! together. The diagrams are kept in **groups**: a diagram whose number is not above the last
-//! one's starts a new group (a chapter numbering its exercises again). Each group remembers the
+//! one's starts a new group (a chapter numbering its exercises again), unless it is on the same page
+//! and the group lacks that number (a page's columns read across). Each group remembers the
 //! headings read since the group before it ([`Key`]): the chapter's number (`Chapter 6`,
 //! `CAPÍTULO 7`) and its title.
 //!
@@ -90,7 +91,11 @@ impl Puzzles {
     /// its number is not above the last one's.
     pub fn keep(&mut self, seed: &Seed) {
         let Some(n) = seed.puzzle else { return };
-        let restart = self.groups.is_empty() || self.last.is_some_and(|last| n <= last);
+        // A page's columns may be read across: `1, 3, 2, 4` is one chapter's.
+        let here = self.groups.len().checked_sub(1);
+        let beside =
+            self.seeds.last().is_some_and(|(_, s)| s.page == seed.page) && !self.seeds.iter().any(|(g, s)| Some(*g) == here && s.puzzle == Some(n));
+        let restart = self.groups.is_empty() || (self.last.is_some_and(|last| n <= last) && !beside);
         if restart {
             if self.groups.len() >= MAX_PUZZLES {
                 return;
@@ -102,7 +107,7 @@ impl Puzzles {
             }
         }
         let group = self.groups.len().saturating_sub(1);
-        self.last = Some(n);
+        self.last = Some(if restart { n } else { self.last.map_or(n, |last| last.max(n)) });
         if let Some((_, old)) = self.seeds.iter_mut().find(|(g, s)| *g == group && s.puzzle == Some(n)) {
             *old = seed.clone();
         } else if self.seeds.len() < MAX_PUZZLES {

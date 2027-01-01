@@ -115,7 +115,18 @@ struct Label<'a> {
     after: &'a str,
 }
 
+/// An exercise's label by its set or chapter and its place in it, standing alone: `47.3)`.
+fn set_label(text: &str) -> Option<Label<'_>> {
+    let (chapter, number) = text.trim().strip_suffix(')')?.split_once('.')?;
+    let figures = |s: &str| (1..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    let of = |s: &str| s.parse().ok().filter(|n| figures(s) && *n > 0);
+    Some(Label { number: of(number)?, chapter: Some(of(chapter)?), exercise: true, after: "" })
+}
+
 fn label(text: &str, bare: bool) -> Option<Label<'_>> {
+    if let Some(found) = set_label(text) {
+        return Some(found);
+    }
     let t = text.trim_start();
     let numbered = ["№", "N!!", "N°", "Nº", "No.", "Nr.", "N9", "No", "Nr", "#"].iter().map(|p| (p, false));
     let prefixed = numbered
@@ -169,7 +180,7 @@ fn label(text: &str, bare: bool) -> Option<Label<'_>> {
 
 /// The words that name a chapter, before its number: `Chapter 6`, `CAPÍTULO 7`, `Solutions to
 /// Chapter IV`.
-const CHAPTER_WORDS: [&str; 8] = ["chapter", "capítulo", "capitulo", "chapitre", "capitolo", "kapitel", "hoofdstuk", "rozdział"];
+const CHAPTER_WORDS: [&str; 9] = ["set", "chapter", "capítulo", "capitulo", "chapitre", "capitolo", "kapitel", "hoofdstuk", "rozdział"];
 /// Longest heading whose words are kept as a chapter's title ([`heading_keys`]).
 pub const MAX_TITLE_CHARS: usize = 80;
 /// Most words of a heading looked at for a chapter's number.
@@ -1297,7 +1308,15 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                     })
                     .collect();
                 let alone = inlines.len() == 1;
+                let listed = squares_listed(inlines);
                 for k in 0..inlines.len() {
+                    if listed.contains(&k) {
+                        // Left as [`unwalked`] wrote it: no move to judge.
+                        if let Some(Inline::Move(m)) = inlines.get(k) {
+                            walker.text(&m.text);
+                        }
+                        continue;
+                    }
                     if let Some(Inline::Move(m)) = inlines.get(k) {
                         let mut ahead = run_after(inlines, k);
                         if m.bold {
@@ -1650,6 +1669,50 @@ fn unwalked(m: &mut MoveInline) {
     m.status = MoveStatus::Unchecked;
     m.fen = None;
     m.game = None;
+}
+
+/// The fewest squares named one after another that are a list ([`squares_listed`]).
+const MIN_LISTED: usize = 4;
+
+/// The places in `inlines` of the squares a list names, read as moves: where the pieces of a
+/// position stand (`White: ♔d2, ♘b2, ♖c1, a2`) or which pawns are weak (`b6, b7, e6 and
+/// g6`). At least [`MIN_LISTED`] in a row, each a piece and a square with no number, capture or check, a
+/// comma after each but the last two. A line of play has numbers, and no commas.
+fn squares_listed(inlines: &[Inline]) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut run: Vec<usize> = Vec::new();
+    let mut commas = 0usize;
+    let mut close = |run: &mut Vec<usize>, commas: &mut usize| {
+        if run.len() >= MIN_LISTED && commas.saturating_add(2) >= run.len() {
+            out.append(run);
+        }
+        run.clear();
+        *commas = 0;
+    };
+    for (k, inline) in inlines.iter().enumerate() {
+        match inline {
+            Inline::Move(m) if m.number.is_none() && is_square(m.read_san()) => run.push(k),
+            Inline::Text { text, .. } if !run.is_empty() => {
+                let word = text.trim_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '\'' | '.'));
+                commas = commas.saturating_add(usize::from(text.contains(',')));
+                if !(word.is_empty() || LIST_WORDS.contains(&word)) {
+                    close(&mut run, &mut commas);
+                }
+            }
+            _ => close(&mut run, &mut commas),
+        }
+    }
+    close(&mut run, &mut commas);
+    out
+}
+
+/// The words for "and" before a list's last square.
+const LIST_WORDS: [&str; 6] = ["and", "e", "y", "und", "et", "en"];
+
+/// Whether an English SAN is a piece, or a pawn, and its square alone: `Nb2`, `a2`.
+fn is_square(san: &str) -> bool {
+    let square = san.strip_prefix(['K', 'Q', 'R', 'B', 'N']).unwrap_or(san);
+    matches!(square.as_bytes(), [b'a'..=b'h', b'1'..=b'8'])
 }
 
 /// Play move `m` of page `page` from its reading alone (the SAN read, its number, text, weight

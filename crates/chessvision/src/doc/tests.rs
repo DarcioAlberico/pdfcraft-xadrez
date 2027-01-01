@@ -1022,6 +1022,79 @@ fn a_page_with_misread_ranks_is_read_as_an_ocrs() {
     assert_eq!([0, 1, 2].map(status), [MoveStatus::Illegal, MoveStatus::Illegal, MoveStatus::Valid]);
 }
 
+/// A summary after a game quotes the opening again, then speaks of a move the game played.
+#[test]
+fn a_summary_goes_back_to_the_games_own_move() {
+    let game = "1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 5.Qe2 Be7 1-0";
+    let last = |quoted: &str, mv: &str| {
+        let summary = format!("In the game 3...a6 was played. After {quoted} Black is fine, and White chose {mv}");
+        let text = page_text(vec![line(60.0, game), line(100.0, &summary)]);
+        moves(&build_page(&input(0, &text, &[], &[], &[])).pages[0]).last().cloned().unwrap().1
+    };
+    // Ten moves quoted, more than an opening's few; the move alone, with none after it.
+    let quoted = "1.d4 d5 2.c4 e6 3.Nc3 c6 4.e4 dxe4 5.Nxe4 Bb4+";
+    assert_eq!(last(quoted, "4.Ba4"), MoveStatus::Valid);
+    // Not a move the game played; nor one from before games part.
+    assert_ne!(last(quoted, "5.Bb3"), MoveStatus::Valid);
+    assert_ne!(last(quoted, "3.Bb5"), MoveStatus::Valid);
+    // A line this long is a game of its own.
+    let long = format!("{quoted} 6.Bd2 Qxd4 7.Bxb4 Qxe4+ 8.Be2 Na6 9.Ba5 Bd7");
+    assert_ne!(last(&long, "4.Ba4"), MoveStatus::Valid);
+}
+
+/// Squares named one after another are where the pieces stand, not moves: none is judged, and the
+/// game around them goes on.
+#[test]
+fn a_list_of_squares_is_no_line_of_play() {
+    let read = |text: &str| moves(&build_page(&input(0, &page_text(vec![line(60.0, text)]), &[], &[], &[])).pages[0]);
+    let all = read("1.e4 e5 2.Nf3 Nc6 with weak pawns on b6 , b7 , e6 and g6 . 3.Bb5 a6");
+    let unchecked: Vec<&str> = all.iter().filter(|(_, s)| *s == MoveStatus::Unchecked).map(|(m, _)| m.as_str()).collect();
+    assert_eq!(unchecked, ["b6", "b7", "e6", "g6"], "{all:?}");
+    assert!(all.iter().filter(|(_, s)| *s == MoveStatus::Valid).count() == 6, "{all:?}");
+    // Three are too few, and moves with no comma between them are a line.
+    assert!(read("1.e4 e5 2.Nf3 Nc6 on b6 , b7 , e6 3.Bb5").iter().any(|(_, s)| *s == MoveStatus::Illegal));
+    assert!(read("1.e4 e5 2.Nf3 Nc6 Bb5 a6 Ba4 Nf6").iter().all(|(_, s)| *s == MoveStatus::Valid));
+}
+
+/// `47.3)` is exercise 3 of set 47: over its diagram, and over its solution pages later. The
+/// columns of a page read across (1, 3, 2, 4) are one set's.
+#[test]
+fn a_sets_label_names_its_exercise() {
+    use crate::doc::build::solution_name;
+    assert_eq!(solution_name(" 47.3) "), Some((3, Some(47))));
+    for text in ["47.3", "47.3) Qh5", "0.3)", "47.0)", "1234.1)", "+1.5)"] {
+        assert_eq!(solution_name(text), None, "{text}");
+    }
+    let rook = "8/8/4k3/8/8/4K3/r7/7R w - - 0 1";
+    let heading = |top: f32| BlockHint { kind: HintKind::Heading { level: 2 }, rect: user_box(30.0, top - 5.0, 300.0, top + 15.0) };
+    // The reader keeps `47.3)` as one word of text.
+    let words = |top: f32, text: &str| {
+        let mut l = line(top, "x");
+        l.spans[0].run = ChessRun::Text(text.to_owned());
+        l
+    };
+    let set = |n: u32, first: &str, second: &str, labels: [u32; 2]| {
+        let text = page_text(vec![
+            line(20.0, &format!("Set {n}")),
+            words(55.0, &format!("{n}.{})", labels[0])),
+            words(255.0, &format!("{n}.{})", labels[1])),
+        ]);
+        (text, [reading(0, 75.0, first, true, false), reading(1, 275.0, second, true, false)])
+    };
+    let (p0, d0) = set(47, SCHOLAR, rook, [3, 2]);
+    let (p1, d1) = set(48, rook, SCHOLAR, [3, 2]);
+    let p2 = page_text(vec![words(60.0, "47.2)"), line(80.0, "1.Rh6+ Kd5"), words(120.0, "47.3)"), line(140.0, "3.Qh5 Nf6 4.Qxf7#")]);
+    let hints = [heading(20.0)];
+    let mut b = DocBuilder::new();
+    b.add_page(&input(0, &p0, &d0, &hints, &[]));
+    b.add_page(&input(1, &p1, &d1, &hints, &[]));
+    b.add_page(&input(2, &p2, &[], &[], &[]));
+    let doc = b.finish();
+    assert!(moves(&doc.pages[2]).iter().all(|(_, s)| *s == MoveStatus::Valid), "{:?} {:?}", moves(&doc.pages[2]), kinds(&doc.pages[2]));
+    let origins: Vec<_> = doc.games.iter().map(|g| g.origin).collect();
+    assert_eq!(origins, [GameOrigin::Diagram { page: 0, diagram: 1, accepted: true }, GameOrigin::Diagram { page: 0, diagram: 0, accepted: true }]);
+}
+
 #[test]
 fn a_label_says_its_group() {
     for (label, group) in [("A", ("(A)", true)), ("C", ("(A)", false)), ("a", ("(a)", true)), ("b", ("(a)", false))] {
