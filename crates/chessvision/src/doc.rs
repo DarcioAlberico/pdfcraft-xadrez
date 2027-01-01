@@ -940,6 +940,12 @@ impl DiagramReading {
     pub fn side_assumed(&self) -> bool {
         self.side_source == SideSource::Assumed
     }
+
+    /// The side is assumed or comes from a move number found near the diagram, which the number of
+    /// the first move read after it may correct (a diagram over `1...♔b2`, with `2.♖b8+` nearer).
+    pub(crate) fn side_open(&self) -> bool {
+        matches!(self.side_source, SideSource::Assumed | SideSource::MoveNumber)
+    }
 }
 
 /// [`DiagramReading`] as the document's JSON holds it: as written before plan A9-L6b (`legal` and

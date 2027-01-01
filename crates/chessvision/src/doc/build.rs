@@ -1277,7 +1277,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                     page,
                     diagram: d.number,
                     puzzle: d.puzzle,
-                    side_assumed: confirmed.is_none() && r.is_some_and(|r| r.side_assumed()),
+                    side_assumed: confirmed.is_none() && r.is_some_and(|r| r.side_open()),
                     fen: confirmed.or_else(|| d.told_by_moves().and_then(|f| pdfcraft_chess::fen::Fen::parse(f).ok())).or_else(read),
                     accepted: r.is_some_and(|r| r.accepted),
                 });

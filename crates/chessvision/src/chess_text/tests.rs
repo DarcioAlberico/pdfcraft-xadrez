@@ -201,6 +201,20 @@ fn stray_symbols_for_pieces_make_the_layer_poor() {
     assert_eq!(read.quality, TextQuality::Good);
 }
 
+/// A figurine read as a few signs is lost too, and beside two of them so is a rook read as `H`.
+/// In a Hungarian book `H` is the knight, and evaluation signs stand before no square.
+#[test]
+fn a_few_signs_for_a_piece_make_the_layer_poor() {
+    let poor = |text: &str| matches!(Page::new().text(text).read(Some(Lang::En)).quality, TextQuality::Poor { .. });
+    assert!(poor("25.4>xe5 then £}f3-g5 and 26.<£>c5 wins"));
+    assert!(poor("39...Hd8 40.4>g6 Hfc8 41.<4>f5 wins"));
+    assert!(!poor("25.4>xe5 then £}f3-g5 wins"));
+    assert!(!poor("39...Hd8 40.4>g6 Hfc8 41.Hxf5 wins"));
+    assert!(!poor("1.e4 e5 2.Hf3 Hc6 3.Hc3 Hf6 4.d4"));
+    assert!(!poor("25.4>xe5 then £}f3-g5, Halifax and Hamburg"));
+    assert!(!poor("10.Nd5 (±) 11.e4 a4-a5 12.(e4) 13.-e5 14.1-0 15.+f7"));
+}
+
 /// Books (and OCR, which reads it as a cross) print check as `†` and mate as `‡`.
 #[test]
 fn a_dagger_after_a_move_is_check() {
