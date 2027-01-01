@@ -1450,10 +1450,11 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                                 ahead = line;
                             }
                         }
-                        walker.look_ahead(ahead, implied_number(inlines, k));
-                        if m.number.is_some() {
+                        let implied = implied_number(inlines, k);
+                        walker.look_ahead(ahead, implied);
+                        if let Some(number) = m.number.or(implied) {
                             let at = printed.iter().position(|(place, _)| *place == (bi, k));
-                            walker.look_past(at.and_then(|at| printed.get(at..)).map(line_after).unwrap_or_default());
+                            walker.look_past(at.and_then(|at| printed.get(at..)).map(|printed| line_after(number, printed)).unwrap_or_default());
                         }
                     }
                     // Anything but space before the move, and the number is not its own.
@@ -1707,15 +1708,15 @@ fn printed_moves(blocks: &[Block], skipped: &[usize]) -> Vec<((usize, usize), Pr
     out
 }
 
-/// The next moves of the line the numbered move `printed` begins with, past the words, brackets
-/// and paragraphs between them: each printed right after the one before it, or with the number
-/// that follows its. A paragraph that starts with an earlier number is an alternative's and is
+/// The next moves of the line the move `printed` begins with, past the words, brackets and paragraphs
+/// between them (`number` is that move's, printed or told by the moves after it): each printed right
+/// after the one before it, or with the number that follows its. A paragraph that starts with an earlier number is an alternative's and is
 /// passed over, unless it breaks off in a sentence the next move goes on with; any other number ends the
 /// line, and so do a heading and the end of the bracket the move is in.
-fn line_after(printed: &[((usize, usize), Printed)]) -> Vec<San> {
+fn line_after(number: MoveNumber, printed: &[((usize, usize), Printed)]) -> Vec<San> {
     let mut out = Vec::new();
-    let Some((_, Printed::Move { number: Some(first), bold: weight, .. })) = printed.first() else { return out };
-    let (mut at, mut depth) = (*first, 0usize);
+    let Some((_, Printed::Move { bold: weight, .. })) = printed.first() else { return out };
+    let (mut at, mut depth) = (number, 0usize);
     // Nothing but signs since the last move; no move yet in the paragraph.
     let (mut close, mut starts) = (true, false);
     // The last move of the paragraph being passed over, or of the one just passed over that broke

@@ -85,7 +85,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// an idea the text speaks of under a diagram does not start its game.
 /// 16: with `READER_VERSION` 12 the moves tell a diagram's piece on every square below the model's gate.
 /// 17: a long run of the moves after an illegal one of a page read by OCR tells it with one sign changed.
-pub const KEY_VERSION: u32 = 17;
+/// 18: that long run tells a misprint of the book's own text too, and is looked for after an
+/// unnumbered move; a `1.` whose next moves play only from the initial position starts a game.
+pub const KEY_VERSION: u32 = 18;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 
