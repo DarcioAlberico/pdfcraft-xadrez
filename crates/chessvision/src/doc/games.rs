@@ -359,6 +359,13 @@ const MISREAD_FILES: [(u8, u8); 2] = [(2, 4), (4, 2)];
 /// readings fit (a legal move each, or one that several moves fit).
 fn misread(score: &GameScore, at: Option<usize>, san: &San) -> Option<San> {
     use pdfcraft_chess::placement::Square;
+    use pdfcraft_chess::san::Castle;
+    // Castling that lost a zero in the scan, where only the other one can be played.
+    if let SanBody::Castle(side) = san.body {
+        let other = if side == Castle::Short { Castle::Long } else { Castle::Short };
+        let castled = San { body: SanBody::Castle(other), suffix: san.suffix.clone() };
+        return score.board_after(at).filter(|b| castled.to_move(b).is_ok()).map(|_| castled);
+    }
     let SanBody::Move { piece, from_file, from_rank, capture, to, promotion } = san.body else { return None };
     let other = |file: u8| MISREAD_FILES.iter().find(|(a, _)| *a == file).map(|(_, b)| *b);
     let mut readings = Vec::new();
@@ -1500,6 +1507,17 @@ fn main_takes(score: &GameScore, lines: &[Line], number: Option<MoveNumber>, san
 fn seed_fits(seed: &Seed, number: Option<MoveNumber>, san: &San) -> bool {
     seed_score(seed, number)
         .is_some_and(|(score, _, honour)| honour && score.start_board().is_some_and(|b| matches!(san.to_move_checked(&b), Ok((_, None)))))
+}
+
+/// Whether `san`, without a number, can be played from `seed` as it is.
+fn plays_from(seed: &Seed, san: &San) -> bool {
+    seed_score(seed, None).and_then(|(score, ..)| score.start_board()).is_some_and(|b| san.to_move(&b).is_ok())
+}
+
+/// `seed` with the other side to move.
+fn other_side(seed: &Seed) -> Seed {
+    let fen = seed.fen.as_ref().and_then(|fen| board_of(&moving(&fen.position(), !black_to_move(fen)))).and_then(|b| Fen::parse(&b.to_string()).ok());
+    Seed { fen, ..seed.clone() }
 }
 
 /// Whether `score` has a place for `san`, numbered `number`, and all the moves right after it
@@ -3192,6 +3210,23 @@ impl Walker {
         }
         // A fragment is one game: after its result nothing starts another.
         if self.fragment {
+            return Some(MoveOutcome::status(MoveStatus::Unchecked));
+        }
+        // `White has no answer to the threat of ♖h2#` under a diagram: an idea, not the move the
+        // diagram's game starts with. A scan's may be a move misread, so it stays for review.
+        if number.is_none()
+            && !seen.bold
+            && !self.ocr
+            && let Anchor::Seed(seed) = &self.anchor
+            && !plays_from(seed, san)
+            && !self.spare.iter().any(|s| plays_from(s, san))
+            // The other side's first move, where the side is only assumed: a line, unless it mates
+            // and nothing can follow it.
+            && (san.suffix.contains('#') || !seed.side_assumed || !plays_from(&other_side(seed), san))
+        {
+            if self.holds() {
+                self.held_text.push(HeldItem::Text(seen.printed.clone()));
+            }
             return Some(MoveOutcome::status(MoveStatus::Unchecked));
         }
         match self.start(number, san, loc) {

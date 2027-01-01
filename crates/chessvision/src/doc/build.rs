@@ -266,20 +266,44 @@ fn caption_text(line: &ChessLine) -> Option<String> {
     Some(out)
 }
 
+/// The farthest a caption with no word stands from its diagram, in the diagram's heights.
+const CAPTION_REACH: f32 = 0.35;
+/// The same for a label (`Exercise 40`) over its diagram: the players and the event stand between.
+const LABEL_REACH: f32 = 0.6;
+/// The fewest diagram heights between a diagram and a label at the page's foot that is the next
+/// page's: its own caption stands nearer.
+const FOOT_GAP: f32 = 0.25;
+
+/// The caption line `li` offers a diagram ([`caption_numbers`]).
+struct Caption {
+    /// Only a number.
+    bare: bool,
+    gap: f32,
+    above: bool,
+    number: u32,
+    line: usize,
+    diagram: usize,
+}
+
 /// The puzzle number of each diagram (view space): the caption just above it, or else just below
-/// it, in its column, that starts with one. A caption goes to the one diagram it is nearest (the
-/// line between two diagrams stacked in a column is the lower one's caption, or the upper one's),
-/// and a diagram takes its nearest caption.
+/// it, in its column, that starts with one. A caption goes to the diagram it is nearest (the line
+/// between two diagrams stacked in a column is the lower one's caption, or the upper one's), and a
+/// diagram takes its nearest caption; a label with its word that lost its nearest diagram to a
+/// nearer caption goes to the next one in reach (`Exercise 22`, the players and the event under it,
+/// stands nearer the diagram over it, which has its own).
 ///
-/// A bare number on one of the lines `folios` lists is the page's number, not a caption.
+/// A bare number on one of the lines `folios` lists is the page's number, not a caption; one right
+/// under another line is the year of an event (`Miami` / `2009`).
 ///
-/// Also the page's trailing label: one with its word or `№` (not a bare number, which may be the
-/// page's number), standing alone ([`solution_label`]), that went to no diagram, with no diagram below it and no line after it but the
-/// page's number. It is the caption of the next page's first diagram (Construa Seu Xadrez sets
-/// `Exercício 7` at the foot of the page and its diagram at the top of the next).
+/// A diagram left without a number between those of 21 and 23 is 22's ([`fill_holes`]).
+///
+/// A label with its word or `№` (not a bare number, which may be the page's number), standing alone
+/// ([`solution_label`]), that went to no diagram and ends its column ([`ends_column`]) is the
+/// caption of the diagram at the head of the next column, or else the page's trailing label: that
+/// of the next page's first diagram (Construa Seu Xadrez sets `Exercício 7` at the foot of the page
+/// and its diagram at the top of the next).
 fn caption_numbers(lines: &[&ChessLine], diagrams: &[Option<ViewRect>], folios: &[usize]) -> (Vec<Option<u32>>, Option<u32>) {
-    // (bare, gap, number, line) per diagram: a caption with its `№` wins over a bare number.
-    let mut best: Vec<Option<(bool, f32, u32, usize)>> = vec![None; diagrams.len()];
+    let mut offers: Vec<Caption> = Vec::new();
     // The labels with a word or `№`: (line, number).
     let mut labelled: Vec<(usize, u32)> = Vec::new();
     for (li, l) in lines.iter().enumerate() {
@@ -289,45 +313,143 @@ fn caption_numbers(lines: &[&ChessLine], diagrams: &[Option<ViewRect>], folios: 
             (None, Some(n)) => (n, true),
             (None, None) => continue,
         };
-        if bare && folios.contains(&li) {
+        if bare && (folios.contains(&li) || ends_a_header(lines, li, &text)) {
             continue;
         }
         // Standing alone, as a solution's label must: `Exercício 2 mostra o mate` is prose.
-        if !bare && solution_label(&text).is_some() {
+        let alone = !bare && solution_label(&text).is_some();
+        if alone {
             labelled.push((li, n));
         }
-        let gap_to = |d: &ViewRect| {
+        let foot = alone && ends_column(lines, diagrams, l);
+        let offer = |diagram: usize, d: &ViewRect| {
             if !(l.rect.x0 < d.x1 && d.x0 < l.rect.x1) {
                 return None;
             }
-            let gap = if l.rect.y1 <= d.y0 + 2.0 {
-                d.y0 - l.rect.y1
+            let (gap, above) = if l.rect.y1 <= d.y0 + 2.0 {
+                (d.y0 - l.rect.y1, true)
             } else if l.rect.y0 >= d.y1 - 2.0 {
                 // Below counts a little farther: a caption above is the usual place.
-                l.rect.y0 - d.y1 + 1.0
+                (l.rect.y0 - d.y1 + 1.0, false)
             } else {
                 return None;
             };
-            (gap <= d.height() * 0.35).then_some(gap)
+            let reach = match (above, foot) {
+                (true, _) if alone => LABEL_REACH,
+                (false, true) => FOOT_GAP,
+                _ => CAPTION_REACH,
+            };
+            (gap <= d.height() * reach).then_some(Caption { bare, gap, above, number: n, line: li, diagram })
         };
-        let nearest = diagrams.iter().enumerate().filter_map(|(k, d)| Some((k, gap_to(d.as_ref()?)?))).min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((k, gap)) = nearest
-            && let Some(slot) = best.get_mut(k)
-            && slot.is_none_or(|(b, g, _, _)| (bare, gap) < (b, g))
-        {
-            *slot = Some((bare, gap, n, li));
+        let mut mine: Vec<Caption> = diagrams.iter().enumerate().filter_map(|(k, d)| offer(k, d.as_ref()?)).collect();
+        mine.sort_by(|a, b| a.gap.total_cmp(&b.gap));
+        // Only a label above it is worth a second diagram.
+        let mut first = true;
+        mine.retain(|c| std::mem::take(&mut first) || (alone && c.above));
+        offers.extend(mine);
+    }
+    offers.sort_by(|a, b| a.bare.cmp(&b.bare).then(a.gap.total_cmp(&b.gap)));
+    // The caption each diagram holds.
+    let mut held: Vec<Option<&Caption>> = vec![None; diagrams.len()];
+    let mut used: Vec<usize> = Vec::new();
+    for c in &offers {
+        if used.contains(&c.line) {
+            continue;
+        }
+        if let Some(holder) = held.get(c.diagram).copied().flatten() {
+            // It gives the diagram up when another one under it is free.
+            let free = |o: &&Caption| o.line == holder.line && o.above && matches!(held.get(o.diagram), Some(None));
+            let Some(moved) = offers.iter().find(free).filter(|_| !c.bare) else { continue };
+            if let Some(slot) = held.get_mut(moved.diagram) {
+                *slot = Some(moved);
+            }
+        }
+        if let Some(slot) = held.get_mut(c.diagram) {
+            *slot = Some(c);
+            used.push(c.line);
         }
     }
-    let used: Vec<usize> = best.iter().flatten().map(|(_, _, _, li)| *li).collect();
-    let trailing = labelled
-        .iter()
-        .filter(|(li, _)| !used.contains(li))
-        .filter_map(|&(li, n)| lines.get(li).map(|l| (l.rect.y0, n)))
-        .filter(|(y, _)| diagrams.iter().flatten().all(|d| d.y0 < *y))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .filter(|(y, _)| lines.iter().filter(|o| o.rect.y0 > *y + 1.0).all(|o| is_page_number(o)))
-        .map(|(_, n)| n);
-    (best.into_iter().map(|b| b.map(|(_, _, n, _)| n)).collect(), trailing)
+    let mut numbers: Vec<Option<u32>> = held.iter().map(|c| c.map(|c| c.number)).collect();
+    let mut trailing: Option<(f32, u32)> = None;
+    for &(li, n) in labelled.iter().filter(|(li, _)| !used.contains(li)) {
+        let Some(l) = lines.get(li).filter(|l| ends_column(lines, diagrams, l)) else { continue };
+        match next_column_head(lines, diagrams, l) {
+            Some(head) => {
+                if let Some(slot @ None) = numbers.get_mut(head) {
+                    *slot = Some(n);
+                }
+            }
+            None if !trailing.is_some_and(|(x, _)| x > l.rect.x0) => trailing = Some((l.rect.x0, n)),
+            None => {}
+        }
+    }
+    let trailing = trailing.map(|(_, n)| n);
+    fill_holes(&mut numbers, &labelled, trailing);
+    (numbers, trailing)
+}
+
+/// Whether two boxes share a column: their widths overlap.
+fn same_width(a: &ViewRect, b: &ViewRect) -> bool {
+    a.x0 < b.x1 && b.x0 < a.x1
+}
+
+/// The most lines of a header under an exercise's label: the players, the event, the year.
+const MAX_HEADER_LINES: usize = 4;
+
+/// Whether the label `l` ends its column: no diagram below it, and no line but the page's number
+/// and its own header's (the players, the event: short, no sentence).
+fn ends_column(lines: &[&ChessLine], diagrams: &[Option<ViewRect>], l: &ChessLine) -> bool {
+    if diagrams.iter().flatten().any(|d| d.y0 >= l.rect.y0 && same_width(d, &l.rect)) {
+        return false;
+    }
+    let header = |o: &ChessLine| {
+        caption_text(o).is_some_and(|t| {
+            let t = t.trim();
+            t.chars().count() <= MAX_BARE_CAPTION_CHARS && t.starts_with(char::is_uppercase) && !t.ends_with(['.', ':', '?', '!', ','])
+        })
+    };
+    let below = || lines.iter().filter(|o| o.rect.y0 > l.rect.y0 + 1.0 && same_width(&o.rect, &l.rect) && !is_page_number(o));
+    below().count() <= MAX_HEADER_LINES && below().all(|o| header(o))
+}
+
+/// The diagram at the head of the column right of the label `l`, with no line over it but the
+/// page's number.
+fn next_column_head(lines: &[&ChessLine], diagrams: &[Option<ViewRect>], l: &ChessLine) -> Option<usize> {
+    let right = || diagrams.iter().enumerate().filter_map(|(k, d)| Some((k, d.as_ref()?))).filter(|(_, d)| d.x0 >= l.rect.x1);
+    let nearest = right().min_by(|a, b| a.1.x0.total_cmp(&b.1.x0))?.1;
+    let (k, head) = right().filter(|(_, d)| same_width(d, nearest)).min_by(|a, b| a.1.y0.total_cmp(&b.1.y0))?;
+    let over = |o: &&&ChessLine| o.rect.y1 <= head.y0 + 2.0 && same_width(&o.rect, head) && !is_page_number(o);
+    lines.iter().find(over).is_none().then_some(k)
+}
+
+/// Whether line `li`, a number alone, is the year that ends a header: the line over it is right
+/// over it and is no number.
+fn ends_a_header(lines: &[&ChessLine], li: usize, text: &str) -> bool {
+    let Some(line) = lines.get(li) else { return false };
+    let year = text.trim().parse::<u32>().is_ok_and(|n| (1800..2100).contains(&n));
+    let height = line.rect.height();
+    year && lines.iter().any(|o| {
+        let gap = line.rect.y0 - o.rect.y1;
+        o.rect.y0 < line.rect.y0 && gap < height * 0.6 && o.rect.x0 < line.rect.x1 && line.rect.x0 < o.rect.x1 && !is_page_number(o)
+    })
+}
+
+/// Number the one diagram without a caption between two whose numbers leave one out (21, none,
+/// 23), or before exercise 2, when no label of the page has that number. The page's trailing label stands for the next
+/// page's diagram.
+fn fill_holes(numbers: &mut [Option<u32>], labelled: &[(usize, u32)], trailing: Option<u32>) {
+    for k in 0..numbers.len() {
+        let after = if k.saturating_add(1) == numbers.len() { trailing } else { numbers.get(k.saturating_add(1)).copied().flatten() };
+        // Before the page's first diagram only 2 tells its number: it is exercise 1.
+        let before = if let Some(b) = k.checked_sub(1) { numbers.get(b).copied().flatten() } else { Some(0) };
+        let Some(missing) = before.map(|b| b.saturating_add(1)) else { continue };
+        if let Some(slot @ None) = numbers.get_mut(k)
+            && after == missing.checked_add(1)
+            && labelled.iter().all(|(_, n)| *n != missing)
+        {
+            *slot = Some(missing);
+        }
+    }
 }
 
 /// Whether `line` is only a number: a page's number under the text.

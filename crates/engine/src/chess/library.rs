@@ -81,7 +81,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// 14: the first move's number corrects a side told by a number near the diagram, a `1.` starts a
 /// game after a diagram's moves that did not fit it, and one move tells the text went back to the
 /// game before a quoted opening or a diagram when the open one has no such number.
-pub const KEY_VERSION: u32 = 14;
+/// 15: castling a scan cut (`0-0` for `0-0-0`) is the one that can be played, and
+/// an idea the text speaks of under a diagram does not start its game.
+pub const KEY_VERSION: u32 = 15;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 

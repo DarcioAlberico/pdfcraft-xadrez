@@ -442,7 +442,10 @@ fn a_number_misread_alone_on_its_line_is_read_from_the_lines_around_it() {
 #[test]
 fn signs_a_scan_misread_are_read_again() {
     // (printed, the moves read)
-    let cases: [(&str, &[&str]); 10] = [
+    let cases: [(&str, &[&str]); 13] = [
+        ("2.♕e5m ♔xe5m; 3.♖h8m", &["Qe5#", "Kxe5#", "Rh8#"]),
+        ("8.0 00 ♘xe4 9.0 00! ♘f6", &["0-0-0", "Nxe4", "0-0-0", "Nf6"]),
+        ("13...0 14.♘f3 ♗d6", &["0-0", "Nf3", "Bd6"]),
         ("1(9 ♘f4 ♕f6 2(). ♘c3", &["Nf4", "Qf6", "Nc3"]),
         ("29*..♖xe4 15.l.♘cxe5 21..I♕e7 6..l♘f6", &["Rxe4", "Ncxe5", "Qe7", "Nf6"]),
         ("9.()-() 10...()—O 15.0.o 10...040 11.O-()-0!", &["0-0", "0-0", "0-0", "0-0", "0-0-0"]),
@@ -464,6 +467,10 @@ fn signs_a_scan_misread_are_read_again() {
     }
     let read = Page::new().text("1(9 ♘f4 ♕f6 2(). ♘c3 1(9 pages").read(Some(Lang::En));
     assert_eq!(numbers_of(&read), [(19, false), (20, false)]);
+    // Zugzwang, as ISChess draws it; a queen's letter after a pawn's last square is a promotion.
+    let read = Page::new().text("1.♕a5D ♗d7").read(Some(Lang::En));
+    assert_eq!(moves_of(&read), ["♕a5", "♗d7"]);
+    assert!(runs(&read).concat().contains(&ChessRun::Nag(23)), "{:?}", read.lines[0].spans);
     let read = Page::new().text("29*..♖xe4 ♗xf7+!P").read(Some(Lang::En));
     assert_eq!(numbers_of(&read), [(29, true)]);
     assert!(runs(&read).concat().contains(&ChessRun::Nag(5)), "{:?}", read.lines[0].spans);
@@ -528,6 +535,10 @@ fn signs_that_are_no_misread_notation_stay_text() {
         "4.0",
         "2.0.0",
         "version 12.0.0",
+        "12...0 men",
+        "12.0 14.5",
+        "8.0 001",
+        "the 5m line",
     ] {
         let read = Page::new().text(prose).read(Some(Lang::En));
         assert!(moves_of(&read).is_empty(), "{prose}: {:?}", read.lines[0].spans);

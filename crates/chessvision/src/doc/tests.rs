@@ -1063,6 +1063,34 @@ fn the_first_moves_number_corrects_a_side_told_by_a_number() {
     assert_eq!(start(SideSource::Text, 42, "*41...Ra3+ 42.Kd4 Rh3").1, MoveStatus::Illegal);
 }
 
+/// A move without a number that cannot be played from the diagram is an idea the text speaks of:
+/// the game starts with the numbered move after it.
+#[test]
+fn an_idea_under_a_diagram_does_not_start_its_game() {
+    let start = |text: &str| {
+        let text = page_text(vec![line(230.0, text)]);
+        let doc = build_page(&input(0, &text, &[reading(0, 60.0, PHILIDOR, true, true)], &[], &[]));
+        moves(&doc.pages[0]).iter().map(|(_, s)| *s).collect::<Vec<_>>()
+    };
+    use MoveStatus::{Unchecked, Valid};
+    let after = "here. After 4...Nf6 5.Nc3 Be7";
+    assert_eq!(start(&format!("There is no answer to the threat of Qh7 {after}")), [Unchecked, Valid, Valid, Valid]);
+    assert_eq!(start("Black plays Nf6 Nc3 Be7"), [Valid, Valid, Valid]);
+    // White's move, and the diagram's side is only assumed: a line starts so, but not with a mate.
+    assert_ne!(start(&format!("White would like Bb5 {after}"))[0], Unchecked);
+    assert_eq!(start(&format!("The threat is Bb5# {after}")), [Unchecked, Valid, Valid, Valid]);
+}
+
+/// Nor is it an idea when another diagram of the page waits for that move.
+#[test]
+fn a_move_of_the_pages_other_diagram_starts_its_game() {
+    let text = page_text(vec![line(430.0, "Black plays Nf6 Nc3 Be7")]);
+    let rook = "8/8/4k3/8/8/4K3/r7/7R w - - 0 1";
+    let diagrams = [reading(0, 60.0, PHILIDOR, true, true), reading(1, 260.0, rook, true, false)];
+    let doc = build_page(&input(0, &text, &diagrams, &[], &[]));
+    assert!(moves(&doc.pages[0]).iter().all(|(_, s)| *s == MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+}
+
 /// After a diagram whose moves do not fit it, a `1.` the initial position takes starts a game.
 #[test]
 fn a_first_move_starts_a_game_after_a_diagrams_lost_moves() {
@@ -2748,6 +2776,82 @@ fn a_caption_below_gives_the_puzzle_number() {
     assert_eq!(numbers, [Some(7), None]);
 }
 
+/// On a page read by OCR, castling that lost a zero is the one that can be played.
+#[test]
+fn castling_that_lost_a_zero_is_the_one_that_plays() {
+    let text = "1.d4 d5 2.Nc3 Nc6 3.Bf4 Bf5 4.Qd2 Qd7 5.O-O e6 6.e3";
+    let (_, statuses) = read_line(text, true);
+    assert!(statuses.iter().all(|s| *s == MoveStatus::Valid), "{statuses:?}");
+    let (_, statuses) = read_line(text, false);
+    assert_eq!(statuses[8], MoveStatus::Illegal);
+}
+
+/// The puzzle number each diagram of a page took.
+fn puzzles(lines: Vec<ChessLine>, tops: &[f32]) -> Vec<Option<u32>> {
+    let text = page_text(lines);
+    let diagrams: Vec<BoardReading> = tops.iter().enumerate().map(|(k, y)| reading(k, *y, SCHOLAR, true, false)).collect();
+    let doc = build_page(&input(0, &text, &diagrams, &[], &[]));
+    doc.pages[0].blocks.iter().filter_map(|b| if let Block::Diagram(d) = b { Some(d.puzzle) } else { None }).collect()
+}
+
+/// `Exercise 22`, the players and the event under it, stands nearer the diagram over it, which has
+/// its own label; it goes to the one under it. The year that ends the event is no number.
+#[test]
+fn a_label_over_the_players_names_the_diagram_below_them() {
+    let header = |y: f32, label: &str| [line(y, label), line(y + 12.0, "Shankland – Munuz"), line(y + 24.0, "Miami"), line(y + 36.0, "2009")];
+    let lines = || header(12.0, "Exercise 21").into_iter().chain(header(212.0, "Exercise 22")).collect::<Vec<_>>();
+    assert_eq!(puzzles(lines(), &[60.0, 265.0]), [Some(21), Some(22)]);
+    assert_eq!(puzzles(vec![line(36.0, "Miami"), line(48.0, "2009")], &[60.0]), [None], "a year");
+    assert_eq!(puzzles(vec![line(48.0, "2009")], &[60.0]), [Some(2009)], "a number alone");
+}
+
+/// The diagram without a caption between 21 and 23 is 22, unless 22 is printed elsewhere.
+#[test]
+fn a_diagram_between_two_numbers_takes_the_one_left_out() {
+    let lines = |last: &str| vec![line(45.0, "Exercise 21"), line(445.0, last)];
+    assert_eq!(puzzles(lines("Exercise 23"), &[60.0, 260.0, 460.0]), [Some(21), Some(22), Some(23)]);
+    assert_eq!(puzzles(lines("Exercise 24"), &[60.0, 260.0, 460.0]), [Some(21), None, Some(24)]);
+    let mut printed = lines("Exercise 23");
+    printed.push(line(700.0, "Exercise 22"));
+    assert_eq!(puzzles(printed, &[60.0, 260.0, 460.0]), [Some(21), None, Some(23)]);
+}
+
+/// A label that ends its column, the players and the event under it, names the diagram at the head
+/// of the next column; in the last column, the next page's.
+#[test]
+fn a_label_at_the_foot_of_a_column_names_the_next_columns_diagram() {
+    let header =
+        |x: f32, y: f32, label: &str| [line_at(x, y, label), line_at(x, y + 14.0, "Carlsen – Morozevich"), line_at(x, y + 28.0, "Morelia 2007")];
+    let page = |lines: Vec<ChessLine>| {
+        let text = page_text(lines);
+        let mut right = reading(1, 60.0, SCHOLAR, true, false);
+        right.bbox_user = user_box(330.0, 60.0, 480.0, 210.0);
+        let doc = build_page(&input(0, &text, &[reading(0, 100.0, SCHOLAR, true, false), right], &[], &[]));
+        let numbers: Vec<Option<u32>> =
+            doc.pages[0].blocks.iter().filter_map(|b| if let Block::Diagram(d) = b { Some(d.puzzle) } else { None }).collect();
+        numbers
+    };
+    let left = || header(40.0, 50.0, "Exercise 3").into_iter().chain([line(330.0, "You can see the answer here")]);
+    let lines: Vec<ChessLine> = left().chain(header(40.0, 600.0, "Exercise 4")).collect();
+    assert_eq!(page(lines), [Some(3), Some(4)]);
+    // Text after the label, or over the diagram: it is not its caption.
+    let lines = left().chain([line(600.0, "Exercise 4"), line(614.0, "was hard for many.")]).collect();
+    assert_eq!(page(lines), [Some(3), None]);
+    let lines = left().chain(header(40.0, 600.0, "Exercise 4")).chain([line_at(330.0, 30.0, "Here White won.")]).collect();
+    assert_eq!(page(lines), [Some(3), None]);
+}
+
+/// A label at the page's foot, far under its last diagram, is the next page's.
+#[test]
+fn a_label_far_under_the_last_diagram_is_the_next_pages() {
+    let last = |gap: f32| {
+        let bottom = 60.0 + 150.0;
+        puzzles(vec![line(bottom + gap, "Exercise 2"), line(780.0, "16")], &[60.0])
+    };
+    assert_eq!(last(10.0), [Some(2)]);
+    assert_eq!(last(45.0), [Some(1)], "before exercise 2");
+}
+
 #[test]
 fn node_references_follow_the_canonical_order() {
     // The variation is read before the main move it is an alternative to is written: nodes are
@@ -3734,7 +3838,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 10, "a page whose layer an old OCR set is read with chess OCR");
+    assert_eq!(READER_VERSION, 11, "labels at the foot of a column number the next one's diagram");
 }
 
 proptest! {
