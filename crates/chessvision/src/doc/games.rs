@@ -1516,7 +1516,7 @@ fn plays_from(seed: &Seed, san: &San) -> bool {
 
 /// `seed` with the other side to move.
 fn other_side(seed: &Seed) -> Seed {
-    let fen = seed.fen.as_ref().and_then(|fen| board_of(&moving(&fen.position(), !black_to_move(fen)))).and_then(|b| Fen::parse(&b.to_string()).ok());
+    let fen = seed.fen.as_ref().and_then(|fen| board_of(&moving(fen.position(), !black_to_move(fen)))).and_then(|b| Fen::parse(&b.to_string()).ok());
     Seed { fen, ..seed.clone() }
 }
 
