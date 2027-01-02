@@ -17,6 +17,10 @@
 //!   flattening of them: a hatch is as coarse as a piece's outline, so a filter that removes one
 //!   removes the other (the prototype's S-39 found the same with medians and morphology), and the
 //!   squares with a piece keep their texture.
+//! - **Levels, last.** A board scanned in grays, its blacks washed out and its dark squares near
+//!   them, often inside a dark frame with the coordinates ([`relevel`]), is read again without the
+//!   frame and with its blacks, dark squares and light ones spread over the gray scale (Hansen's
+//!   *Chess Tactics 4*: 11 of 129 boards accepted before, 83 after).
 //! - **Deskew, flat-field and CLAHE: off.** They change no reading on the labelled boards, first or
 //!   on a retry.
 //!
@@ -26,7 +30,8 @@
 //! illumination gradient does not move the hatch detector's threshold from corner to corner; CLAHE
 //! last, as the only step that amplifies.
 
-use crate::imageops::{Plane, clahe, gaussian_blur_plane, resize_area, rotate_plane, to_gray, to_plane};
+use crate::coords::PixelRect;
+use crate::imageops::{Plane, clahe, gaussian_blur_plane, resize_area, resize_region_bilinear, rotate_plane, to_gray, to_plane};
 use crate::raster::GrayImage;
 
 /// The preprocessing constants. The measured ones say what they were measured on; the rest
@@ -89,11 +94,29 @@ pub mod consts {
 
     /// CLAHE's clip limit, in mean bin heights (the prototype's `clahe_clip`).
     pub const CLAHE_CLIP: f64 = 2.0;
+
+    /// A board's blacks are washed out when its [`LEVELS_BLACK_SHARE`] darkest pixels reach this gray
+    /// level: a printed page's are near 0, the scanned boards' that need it 90 to 100.
+    pub const LEVELS_MIN_BLACK: u8 = 48;
+    pub const LEVELS_BLACK_SHARE: usize = 100;
+
+    /// Where the levels step puts the dark and the light squares' gray; the blacks go to 0. Of 90,
+    /// 110 and 125, 110 had the most boards accepted.
+    pub const LEVELS_DARK: f64 = 110.0;
+    pub const LEVELS_LIGHT: f64 = 250.0;
+
+    /// A frame is looked for in this share of the board along each side, and is at least
+    /// [`FRAME_MIN_LINES`] of 800 lines with fewer light pixels than [`FRAME_MAX_LIGHT`]: half of a line across
+    /// the squares is light.
+    pub const FRAME_REACH: f64 = 0.08;
+    pub const FRAME_MIN_LINES: f64 = 0.015;
+    pub const FRAME_MAX_LIGHT: f64 = 0.2;
 }
 
 use consts::{
-    CLAHE_CLIP, CLAHE_TILES, FLAT_FIELD_PROBE_SIDE, FLAT_FIELD_SIGMA_RATIO, HATCH_BLOCKS, HATCH_EMPTY_TOLERANCE, HATCH_INSET, HATCH_MIN_TEXTURE,
-    HATCH_MIN_TEXTURE_RATIO, HATCH_SIGMA_RATIO, MAX_SKEW_DEGREES, MIN_SKEW_GAIN, SKEW_PROBE_SIDE, SKEW_STEP_DEGREES,
+    CLAHE_CLIP, CLAHE_TILES, FLAT_FIELD_PROBE_SIDE, FLAT_FIELD_SIGMA_RATIO, FRAME_MAX_LIGHT, FRAME_MIN_LINES, FRAME_REACH, HATCH_BLOCKS,
+    HATCH_EMPTY_TOLERANCE, HATCH_INSET, HATCH_MIN_TEXTURE, HATCH_MIN_TEXTURE_RATIO, HATCH_SIGMA_RATIO, LEVELS_BLACK_SHARE, LEVELS_DARK, LEVELS_LIGHT,
+    LEVELS_MIN_BLACK, MAX_SKEW_DEGREES, MIN_SKEW_GAIN, SKEW_PROBE_SIDE, SKEW_STEP_DEGREES,
 };
 
 /// Which preprocessing steps run, in the fixed order deskew → flat-field → hatch → CLAHE.
@@ -103,14 +126,15 @@ pub struct Steps {
     pub flat_field: bool,
     pub hatch: bool,
     pub clahe: bool,
+    pub levels: bool,
 }
 
 impl Steps {
     /// No step: the board as cut, which is what the piece model was trained on.
-    pub const NONE: Steps = Steps { deskew: false, flat_field: false, hatch: false, clahe: false };
+    pub const NONE: Steps = Steps { deskew: false, flat_field: false, hatch: false, clahe: false, levels: false };
 
     /// The steps named by letters, as the prototype's normaliser versions name them: `d`
-    /// deskew, `f` flat-field, `h` hatch suppression, `c` CLAHE; `""` or `"0"` for none. `None`
+    /// deskew, `f` flat-field, `h` hatch suppression, `c` CLAHE, and `l` levels; `""` or `"0"` for none. `None`
     /// for any other letter.
     pub fn from_letters(letters: &str) -> Option<Steps> {
         let mut steps = Steps::NONE;
@@ -120,6 +144,7 @@ impl Steps {
                 'f' => steps.flat_field = true,
                 'h' => steps.hatch = true,
                 'c' => steps.clahe = true,
+                'l' => steps.levels = true,
                 '0' => {}
                 _ => return None,
             }
@@ -134,24 +159,32 @@ impl Steps {
 }
 
 /// How [`super::read`] preprocesses a board: `first` before every reading, then `retry` on a
-/// board the gate refused, whose second reading is kept only when the gate accepts it. A retry
+/// board the gate refused, and `last` on one still refused after it, whose new reading is kept when the gate accepts it or it is the surer of two refused. A retry
 /// costs a second model call only for the refused boards it changes, and never replaces an
 /// accepted reading.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Preprocessing {
     pub first: Steps,
     pub retry: Steps,
+    pub last: Steps,
 }
 
 impl Preprocessing {
     /// What [`super::read`] does: the steps the measurements kept (see the module's doc).
-    pub const DEFAULT: Preprocessing = Preprocessing { first: Steps::NONE, retry: Steps { hatch: true, ..Steps::NONE } };
+    pub const DEFAULT: Preprocessing =
+        Preprocessing { first: Steps::NONE, retry: Steps { hatch: true, ..Steps::NONE }, last: Steps { levels: true, ..Steps::NONE } };
 
-    /// `first` and `retry` as letters ([`Steps::from_letters`]), the retry after a `>`: `"0"`,
-    /// `"c"`, `"0>h"`. `None` for an unknown letter.
+    /// `first`, `retry` and `last` as letters ([`Steps::from_letters`]), each after a `>`: `"0"`,
+    /// `"c"`, `"0>h"`, `"0>h>l"`. `None` for an unknown letter.
     pub fn from_letters(letters: &str) -> Option<Preprocessing> {
-        let (first, retry) = letters.split_once('>').unwrap_or((letters, ""));
-        Some(Preprocessing { first: Steps::from_letters(first)?, retry: Steps::from_letters(retry)? })
+        let (first, rest) = letters.split_once('>').unwrap_or((letters, ""));
+        let (retry, last) = rest.split_once('>').unwrap_or((rest, ""));
+        Some(Preprocessing { first: Steps::from_letters(first)?, retry: Steps::from_letters(retry)?, last: Steps::from_letters(last)? })
+    }
+
+    /// Whether a board the gate refused is read again.
+    pub fn retries(self) -> bool {
+        !(self.retry.is_none() && self.last.is_none())
     }
 }
 
@@ -170,6 +203,9 @@ pub fn preprocess(board: &GrayImage, steps: Steps) -> GrayImage {
     }
     if steps.clahe {
         out = equalize(&out);
+    }
+    if steps.levels {
+        out = relevel(&out);
     }
     out
 }
@@ -371,6 +407,97 @@ pub fn equalize(board: &GrayImage) -> GrayImage {
     clahe(board, CLAHE_TILES, CLAHE_CLIP).unwrap_or_else(|| board.clone())
 }
 
+/// The board inside its dark frame, with its blacks at 0, its dark squares at
+/// [`consts::LEVELS_DARK`] and its light ones at [`consts::LEVELS_LIGHT`]; unchanged when it has no such
+/// frame on every side, its blacks are black ([`consts::LEVELS_MIN_BLACK`]) or its dark squares are not
+/// between the two. Without the frame, 3 of the 7 labelled boards it had accepted were read wrong.
+pub fn relevel(board: &GrayImage) -> GrayImage {
+    releveled(board).unwrap_or_else(|| board.clone())
+}
+
+fn releveled(board: &GrayImage) -> Option<GrayImage> {
+    if black_level(board)? < LEVELS_MIN_BLACK {
+        return None;
+    }
+    let (w, h) = (board.width(), board.height());
+    let [left, top, right, bottom] = dark_frame(board)?;
+    let rect = PixelRect { x0: left, y0: top, x1: w.checked_sub(right)?, y1: h.checked_sub(bottom)? };
+    let inside = resize_region_bilinear(board, rect, w, h)?;
+    let black = f64::from(black_level(&inside)?);
+    let (dark, light) = square_levels(&inside)?;
+    if !(black < dark && dark < light) {
+        return None;
+    }
+    let level = |v: f64| {
+        if v <= dark {
+            (v - black).max(0.0) / (dark - black) * LEVELS_DARK
+        } else {
+            LEVELS_DARK + (v - dark).min(light - dark) / (light - dark) * (LEVELS_LIGHT - LEVELS_DARK)
+        }
+    };
+    let plane = to_plane(&inside);
+    let data = plane.data.iter().map(|&v| level(f64::from(v)) as f32).collect();
+    to_gray(&Plane { data, ..plane })
+}
+
+/// The gray level the board's [`consts::LEVELS_BLACK_SHARE`]th darkest pixels reach.
+fn black_level(board: &GrayImage) -> Option<u8> {
+    let mut counts = [0_usize; 256];
+    for &v in board.data() {
+        if let Some(slot) = counts.get_mut(usize::from(v)) {
+            *slot = slot.saturating_add(1);
+        }
+    }
+    let share = board.data().len() / LEVELS_BLACK_SHARE;
+    let mut seen = 0_usize;
+    (0..=u8::MAX).zip(counts).find_map(|(level, n)| {
+        seen = seen.saturating_add(n);
+        (seen > share).then_some(level)
+    })
+}
+
+/// The usual gray of the board's dark and light squares: the median, over each parity's squares, of a
+/// square's median pixel, a tenth of it left out along each edge. `None` when they are the same.
+fn square_levels(board: &GrayImage) -> Option<(f64, f64)> {
+    let plane = to_plane(board);
+    let (w, h) = (plane.width, plane.height);
+    let mut of: [Vec<f64>; 2] = [Vec::with_capacity(32), Vec::with_capacity(32)];
+    for k in 0..64_usize {
+        let (row, column) = (k / 8, k % 8);
+        let (dx, dy) = (w / 80, h / 80);
+        let (x0, x1, y0, y1) = (column * w / 8 + dx, (column + 1) * w / 8 - dx, row * h / 8 + dy, (row + 1) * h / 8 - dy);
+        let mut pixels: Vec<f64> = (y0..y1).flat_map(|y| plane.row(y).get(x0..x1).unwrap_or(&[])).map(|&v| f64::from(v)).collect();
+        of.get_mut((row + column) % 2)?.push(median(&mut pixels));
+    }
+    let [even, odd] = &mut of;
+    let (a, b) = (median(even), median(odd));
+    (a != b).then_some((a.min(b), a.max(b)))
+}
+
+/// How many pixels a dark frame takes on the left, the top, the right and the bottom of the board;
+/// `None` when a side has none. Its lines have hardly a light pixel, and its outermost may be the paper's.
+fn dark_frame(board: &GrayImage) -> Option<[u32; 4]> {
+    let (dark, light) = square_levels(board)?;
+    let middle = (dark + light) / 2.0;
+    let plane = to_plane(board);
+    let (w, h) = (plane.width, plane.height);
+    // The corners are left out: another side's frame is there.
+    let (xs, ys) = (w / 8..w - w / 8, h / 8..h - h / 8);
+    let share = |lit: usize, of: usize| lit as f64 / of.max(1) as f64;
+    let column = |x: usize| share(ys.clone().filter(|&y| plane.row(y).get(x).is_some_and(|&v| f64::from(v) > middle)).count(), ys.len());
+    let row = |y: usize| share(plane.row(y).get(xs.clone()).unwrap_or(&[]).iter().filter(|&&v| f64::from(v) > middle).count(), xs.len());
+    let width = |side: usize, light_share: &dyn Fn(usize) -> f64| {
+        let (mut lines, mut end) = (0_usize, 0_usize);
+        for n in 0..(FRAME_REACH * side as f64) as usize {
+            if light_share(n) < FRAME_MAX_LIGHT {
+                (lines, end) = (lines + 1, n + 1);
+            }
+        }
+        if lines as f64 >= FRAME_MIN_LINES * side as f64 { u32::try_from(end).ok() } else { None }
+    };
+    Some([width(w, &column)?, width(h, &row)?, width(w, &|n| column(w - 1 - n))?, width(h, &|n| row(h - 1 - n))?])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,12 +560,17 @@ mod tests {
     fn steps_are_named_by_letters() {
         assert_eq!(Steps::from_letters("0"), Some(Steps::NONE));
         assert_eq!(Steps::from_letters(""), Some(Steps::NONE));
-        assert_eq!(Steps::from_letters("dfhc"), Some(Steps { deskew: true, flat_field: true, hatch: true, clahe: true }));
+        assert_eq!(Steps::from_letters("dfhcl"), Some(Steps { deskew: true, flat_field: true, hatch: true, clahe: true, levels: true }));
         assert_eq!(Steps::from_letters("x"), None);
         let retry = Preprocessing::from_letters("c>h").unwrap();
-        assert_eq!(retry, Preprocessing { first: Steps { clahe: true, ..Steps::NONE }, retry: Steps { hatch: true, ..Steps::NONE } });
+        assert_eq!(
+            retry,
+            Preprocessing { first: Steps { clahe: true, ..Steps::NONE }, retry: Steps { hatch: true, ..Steps::NONE }, last: Steps::NONE }
+        );
         assert_eq!(Preprocessing::from_letters("0>q"), None);
-        assert_eq!(Preprocessing::DEFAULT, Preprocessing::from_letters("0>h").unwrap());
+        assert_eq!(Preprocessing::from_letters("0>h>q"), None);
+        assert!(!Preprocessing::from_letters("c").unwrap().retries() && Preprocessing::from_letters("0>>l").unwrap().retries());
+        assert_eq!(Preprocessing::DEFAULT, Preprocessing::from_letters("0>h>l").unwrap());
     }
 
     #[test]
@@ -520,6 +652,55 @@ mod tests {
     }
 
     #[test]
+    fn a_washed_out_board_loses_its_frame_and_gets_its_levels_back() {
+        // A scanned board of grays: 720 px of squares inside a dark frame 40 px wide, its outermost
+        // line the paper's, a letter in it; a black piece on one dark square.
+        let gray = |x: usize, y: usize, _: bool| {
+            let edge = x.min(y).min(799 - x).min(799 - y);
+            if edge == 0 {
+                return 200.0;
+            }
+            if edge < 40 {
+                return if (300..312).contains(&x) && (10..25).contains(&y) { 210.0 } else { 105.0 };
+            }
+            let (x, y) = (x - 40, y - 40);
+            let (column, row) = (x / 90, y / 90);
+            match ((column + row) % 2 == 1, (column == 1 || column == 3) && row == 2 && (15..75).contains(&(x % 90)) && (15..75).contains(&(y % 90)))
+            {
+                (_, true) => 94.0,
+                (true, _) => 130.0,
+                (false, _) => 210.0,
+            }
+        };
+        let image = board(800, 0.0, 1.0, gray);
+        assert_eq!(dark_frame(&image), Some([40; 4]));
+        let out = relevel(&image);
+        assert_eq!((out.width(), out.height()), (800, 800));
+        // Each square is where a board's are, the dark ones at the level asked for, the piece black.
+        for (column, row, level) in [(0, 0, LEVELS_LIGHT), (7, 7, LEVELS_LIGHT), (1, 0, LEVELS_DARK), (0, 7, LEVELS_DARK), (1, 2, 0.0)] {
+            assert_eq!(f64::from(out.get(column * 100 + 50, row * 100 + 50).unwrap()), level, "{column} {row}");
+        }
+        assert_eq!(f64::from(out.get(2, 2).unwrap()), LEVELS_LIGHT, "the frame is cut off");
+        // Without a frame it is left alone.
+        let bare = board(800, 0.0, 1.0, |x, y, dark| {
+            if (105..195).contains(&x) && (205..295).contains(&y) {
+                94.0
+            } else if dark {
+                130.0
+            } else {
+                210.0
+            }
+        });
+        assert_eq!(dark_frame(&bare), None);
+        assert_eq!(relevel(&bare), bare);
+        // A board with real blacks is left alone, and so is one all of one gray.
+        let printed = board(800, 0.0, 1.0, |x, y, dark| if (105..195).contains(&x) && (205..295).contains(&y) { 5.0 } else { plain(x, y, dark) });
+        assert_eq!(relevel(&printed), printed);
+        let blank = GrayImage::new(64, 64, vec![200; 64 * 64]).unwrap();
+        assert_eq!(relevel(&blank), blank);
+    }
+
+    #[test]
     fn clahe_keeps_the_board_size_and_raises_a_faint_board() {
         let faint = |_: usize, _: usize, dark: bool| if dark { 150.0 } else { 170.0 };
         let image = board(400, 0.0, 1.0, faint);
@@ -536,6 +717,6 @@ mod tests {
         assert_eq!(preprocess(&image, Steps::NONE), image);
         // Every step on a 1 × 1 board leaves it as it is, without a panic.
         let dot = GrayImage::new(1, 1, vec![77]).unwrap();
-        assert_eq!(preprocess(&dot, Steps::from_letters("dfhc").unwrap()), dot);
+        assert_eq!(preprocess(&dot, Steps::from_letters("dfhcl").unwrap()), dot);
     }
 }

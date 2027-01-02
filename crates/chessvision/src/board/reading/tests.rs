@@ -826,6 +826,7 @@ struct Only {
     of: Vec<f32>,
     fen: &'static str,
     calls: RefCell<Vec<usize>>,
+    sure: f32,
 }
 
 impl SquareClassifier for Only {
@@ -834,8 +835,36 @@ impl SquareClassifier for Only {
         let weak = || matrix("8/8/8/8/8/8/8/8", 0.4);
         Ok(squares
             .chunks(SQUARES_PER_BOARD * SQUARE_VALUES)
-            .flat_map(|board| [if board == self.of { matrix(self.fen, 0.99) } else { weak() }, weak()].concat())
+            .flat_map(|board| [if board == self.of { matrix(self.fen, self.sure) } else { weak() }, weak()].concat())
             .collect())
+    }
+}
+
+#[test]
+fn a_refused_board_in_grays_is_read_with_its_levels_back() {
+    let mut page = Page::new(240, 240);
+    page.draw(ENDGAME, placed(20.0, 20.0, 0.0));
+    let outer = ((12, 12), (28 + SIDE as usize, 28 + SIDE as usize));
+    frame(&mut page, outer.0, outer.1, 8);
+    let (geometry, image) = (page.geometry(Rotation::R0), page.image());
+    // The page as a poor scan keeps it: its blacks are gray, in a dark frame.
+    let washed = image.data().iter().map(|&v| 90 + v / 2).collect();
+    let image = GrayImage::new(image.width(), image.height(), washed).unwrap();
+    let boxed = DiagramCandidate { corners: None, ..box_quad_candidate(&geometry, outer) };
+    let (board, _) = cut_board(&image, &geometry, DPI, &boxed).unwrap();
+    let leveled = preprocess(&board, Steps::from_letters("l").unwrap());
+    assert_ne!(leveled, board);
+    let model = Only { of: model_squares(&leveled).unwrap(), fen: ENDGAME, calls: RefCell::default(), sure: 0.99 };
+    let reading = &read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0];
+    assert!(reading.accepted(), "{reading:?}");
+    assert_eq!(placement_of(reading), ENDGAME);
+    // Refused too but surer than the first reading (0.4), it takes its place, and stays refused; not
+    // when it is hardly sure itself.
+    for (sure, kept) in [(0.7, true), (0.45, false)] {
+        let model = Only { of: model_squares(&leveled).unwrap(), fen: ENDGAME, calls: RefCell::default(), sure };
+        let reading = &read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0];
+        assert!(!reading.accepted(), "{reading:?}");
+        assert_eq!(placement_of(reading) == ENDGAME, kept, "{sure}");
     }
 }
 
@@ -857,7 +886,7 @@ fn a_refused_board_is_read_from_its_other_crop() {
     assert_eq!(others.len(), 2);
     assert_eq!(others[0], box_image(&image, &geometry, DPI, &corners).unwrap());
     for other in &others {
-        let model = Only { of: model_squares(other).unwrap(), fen: ENDGAME, calls: RefCell::default() };
+        let model = Only { of: model_squares(other).unwrap(), fen: ENDGAME, calls: RefCell::default(), sure: 0.99 };
         let reading = &read(&image, &geometry, DPI, std::slice::from_ref(&corners), Some(&model))[0];
         assert!(reading.accepted(), "{reading:?}");
         assert_eq!(placement_of(reading), ENDGAME);
@@ -867,9 +896,9 @@ fn a_refused_board_is_read_from_its_other_crop() {
     assert!(others.is_empty(), "a box has no other crop");
     // A board no crop of which the gate accepts keeps its first reading; one the gate accepts is
     // read once.
-    let model = Only { of: Vec::new(), fen: ENDGAME, calls: RefCell::default() };
+    let model = Only { of: Vec::new(), fen: ENDGAME, calls: RefCell::default(), sure: 0.99 };
     assert!(!read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0].accepted());
-    let model = Only { of: model_squares(&as_it_is).unwrap(), fen: ENDGAME, calls: RefCell::default() };
+    let model = Only { of: model_squares(&as_it_is).unwrap(), fen: ENDGAME, calls: RefCell::default(), sure: 0.99 };
     assert!(read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0].accepted());
     assert_eq!(*model.calls.borrow(), [SQUARES_PER_BOARD]);
 }
