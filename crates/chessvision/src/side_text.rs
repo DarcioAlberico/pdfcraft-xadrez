@@ -115,8 +115,10 @@ fn column_margin(chess: &ChessPageText, diagram: &ViewRect, under: impl Fn(&View
         .map(|(x, _)| x)
 }
 
-/// How far from a diagram, as a share of its height, a caption may stand above or below it.
-pub const CAPTION_SHARE: f32 = 0.35;
+/// How far from a diagram, as a share of its height, a caption may stand above or below it: the row
+/// of file letters, and a line's space after it, can come between (0.354 in two books
+/// measured, whose captions were all missed at 0.35).
+pub const CAPTION_SHARE: f32 = 0.45;
 
 /// What the page's words ask of each diagram (its box in view space, in the page's reading order;
 /// plan A9-L6c, R6-03):
@@ -176,14 +178,15 @@ pub fn stipulations(chess: &ChessPageText, diagrams: &[ViewRect]) -> Vec<Option<
     captions.into_iter().map(|c| c.map(|(_, s)| s).or(page)).collect()
 }
 
-/// A line's words and numbers, `None` when it holds a move.
+/// A line's words and numbers, `None` when it holds a move; but the words before a dash are its own
+/// statement whatever comes after (`Black to move – how about …Ng4?`).
 fn line_text(line: &crate::chess_text::ChessLine) -> Option<String> {
     let mut out = String::new();
     for span in &line.spans {
         match &span.run {
             ChessRun::Text(t) => out.push_str(t),
             ChessRun::MoveNumber { number, .. } => out.push_str(&number.to_string()),
-            ChessRun::Move { .. } => return None,
+            ChessRun::Move { .. } => return out.rsplit_once(['\u{2013}', '\u{2014}']).map(|(stated, _)| stated.to_owned()),
             _ => {}
         }
         out.push(' ');
@@ -313,6 +316,10 @@ mod tests {
         assert_eq!(stipulations_of(&Page::new(160.0).body("if it were Black to move here he would lose at once"), &[diagram()]), vec![None]);
         assert_eq!(stipulations_of(&Page::new(160.0).body("Black to move 1.Nf3 Nf6"), &[diagram()]), vec![None]);
         assert_eq!(stipulations_of(&Page::new(220.0).body("Black to move"), &[diagram()]), vec![None]);
+        // Under the file letters, and with a question about a move after a dash.
+        assert_eq!(stipulations_of(&Page::new(210.0).body("Black to move"), &[diagram()]), vec![Some((Some(Black), Scope::Diagram))]);
+        let asked = Page::new(160.0).body("Black to move \u{2013} how about Ng4 here?");
+        assert_eq!(stipulations_of(&asked, &[diagram()]), vec![Some((Some(Black), Scope::Diagram))]);
     }
 
     #[test]

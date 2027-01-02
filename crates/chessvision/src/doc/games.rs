@@ -1003,6 +1003,22 @@ struct Open {
     /// The game from the initial position that began while this one was read. When it is only an
     /// opening the text quotes, at most [`MAX_QUOTED`] moves, the text may go back to this one.
     overtaken_by: Option<usize>,
+    /// It is an opening quoted in brackets (`(1.d4 ♘f6 2.c4 e6)`): their end is its own
+    /// ([`Walker::close_variation`]).
+    quoted: bool,
+    /// The alternative the line being read left the one it goes back to for.
+    aside: Option<Aside>,
+}
+
+/// An alternative to a move of the line, on the main level ([`rule_aside`]).
+#[derive(Clone, Copy, Debug)]
+struct Aside {
+    /// The last move of the line it left.
+    back: usize,
+    /// The paragraph it is in ([`Walker::paragraph`]).
+    paragraph: u32,
+    /// A sentence ended that paragraph after its last move: it only spoke of the alternative.
+    said: bool,
 }
 
 impl Open {
@@ -1023,6 +1039,8 @@ impl Open {
             cited: false,
             ended: false,
             overtaken_by: None,
+            quoted: false,
+            aside: None,
         }
     }
 }
@@ -1126,6 +1144,15 @@ pub(crate) struct Walker {
     headers: Vec<(u32, Option<UserRect>, GameHeader)>,
     /// What was printed between a diagram and the move that settles it ([`Held`]).
     held_text: Held,
+    /// The words just read say that the next move comes after another ([`follows_another`]).
+    follows: bool,
+    /// The paragraph being read, counted from the walk's start; whether nothing of it was read yet, and
+    /// whether words that end a sentence were read since the last move.
+    paragraph: u32,
+    starts: bool,
+    said: bool,
+    /// The game about to start is an opening quoted in brackets ([`Open::quoted`]).
+    quoting: bool,
 }
 
 /// A piece of what was printed between a diagram and the move that settles it.
@@ -1855,6 +1882,13 @@ pub(crate) fn after_cue(text: &str) -> bool {
     cue_start(text).is_some()
 }
 
+/// Whether `text` (the words before a move) says it comes after another: `a good plan would be
+/// ♔g2-f3-e2, followed by ♖d1`.
+fn follows_another(text: &str) -> bool {
+    let text = text.trim_end().to_lowercase();
+    ["followed by", "seguido de", "seguida de", "seguido por", "gefolgt von", "suivi de", "seguito da"].iter().any(|cue| text.ends_with(cue))
+}
+
 /// Whether `text` (the words before a move) says the move was just made: `White has just played`.
 /// A line's end may have lost the space (`hasjust played`).
 fn just_played(text: &str) -> bool {
@@ -2006,6 +2040,10 @@ struct MoveSeen<'a> {
     implied: bool,
     /// A label (`A2)`) took the line to where the move is played ([`Walker::go_to_labelled`]).
     labelled: bool,
+    /// It opens its paragraph.
+    starts: bool,
+    /// The words before it say it comes after another move ([`follows_another`]).
+    follows: bool,
 }
 
 impl<'a> MoveSeen<'a> {
@@ -2025,6 +2063,8 @@ impl<'a> MoveSeen<'a> {
             captioned: false,
             implied: false,
             labelled: false,
+            starts: false,
+            follows: false,
         }
     }
 
@@ -2066,6 +2106,8 @@ struct RuleInput<'a, 'b> {
     score: &'a GameScore,
     open: &'a Open,
     seen: &'a MoveSeen<'b>,
+    /// The moves its line goes on with, past the words between them ([`Walker::look_past`]).
+    past: &'a [San],
 }
 
 /// A rule of the walker: a pure function of the open game and the move.
@@ -2073,8 +2115,18 @@ type MoveRule = fn(&RuleInput) -> Option<Placement>;
 
 /// The walker's rules, in the order they are tried; each may decide, and every one is tried
 /// unless one reads the move no further ([`Placement::Comment`]).
-const MOVE_RULES: [MoveRule; 9] =
-    [rule_in_prose, rule_after_ellipsis, rule_separator, rule_weight, rule_own_move, rule_bold_line, rule_main_line, rule_reply, rule_implied_close];
+const MOVE_RULES: [MoveRule; 10] = [
+    rule_in_prose,
+    rule_after_ellipsis,
+    rule_separator,
+    rule_weight,
+    rule_own_move,
+    rule_bold_line,
+    rule_aside,
+    rule_main_line,
+    rule_reply,
+    rule_implied_close,
+];
 
 /// A move in prose stays in the comment: in a fragment, one numbered before the fragment's start,
 /// which no line of it can hold (`as after 1.e4`); one without a number, not in bold, right after
@@ -2176,6 +2228,27 @@ fn rule_bold_line(input: &RuleInput) -> Option<Placement> {
     }
     let base = Line { cursor: open.bold_tip, moved: open.bold_tip.is_some(), ..Line::default() };
     playable(input.score, &base, seen.number, seen.san).then_some(Placement::BoldLine(base))
+}
+
+/// What a paragraph ends with when the next one goes on with its moves.
+const EXAMPLE_WORDS: [&str; 5] = ["e.g.", "i.e.", "z.B.", "p.ex.", "p. ex."];
+
+/// A numbered move that opens a paragraph, after one that only spoke of an alternative (`5.d3 é mais
+/// seguro.`, then `5...0-0` for the game's `5.♖e1`), goes on from the line the alternative left, when it
+/// has its place there and the moves its line goes on with play as well from it. Not after a colon,
+/// which leads to the alternative's own moves (`what I ended up doing:`). In a book that prints its
+/// main line in bold, a bold move has its own rule.
+fn rule_aside(input: &RuleInput) -> Option<Placement> {
+    let (open, seen) = (input.open, input.seen);
+    let aside = open.aside.filter(|a| a.said && seen.starts && !seen.bold && !seen.cued && open.lines.len() == 1)?;
+    let n = seen.number.filter(|&n| input.score.next_ply(Some(aside.back)) == Some(ply_of(n)))?;
+    let line = Line { cursor: Some(aside.back), moved: true, ..Line::default() };
+    let plays = |line: &Line| match decide(input.score, line, Some(n)) {
+        Decision::Play(at) => input.score.board_after(at).map_or(0, |board| run_length(board, seen.san, input.past)),
+        _ => 0,
+    };
+    let back = plays(&line);
+    (back > 0 && back >= open.lines.first().map_or(0, plays)).then_some(Placement::Back(aside.back))
 }
 
 /// Whether `seen` has the place of `line`'s last move: that move again, named by a caption whose
@@ -2992,6 +3065,7 @@ impl Walker {
         let flags = flags.into_iter().map(|flag| GameFlag { page: loc.page, source_rect: loc.rect, flag }).collect();
         let mut open = Open::new(self.games.len(), started_from);
         open.truncated = cut;
+        open.quoted = std::mem::take(&mut self.quoting);
         self.open = Some(open);
         self.games.push(Game { origin, trusted, page: loc.page, score, flags, shown: Vec::new() });
         self.remaps.push(Vec::new());
@@ -3042,6 +3116,12 @@ impl Walker {
         // A `1.` that a spare diagram nearby starts, when the open game cannot play it or would
         // take it as another first move: a new example. A diagram with no text yet is likelier
         // its own than a second solution is.
+        // A spare that shows the open game's own diagram is no other example's: the exercise's page
+        // printed it, and the solution's again.
+        let own = self.open.as_ref().and_then(|o| o.seed.as_ref()?.fen.as_ref()).map(Fen::placement_key);
+        if own.is_some() {
+            self.spare.retain(|s| s.fen.as_ref().map(Fen::placement_key) != own);
+        }
         if let Some(n) = number
             && n.number == 1
             && let Some(open) = &self.open
@@ -3082,6 +3162,15 @@ impl Walker {
             let plays = run_length(Board::default(), san, ahead);
             plays > MIN_AHEAD && plays > self.plays(number, san)
         };
+        // So is one in brackets (`this reminds me of the Nimzo with colours reversed (1.d4 ♘f6 2.c4
+        // e6)`), up to the bracket's end.
+        let in_bracket = self.open.as_ref().is_some_and(|o| o.lines.len() > 1 && o.lines.last().is_some_and(|l| !l.moved && l.skipped == 0));
+        if number == Some(first) && in_bracket && opening() {
+            self.overtaken();
+            self.anchor = Anchor::None;
+            self.quoting = true;
+            return;
+        }
         if number == Some(first)
             && let Some(open) = &self.open
             && let [main] = open.lines.as_slice()
@@ -3155,6 +3244,12 @@ impl Walker {
         self.implied = implied;
         let labelled = label.as_deref().is_some_and(|label| self.go_to_labelled(label, number, san));
         let outcome = self.play_labelled(number, san, text, bold, loc, labelled);
+        // A line the book labels (`A) 7...♗e7 Now White takes`) goes on in the paragraphs after it.
+        if label.is_some()
+            && let Some(open) = self.open.as_mut()
+        {
+            open.aside = None;
+        }
         // Text held for a diagram is read in the move's course: the label in it is this move's.
         self.label = None;
         if let (Some(label), Some(at)) = (label, outcome.node)
@@ -3168,7 +3263,10 @@ impl Walker {
     /// [`Walker::play`]; `labelled` when a label took the line to where the move is played.
     fn play_labelled(&mut self, number: Option<MoveNumber>, san: &San, text: &str, bold: bool, loc: Loc, labelled: bool) -> MoveOutcome {
         let printed = format!("{}{}", number.map(|n| n.text()).unwrap_or_default(), text);
-        let mut seen = MoveSeen { number, san, text, bold, printed, labelled, ..MoveSeen::new(san) };
+        let starts = std::mem::take(&mut self.starts);
+        self.said = false;
+        let follows = std::mem::take(&mut self.follows);
+        let mut seen = MoveSeen { number, san, text, bold, printed, labelled, starts, follows, ..MoveSeen::new(san) };
         if let Some(outcome) = self.opening(&mut seen, loc) {
             return outcome;
         }
@@ -3195,9 +3293,12 @@ impl Walker {
             (false, true) => &[rule_weight],
             (false, false) => &MOVE_RULES,
         };
+        let from = self.main_cursor();
         for rule in rules {
             let placement = match self.open.as_ref().and_then(|open| Some((open, self.games.get(open.game)?))) {
-                Some((open, game)) => rule(&RuleInput { rules: self.rules, fragment: self.fragment, score: &game.score, open, seen: &seen }),
+                Some((open, game)) => {
+                    rule(&RuleInput { rules: self.rules, fragment: self.fragment, score: &game.score, open, seen: &seen, past: &self.past })
+                }
                 None => return MoveOutcome::status(MoveStatus::Unchecked),
             };
             if let Some(outcome) = placement.and_then(|p| self.place(p, &mut seen, loc)) {
@@ -3207,7 +3308,40 @@ impl Walker {
         if !seen.captioned && !seen.labelled {
             self.go_elsewhere(&seen, &ahead);
         }
-        self.play_on_line(&seen, near_ahead(&ahead), &far, loc)
+        let outcome = self.play_on_line(&seen, near_ahead(&ahead), &far, loc);
+        self.note_aside(from, &seen, outcome.node.map(|n| n.node));
+        outcome
+    }
+
+    /// The last move of the line being read on the main level; `None` inside brackets.
+    fn main_cursor(&self) -> Option<usize> {
+        self.open.as_ref().filter(|o| o.lines.len() == 1)?.lines.first()?.cursor
+    }
+
+    /// Note whether the move `seen`, played as `node` when the line stood at `from`, starts an
+    /// alternative to a move of that line ([`Aside`]), goes on with one, or ends it.
+    fn note_aside(&mut self, from: Option<usize>, seen: &MoveSeen, node: Option<usize>) {
+        let paragraph = self.paragraph;
+        let Some(open) = self.open.as_mut().filter(|o| o.lines.len() == 1) else { return };
+        let Some(score) = self.games.get(open.game).map(|g| &g.score) else { return };
+        let (Some(from), Some(node)) = (from, node) else { return };
+        let parent = score.nodes.get(node).and_then(|n| n.parent);
+        let alternative = parent != Some(from) && node != from && score.leads_to(parent, Some(from));
+        if alternative {
+            let back = open.aside.map_or(from, |a| a.back);
+            open.aside = Some(Aside { back, paragraph, said: false });
+        } else if seen.starts || open.aside.is_some_and(|a| a.back == from) {
+            open.aside = None;
+        }
+    }
+
+    /// A paragraph starts.
+    pub fn paragraph(&mut self) {
+        let (ended, said) = (self.paragraph, std::mem::take(&mut self.said));
+        if let Some(aside) = self.open.as_mut().and_then(|o| o.aside.as_mut()).filter(|a| a.paragraph == ended) {
+            aside.said = said;
+        }
+        (self.paragraph, self.starts) = (ended.saturating_add(1), true);
     }
 
     /// Whether no game is open, or the line being read is lost: its last printed move did not play.
@@ -3325,11 +3459,13 @@ impl Walker {
             && !seen.bold
             && !self.ocr
             && let Anchor::Seed(seed) = &self.anchor
-            && !plays_from(seed, san)
-            && !self.spare.iter().any(|s| plays_from(s, san))
-            // The other side's first move, where the side is only assumed: a line, unless it mates
-            // and nothing can follow it.
-            && (san.suffix.contains('#') || !seed.side_assumed || !plays_from(&other_side(seed), san))
+            // Nor one that comes after another, which was not read: it is not the first.
+            && (seen.follows
+                || (!plays_from(seed, san)
+                    && !self.spare.iter().any(|s| plays_from(s, san))
+                    // The other side's first move, where the side is only assumed: a line, unless it
+                    // mates and nothing can follow it.
+                    && (san.suffix.contains('#') || !seed.side_assumed || !plays_from(&other_side(seed), san))))
         {
             if self.holds() {
                 self.held_text.push(HeldItem::Text(seen.printed.clone()));
@@ -3474,8 +3610,14 @@ impl Walker {
 
     /// Prose, punctuation and brackets between moves.
     pub fn text(&mut self, text: &str) {
+        if text.chars().any(char::is_alphabetic) {
+            self.starts = false;
+            let end = text.trim_end();
+            self.said = end.ends_with(['.', '!', '?', ')']) && !EXAMPLE_WORDS.iter().any(|w| end.ends_with(w));
+        }
         if !text.trim().is_empty() {
             self.cued = after_cue(text);
+            self.follows = follows_another(text);
             self.label = match (ending_label(text), starting_label(text)) {
                 (Some(label), _) => Some(LineLabel { label: label.to_owned(), apart: false }),
                 (None, Some(label)) => Some(LineLabel { label: label.to_owned(), apart: true }),
@@ -3728,6 +3870,19 @@ impl Walker {
         let Some(open) = self.open.as_mut() else { return };
         if open.overflow > 0 {
             open.overflow -= 1;
+            return;
+        }
+        // The brackets of an opening quoted end: the text is back in the game it was quoted in.
+        let by = Some(open.game);
+        if open.quoted && open.lines.len() == 1 && self.parked.last().is_some_and(|p| p.overtaken_by == by) {
+            let quote = self.open.take();
+            self.open = self.parked.pop();
+            for open in self.parked.iter_mut().chain(self.open.as_mut()).filter(|o| o.overtaken_by == by) {
+                open.overtaken_by = None;
+            }
+            if let Some(quote) = quote {
+                self.settle(quote);
+            }
             return;
         }
         if let Some(game) = self.games.get_mut(open.game) {

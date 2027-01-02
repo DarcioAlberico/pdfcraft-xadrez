@@ -611,7 +611,7 @@ fn mend_castling(cells: &mut Vec<Cell>) {
 
 /// A figurine's move with a full stop before it that no number has (`.♗c5`, `".♗xb4`), specks
 /// between the piece and what follows (`♗.xf3`, `♗+,b2`, `♘)f3`), a hyphen inside its square
-/// (`♕f-3`) or after it (`27♗g7-`, a `+` cut short; `♖g1-g6-♖xf6` is a plan), or its `x` set as
+/// (`♕f-3`), or its `x` set as
 /// another letter (`♗Kg3`, `♘ye5`, `♗Xb4`); the figurine set twice (`♖♖e7`), an `A` of specks after it
 /// (`♗A..xb4`) and a bracket inside its square (`♗e)6`).
 fn mend_figurine(cells: &mut Vec<Cell>) {
@@ -647,19 +647,30 @@ fn mend_figurine(cells: &mut Vec<Cell>) {
     {
         cells.remove(hyphen);
     }
-    if let [.., f, r, hyphen] = cells.as_slice()
-        && file(Some(f))
-        && rank(Some(r))
-        && hyphen.ch == '-'
-        && cells.iter().filter(|c| c.ch == '-').count() == 1
-    {
-        cells.pop();
-    }
     // Right after the piece, or after the file or rank it leaves.
     for i in [start + 1, start + 2] {
         let square = file(cells.get(i + 1)) && rank(cells.get(i + 2));
         if square && let Some(c) = cells.get_mut(i).filter(|c| matches!(c.ch, 'X' | 'K' | 'k' | 'Y' | 'y')) {
             c.ch = 'x';
+        }
+    }
+}
+
+/// A figurine's move with a hyphen after it, a `+` cut short (`27♗g7-`, `27 ♗g7-`, `♕h5- g6`), loses it
+/// where its number lost its full stop too, or a space comes after the hyphen. In a route the next square
+/// is set right after it, in the same word (`♘b3-♘c5`), or on the next line (`16.♖f3-` `h3`).
+fn cut_checks(words: &mut [Vec<Cell>]) {
+    for i in 0..words.len() {
+        let digits = |w: &[Cell]| !w.is_empty() && w.iter().all(|c| c.ch.is_ascii_digit());
+        let Some([number @ .., piece, file, rank, hyphen]) = words.get(i).map(Vec::as_slice) else { continue };
+        let moved = figurine_piece(piece.ch).is_some() && ('a'..='h').contains(&file.ch) && ('1'..='8').contains(&rank.ch) && hyphen.ch == '-';
+        let numbered = digits(number) || (number.is_empty() && i.checked_sub(1).and_then(|p| words.get(p)).is_some_and(|w| digits(w)));
+        let spaced = number.is_empty() && i + 1 < words.len();
+        if moved
+            && (numbered || spaced)
+            && let Some(word) = words.get_mut(i)
+        {
+            word.pop();
         }
     }
 }
@@ -1018,6 +1029,7 @@ pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang, near: &[u16]) 
     misread_ones(&mut words);
     bracketed_digits(&mut words, lang);
     misread_numbers(&mut words, near);
+    cut_checks(&mut words);
     let words: Vec<Vec<Cell>> = words.into_iter().map(|w| cleaned(w, lang)).collect();
     let mut out: Vec<(Vec<Cell>, Option<String>)> = Vec::with_capacity(words.len());
     let read_again = |cells: Vec<Cell>, from: usize, n: usize| {

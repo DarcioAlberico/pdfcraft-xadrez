@@ -89,7 +89,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// unnumbered move; a `1.` whose next moves play only from the initial position starts a game.
 /// 19: a numbered move the line already has answers the move before the alternative, and a king printed
 /// out of its reach on a page read by OCR is the one piece that can go there.
-pub const KEY_VERSION: u32 = 19;
+/// 20: a paragraph after an alternative only spoken of goes on from the line it left, an opening quoted
+/// in brackets is a game of its own, and a diagram printed again over its solution is no other example.
+pub const KEY_VERSION: u32 = 20;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 

@@ -100,8 +100,9 @@ pub const FORMAT_VERSION: u32 = 1;
 /// its other crops. 15: a scan's moves with specks in them, a full stop before them or their last
 /// digit apart are read (`.♗c5`, `♘)f3`, `f.xe5`, `♕d 1+`, `RXel`). 16: a refused board
 /// scanned in grays inside a dark frame is read with its levels back, the surer of two refused readings
-/// is kept, and more of a scan's specks are dropped (`♖♖e7`, `♗A..xb4`, `exff7+`, `KfB`).
-pub const READER_VERSION: u32 = 16;
+/// is kept, and more of a scan's specks are dropped (`♖♖e7`, `♗A..xb4`, `exff7+`, `KfB`). 17: a caption under a
+/// diagram's file letters (`Black to move`) says its side.
+pub const READER_VERSION: u32 = 17;
 
 /// Largest JSON text [`ChessDoc::from_json`] reads.
 pub const MAX_JSON_BYTES: usize = 64 << 20;

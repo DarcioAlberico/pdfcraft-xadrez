@@ -1143,6 +1143,8 @@ fn an_idea_under_a_diagram_does_not_start_its_game() {
     // White's move, and the diagram's side is only assumed: a line starts so, but not with a mate.
     assert_ne!(start(&format!("White would like Bb5 {after}"))[0], Unchecked);
     assert_eq!(start(&format!("The threat is Bb5# {after}")), [Unchecked, Valid, Valid, Valid]);
+    // A move that comes after another is not the first, even where it plays.
+    assert_eq!(start(&format!("A good plan is the walk to c6, followed by Be7 {after}")), [Unchecked, Valid, Valid, Valid]);
 }
 
 /// Nor is it an idea when another diagram of the page waits for that move.
@@ -3904,7 +3906,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 16, "a board scanned in grays is read with its levels back");
+    assert_eq!(READER_VERSION, 17, "a caption under the file letters says the side");
 }
 
 proptest! {
@@ -4236,6 +4238,61 @@ fn a_move_its_line_already_has_answers_the_move_before_the_alternative() {
     ];
     let doc = build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[], &[], &[]));
     assert_eq!(bare(&doc, 0), "1. e4 e6 2. d4 d5 3. Nc3 (3. Nd2) 3... Bb4 4. e5 c5 *");
+}
+
+#[test]
+fn a_paragraph_after_an_alternative_only_spoken_of_goes_on_from_the_line_it_left() {
+    let read = |lines: &[&str]| {
+        let lines = lines.iter().enumerate().map(|(i, l)| line(20.0 + 30.0 * i as f32, l)).collect();
+        bare(&build_page(&input(0, &page_text(lines), &[], &[], &[])), 0)
+    };
+    let game = "1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.O-O Nf6 5.Re1";
+    // `5...O-O` plays after both; `6...Nxe4 7.Rxe4` only after the game's own move.
+    let pgn = read(&[game, "5.d3 is safer.", "5...O-O 6.c3 Qe7", "6...Nxe4 7.Rxe4 is stronger."]);
+    assert_eq!(pgn, "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O Nf6 5. Re1 (5. d3) 5... O-O 6. c3 Qe7 (6... Nxe4 7. Rxe4) *");
+    // The next paragraph is the alternative's: a colon leads to it, its sentence does not end, or the
+    // moves after it play only there.
+    for (said, then) in [
+        ("5.d3 is what I chose:", "5...O-O 6.c3"),
+        ("5.d3 is safer, e.g.", "5...O-O 6.c3"),
+        ("5.d3 is safer.", "5...O-O ( 5...d6 is passive ) 6.Re1 d6"),
+    ] {
+        let pgn = read(&[game, said, then]);
+        assert!(pgn.contains("(5. d3 5... O-O"), "{said} {pgn}");
+    }
+    // So is it after a line the book labels.
+    let pgn = read(&["1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5", "A) 3...Nf6 Now White takes the centre.", "4.d4 exd4", "B) 3...Be7 is solid."]);
+    assert!(pgn.contains("3... Nf6 4. d4 exd4"), "{pgn}");
+}
+
+#[test]
+fn an_opening_quoted_in_brackets_starts_a_game_and_ends_with_them() {
+    let board = "r1bqkbnr/p4ppp/2p1p3/2pp4/4P3/2NP4/PPP2PPP/R1BQK1NR w KQkq - 0 1";
+    let lines = [(230.0, "6.b3"), (260.0, "A Nimzo with colours reversed ( 1.d4 Nf6 2.c4 e6 3.Nc3 Bb4 ) and more."), (290.0, "6...e5 7.Nge2 Nf6")];
+    let text = page_text(lines.iter().map(|(y, l)| line(*y, l)).collect());
+    let doc = build_page(&input(0, &text, &[reading(0, 60.0, board, true, true)], &[], &[]));
+    assert!(walked(&doc).iter().all(|(_, _, s, _)| *s == MoveStatus::Valid), "{:?}", doc.pages[0].blocks);
+    assert_eq!(bare(&doc, 0), "6. b3 6... e5 7. Nge2 Nf6 *");
+    assert_eq!(bare(&doc, 1), "1. d4 Nf6 2. c4 e6 3. Nc3 Bb4 *");
+}
+
+#[test]
+fn a_diagram_printed_again_over_its_solution_is_no_other_example() {
+    // The exercise's page prints the diagram, the solution's page prints it again: `1...Kh2` is another
+    // choice in the same game, and the line in bold goes on after it.
+    let ending = "7r/8/1R6/8/1P6/6pk/4K3/8 b - - 0 1";
+    let asked = page_text(vec![line(230.0, "How would you play?")]);
+    let lines = [(230.0, "*1...g2 is a mistake."), (244.0, "1...Kh2 is bad too, 1...Kg2 would have won."), (258.0, "*2.Rg6 *Kh2 *3.Kf2")];
+    let solved = page_text(lines.iter().map(|(y, l)| line(*y, l)).collect());
+    let board = [reading(0, 60.0, ending, true, true)];
+    let mut b = DocBuilder::new();
+    b.add_page(&input(0, &asked, &board, &[], &[]));
+    b.add_page(&input(1, &solved, &board, &[], &[]));
+    let doc = b.finish();
+    let moves: Vec<_> = walked(&doc);
+    assert!(moves.iter().all(|(_, _, s, _)| *s == MoveStatus::Valid), "{moves:?}");
+    assert_eq!(doc.games.len(), 1);
+    assert!(bare(&doc, 0).ends_with("2. Rg6 Kh2 3. Kf2 *"), "{}", bare(&doc, 0));
 }
 
 #[test]

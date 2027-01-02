@@ -1421,6 +1421,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                 }
             }
             Block::Paragraph { inlines, .. } => {
+                walker.paragraph();
                 // A number alone just before a first move (`1675 1.Rd3+`) names a puzzle too.
                 let solutions: Vec<Option<u32>> = (0..inlines.len())
                     .map(|k| match (inlines.get(k), inlines.get(k + 1)) {
