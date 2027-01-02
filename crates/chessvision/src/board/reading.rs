@@ -23,8 +23,9 @@
 //!    retry's preprocessing ([`Preprocessing`]: by default its empty hatched or stippled dark
 //!    squares painted flat, see [`super::preprocess`]), then, cut from a contour, from
 //!    its box (a corner of the contour may be off) and from its crop before the trimming (which may
-//!    take a part of the squares along), each also after the preprocessing. A later reading replaces
-//!    the first only when the gate accepts it.
+//!    take a part of the squares along), each also after the preprocessing; last, a
+//!    board in grays inside a dark frame with its levels back ([`super::preprocess::relevel`]). A later reading replaces
+//!    the first when the gate accepts it, or when it is surer while the gate refuses both.
 //!
 //! A board that cannot be read, or reads as an illegal position, is a value
 //! ([`Unreadable`], [`ReadPosition::legality`]), never an error or a panic.
@@ -350,7 +351,7 @@ fn read_capped(
                     Ok((squares, board, others)) => {
                         batch.squares.extend(squares);
                         batch.slots.push(readings.len());
-                        if !batch.steps.retry.is_none() {
+                        if batch.steps.retries() {
                             batch.boards.push((board, others));
                         }
                         // Filled in when the batch runs.
@@ -390,8 +391,8 @@ struct Batch {
 impl Batch {
     /// Classify the waiting boards in one call and fill in their readings; then read again the
     /// boards the gate refused: after the retry's steps, and from their other crops, each
-    /// as it is and after the steps, when that is another image. A later reading is kept only when the
-    /// gate accepts it, the first that it does.
+    /// as it is and after the steps, when that is another image, then all of them after the last steps. The first the gate accepts ends the tries; until
+    /// then the surer reading is kept ([`surer`]).
     fn run(&mut self, model: &dyn SquareClassifier, readings: &mut [BoardReading]) {
         if self.slots.is_empty() {
             return;
@@ -407,8 +408,10 @@ impl Batch {
         for (&slot, (board, others)) in self.slots.iter().zip(&self.boards) {
             if readings.get(slot).is_some_and(refused) {
                 let others: Vec<GrayImage> = others.iter().map(|o| preprocessed(o.clone(), self.steps.first)).collect();
-                let stepped = |b: &GrayImage| Some(preprocess(b, self.steps.retry)).filter(|after| after != b);
-                let again = stepped(board).into_iter().chain(others.iter().flat_map(|o| std::iter::once(o.clone()).chain(stepped(o))));
+                let stepped = |b: &GrayImage, steps: Steps| Some(preprocess(b, steps)).filter(|after| after != b);
+                let retry = |b: &GrayImage| stepped(b, self.steps.retry);
+                let again = retry(board).into_iter().chain(others.iter().flat_map(|o| std::iter::once(o.clone()).chain(retry(o))));
+                let again = again.chain(std::iter::once(board).chain(&others).filter_map(|b| stepped(b, self.steps.last)));
                 tries.push((slot, again.collect::<Vec<_>>().into_iter()));
             }
         }
@@ -425,8 +428,9 @@ impl Batch {
                 break;
             }
             for (&slot, outcome) in slots.iter().zip(classify_boards(model, &squares, slots.len())) {
-                if outcome.as_ref().is_ok_and(|p| p.accepted)
-                    && let Some(reading) = readings.get_mut(slot)
+                if let Some(reading) = readings.get_mut(slot)
+                    && let (Ok(new), Ok(old)) = (&outcome, &reading.outcome)
+                    && surer(new, old)
                 {
                     reading.outcome = outcome;
                 }
@@ -436,6 +440,18 @@ impl Batch {
         self.slots.clear();
         self.boards.clear();
     }
+}
+
+/// The least confidence of its weakest square a refused reading needs to take the first one's place.
+const SURE_ENOUGH: f32 = 0.5;
+
+/// Whether a board's later reading takes the place of the refused one: the gate accepts it, or it
+/// refuses both and the new one is no less legal and surer of its weakest square (a board 0.94 sure once its
+/// levels are back seeds the game better than the first reading, which was 0.02 sure). Below
+/// [`SURE_ENOUGH`] a surer reading says nothing: of two such, the later was the worse as often.
+fn surer(new: &ReadPosition, old: &ReadPosition) -> bool {
+    let legal = |p: &ReadPosition| p.legality.is_legal_for_some_side() && !p.repaired();
+    new.accepted || (new.min_confidence >= SURE_ENOUGH && new.min_confidence > old.min_confidence && legal(new) >= legal(old))
 }
 
 /// Whether the gate refused a board that was read.

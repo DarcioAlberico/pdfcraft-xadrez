@@ -3904,7 +3904,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 15, "a scan's moves with specks in them are read");
+    assert_eq!(READER_VERSION, 16, "a board scanned in grays is read with its levels back");
 }
 
 proptest! {

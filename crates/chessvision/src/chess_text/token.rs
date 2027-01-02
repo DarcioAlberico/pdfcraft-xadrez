@@ -293,7 +293,7 @@ fn without_square_marks(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
 }
 
 /// A word an old OCR layer misread where a digit belongs, read again: `l` for a 1 after a file
-/// (`Rfl`, `Qxel`) or for the rank a piece leaves (`Rlxd2`), as `I` is (`RcI`), and `S` for a 5 or an 8 after one (`dxcS`, `fxeS`: a pawn reaches the last
+/// (`Rfl`, `Qxel`) or for the rank a piece leaves (`Rlxd2`), as `I` is (`RcI`), `B` for an 8 (`30...KfB`), and `S` for a 5 or an 8 after one (`dxcS`, `fxeS`: a pawn reaches the last
 /// rank only promoting, so it is a 5; `e8=Q` keeps its 8). SAN never has a letter there. Either
 /// is read only where the word is notation whatever its last letter: it has a capture, or a move
 /// number or a split number's full stop before it (`27.Rfl`, `.Kbl`), a check after it (`Nfl+`), or
@@ -308,7 +308,7 @@ fn misread_digits(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
     let ends = |k: usize| at(k + 1).is_none_or(|c| !c.is_alphanumeric());
     let notation = cells.iter().any(|c| c.ch == 'x') || at(0).is_some_and(|c| c.is_ascii_digit() || c == '.');
     let rank = |i: usize| match at(i) {
-        Some('S') => notation && file(i.checked_sub(1)) && ends(i),
+        Some('S' | 'B') => notation && file(i.checked_sub(1)) && ends(i),
         Some('l') => file(i.checked_sub(1)) && ends(i) && (notation || matches!(at(i + 1), Some('+' | '#')) || is_no_word(cells, i)),
         // A capital after a file is no word's: `RcI`; after two small letters it may be one's own
         // misread `l` (`ReaI`).
@@ -329,6 +329,7 @@ fn misread_digits(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
             .enumerate()
             .map(|(i, c)| match c.ch {
                 'S' if rank(i) => Cell { ch: s, ..*c },
+                'B' if rank(i) => Cell { ch: '8', ..*c },
                 'l' | 'I' if rank(i) || leaves(i) => Cell { ch: '1', ..*c },
                 _ => *c,
             })
@@ -611,7 +612,8 @@ fn mend_castling(cells: &mut Vec<Cell>) {
 /// A figurine's move with a full stop before it that no number has (`.♗c5`, `".♗xb4`), specks
 /// between the piece and what follows (`♗.xf3`, `♗+,b2`, `♘)f3`), a hyphen inside its square
 /// (`♕f-3`) or after it (`27♗g7-`, a `+` cut short; `♖g1-g6-♖xf6` is a plan), or its `x` set as
-/// another letter (`♗Kg3`, `♘ye5`, `♗Xb4`).
+/// another letter (`♗Kg3`, `♘ye5`, `♗Xb4`); the figurine set twice (`♖♖e7`), an `A` of specks after it
+/// (`♗A..xb4`) and a bracket inside its square (`♗e)6`).
 fn mend_figurine(cells: &mut Vec<Cell>) {
     let lead = cells.iter().take_while(|c| LEADING.contains(&c.ch)).count();
     if matches!(cells.get(lead..), Some([dot, piece, ..]) if dot.ch == '.' && figurine_piece(piece.ch).is_some()) {
@@ -620,6 +622,18 @@ fn mend_figurine(cells: &mut Vec<Cell>) {
     let start = number_end(cells).max(cells.iter().take_while(|c| LEADING.contains(&c.ch)).count());
     if !cells.get(start).is_some_and(|c| figurine_piece(c.ch).is_some()) {
         return;
+    }
+    match cells.get(start..) {
+        Some([piece, again, ..]) if piece.ch == again.ch => {
+            cells.remove(start + 1);
+        }
+        Some([_, a, dot, ..]) if a.ch == 'A' && dot.ch == '.' => {
+            cells.remove(start + 1);
+        }
+        Some([_, f, bracket, r, ..]) if bracket.ch == ')' && ('a'..='h').contains(&f.ch) && ('1'..='8').contains(&r.ch) => {
+            cells.remove(start + 2);
+        }
+        _ => {}
     }
     let specks = cells.iter().skip(start + 1).take_while(|c| matches!(c.ch, '.' | ',' | '\'' | '-' | '+' | '*' | ')' | '▼')).count();
     if (1..=2).contains(&specks) {
@@ -650,7 +664,8 @@ fn mend_figurine(cells: &mut Vec<Cell>) {
     }
 }
 
-/// A pawn's capture with a speck beside its `x` (`f.xe5`, `f-xg.5`).
+/// A pawn's capture with a speck beside its `x` (`f.xe5`, `f-xg.5`), and any capture with the file beside its
+/// `x` set twice (`exff7+`, `♘ffxe5`).
 fn mend_capture(cells: &mut Vec<Cell>) {
     let start = number_end(cells).max(cells.iter().take_while(|c| LEADING.contains(&c.ch)).count());
     let file = |c: &Cell| ('a'..='h').contains(&c.ch);
@@ -663,6 +678,11 @@ fn mend_capture(cells: &mut Vec<Cell>) {
         if file(from) && x.ch == 'x' && file(to) && matches!(speck.ch, '.' | ',') && ('1'..='8').contains(&rank.ch))
     {
         cells.remove(start + 3);
+    }
+    let twice =
+        cells.windows(3).position(|w| matches!(w, [a, b, c] if (a.ch == 'x' && b.ch == c.ch && file(b)) || (c.ch == 'x' && a.ch == b.ch && file(a))));
+    if let Some(at) = twice {
+        cells.remove(at + 1);
     }
 }
 
