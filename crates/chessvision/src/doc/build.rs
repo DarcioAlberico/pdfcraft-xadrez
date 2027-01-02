@@ -30,6 +30,7 @@ use pdfcraft_chess::san::{FigurineSet, Lang, San, figurine};
 use super::fragment::{hyphen_join, join_hyphens};
 use super::games::{Key, Loc, Name, Seed, Walker, after_cue, is_unsettled, number_of, ply_of};
 use super::header::{GameHeader, bare_players_line, event_line, game_label, players_line};
+use super::worded::worded;
 use super::{
     Block, BlockRole, ChessPage, DiagramBlock, HintKind, Inline, LangTag, MoveInline, MoveNumber, MoveStatus, PageInput, ReviewFlag, UserRect,
 };
@@ -1371,6 +1372,9 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
     let spoken_before: Vec<bool> = (0..blocks.len()).map(|bi| speaks_of_the_move_before(blocks, bi)).collect();
     // The number that ended the paragraph before, for the move that starts the next.
     let mut left: Option<MoveNumber> = None;
+    // The number of the next position in words ([`worded`]), past the page's diagrams.
+    let shown = blocks.iter().filter_map(|b| if let Block::Diagram(d) = b { Some(d.number) } else { None }).max();
+    let mut words_from = shown.map_or(0, |n| n.saturating_add(1));
     for (bi, block) in blocks.iter_mut().enumerate() {
         if skipped.contains(&bi) {
             continue;
@@ -1404,6 +1408,7 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                         && r.is_some_and(|r| r.side_assumed() || (r.side_open() && !spoken_before.get(bi).copied().unwrap_or(false))),
                     fen: confirmed.or_else(|| d.told_by_moves().and_then(|f| pdfcraft_chess::fen::Fen::parse(f).ok())).or_else(read),
                     accepted: r.is_some_and(|r| r.accepted),
+                    worded: false,
                 });
             }
             Block::Heading { inlines, .. } => {
@@ -1433,8 +1438,22 @@ pub(crate) fn walk(page: u32, ocr: bool, blocks: &mut [Block], walker: &mut Walk
                     })
                     .collect();
                 let alone = inlines.len() == 1;
-                let listed = squares_listed(inlines);
-                for k in 0..inlines.len() {
+                let worded = worded(inlines);
+                let listed = [squares_listed(inlines), worded.listed].concat();
+                let mut positions = worded.positions.into_iter().peekable();
+                for k in 0..=inlines.len() {
+                    while let Some((_, position)) = positions.next_if(|(at, _)| *at <= k) {
+                        walker.diagram(Seed {
+                            page,
+                            diagram: words_from,
+                            puzzle: None,
+                            fen: Some(position.fen),
+                            accepted: true,
+                            side_assumed: position.side_assumed,
+                            worded: true,
+                        });
+                        words_from = words_from.saturating_add(1);
+                    }
                     if listed.contains(&k) {
                         // Left as [`unwalked`] wrote it: no move to judge.
                         if let Some(Inline::Move(m)) = inlines.get(k) {

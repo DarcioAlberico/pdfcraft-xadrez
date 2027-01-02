@@ -512,8 +512,15 @@ fn the_text_goes_back_to_the_bold_line_after_a_diagram_of_its_analysis() {
     let loc = games::Loc { page: 0, rect: None };
     let san = |t: &str| San::read(t, Lang::En).unwrap();
     let number = |number, black| Some(MoveNumber { number, black });
-    let seed =
-        games::Seed { page: 0, diagram: 0, puzzle: None, side_assumed: true, fen: pdfcraft_chess::fen::Fen::parse(PHILIDOR).ok(), accepted: true };
+    let seed = games::Seed {
+        page: 0,
+        diagram: 0,
+        puzzle: None,
+        side_assumed: true,
+        fen: pdfcraft_chess::fen::Fen::parse(PHILIDOR).ok(),
+        accepted: true,
+        worded: false,
+    };
     for heading in [false, true] {
         for (n, t, bold) in [(number(1, false), "e4", true), (None, "e5", true), (number(1, true), "c5", false)] {
             assert_eq!(walker.play(n, &san(t), t, bold, loc).status, MoveStatus::Valid);
@@ -539,6 +546,16 @@ fn a_labelled_line_goes_back_past_a_diagram_with_words_before_its_move() {
     let doc = read_around(&lines, &[PHILIDOR]);
     assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 2... d6 (2... Nc6 3. Bb5) 3. d4 *");
     assert_eq!(bare(&doc, 1), "4... Nf6 5. Nc3 *");
+}
+
+#[test]
+fn a_labelled_line_goes_back_past_a_long_game_quoted_to_the_end() {
+    // The game quoted has its own third move, and is longer than an opening only quoted.
+    let quoted = "1.d4 d5 2.c4 e6 3.Nc3 Nf6 4.Bg5 Be7 5.e3 O-O 6.Nf3 Nbd7";
+    let doc =
+        read_around(&[(20.0, "1.e4 e5 2.Nf3 Nc6"), (34.0, "(D2a) 3.Bb5 a6 4.Ba4"), (48.0, quoted), (62.0, "(D2b) Another way is 3.Bc4 Bc5")], &[]);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 (3. Bc4 Bc5) 3... a6 4. Ba4 *");
+    assert_eq!(doc.games.len(), 2);
 }
 
 #[test]
@@ -1249,17 +1266,23 @@ fn a_label_says_its_group() {
         ("A2222", ("A222", false)),
         ("B2.1", ("B2", true)),
         ("A1.2.3", ("A1.2", false)),
+        ("D2a", ("D2", true)),
+        ("D2b", ("D2", false)),
+        ("M2b834", ("M2b83", false)),
     ] {
         assert_eq!(games::label_group(label), group);
     }
     assert_eq!(games::label_group(""), ("(A)", false));
     assert_eq!(games::ending_label("or perhaps (B2)"), Some("B2"));
     assert_eq!(games::ending_label("A)"), Some("A"));
-    for text in ["", ")", "(see game 3)", "A) or", "A12345678901234)", "é)"] {
+    assert_eq!(games::ending_label("and (D2c)"), Some("D2c"));
+    // A move in full, a square with its piece and a word are no labels.
+    for text in ["", ")", "(see game 3)", "A) or", "A12345678901234)", "é)", "R1a3)", "Nb3)", "D2ab)", "Da2)"] {
         assert_eq!(games::ending_label(text), None, "{text}");
     }
     assert_eq!(games::starting_label("B) Nevertheless, there is"), Some("B"));
     assert_eq!(games::starting_label(" (A2.1) Opening the position"), Some("A2.1"));
+    assert_eq!(games::starting_label("(M2b92) I also looked at"), Some("M2b92"));
     for text in ["", ")", "x)y", "B)", "see B) there", "(1-0) and", "é) words"] {
         assert_eq!(games::starting_label(text), None, "{text}");
     }
@@ -4293,6 +4316,32 @@ fn a_diagram_printed_again_over_its_solution_is_no_other_example() {
     assert!(moves.iter().all(|(_, _, s, _)| *s == MoveStatus::Valid), "{moves:?}");
     assert_eq!(doc.games.len(), 1);
     assert!(bare(&doc, 0).ends_with("2. Rg6 Kh2 3. Kf2 *"), "{}", bare(&doc, 0));
+}
+
+#[test]
+fn a_position_in_words_starts_the_moves_after_it() {
+    let read = |lines: &[&str]| {
+        let lines = lines.iter().enumerate().map(|(i, l)| line(20.0 + 14.0 * i as f32, l)).collect();
+        build_page(&input(0, &page_text(lines), &[], &[], &[]))
+    };
+    let position = "In the position White: Ke4 , a4 , c4 , h2 ; Black: Kd6 , a5 , e5 , g7 ,";
+    let doc = read(&[position, "pushing at once is a mistake: 1.c5+ Kxc5 2.Kxe5 and the king is late."]);
+    assert_eq!(doc.games.len(), 1);
+    assert_eq!(doc.games[0].origin, GameOrigin::Words { page: 0 });
+    assert_eq!(doc.games[0].score.start_fen.as_deref(), Some("8/6p1/3k4/p3p3/P1P1K3/8/7P/8 w - - 0 1"));
+    assert_eq!(bare(&doc, 0), "1. c5+ Kxc5 2. Kxe5 *");
+    // The squares listed are no moves.
+    assert_eq!(moves(&doc.pages[0]).iter().filter(|(_, s)| *s == MoveStatus::Unchecked).count(), 8);
+    // Black's move, by its number; a game being read goes on past a position it does not take.
+    let doc = read(&[position, "Black plays 1...Kc5 2.Kxe5"]);
+    assert_eq!(bare(&doc, 0), "1... Kc5 2. Kxe5 *");
+    let doc = read(&["1.e4 e5 2.Nf3 Nc6", position, "3.Bb5 a6 4.Ba4"]);
+    assert_eq!(doc.games.len(), 1);
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *");
+    // No king, or two pieces on a square: no position.
+    for list in ["White: a4 , b4 , c4 ; Black: a5 , b5 , c5 ,", "White: Ke4 , a4 ; Black: Kd6 , a4 ,"] {
+        assert!(read(&[list, "1.c5 wins"]).games.iter().all(|g| !matches!(g.origin, GameOrigin::Words { .. })), "{list}");
+    }
 }
 
 #[test]

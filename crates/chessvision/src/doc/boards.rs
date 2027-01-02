@@ -184,6 +184,7 @@ impl Trial<'_> {
             side_assumed: reading.is_some_and(|r| r.side_assumed()),
             fen: legal.then(|| Fen::from(position.clone())),
             accepted: false,
+            worded: false,
         });
         let mut out = Played::default();
         let mut at = 0usize;

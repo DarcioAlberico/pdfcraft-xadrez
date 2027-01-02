@@ -91,7 +91,9 @@ pub const MAX_BOOK_BYTES: usize = 1 << 30;
 /// out of its reach on a page read by OCR is the one piece that can go there.
 /// 20: a paragraph after an alternative only spoken of goes on from the line it left, an opening quoted
 /// in brackets is a game of its own, and a diagram printed again over its solution is no other example.
-pub const KEY_VERSION: u32 = 20;
+/// 21: a position given in words starts a game, a label can have small letters among its figures (`D2a`), and
+/// a labelled line goes back past a game quoted at length.
+pub const KEY_VERSION: u32 = 21;
 /// Most folders chosen (plan A9-N15c).
 pub const MAX_FOLDERS: usize = 64;
 
