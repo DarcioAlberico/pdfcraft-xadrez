@@ -19,10 +19,12 @@
 //!    `ACCEPT_MIN_CONFIDENCE` = 0.80 when it names none; squares at or below `UNCERTAIN_SQUARE_THRESHOLD` =
 //!    0.90, or below the gate, are listed). A reading the decoder repaired has a square at most 0.5 and never passes:
 //!    a person confirms it.
-//! 6. A board the gate refused is read once more, in one more call for the batch, after the
+//! 6. A board the gate refused is read again, in one more call for the batch each time: after the
 //!    retry's preprocessing ([`Preprocessing`]: by default its empty hatched or stippled dark
-//!    squares painted flat, see [`super::preprocess`]); the second reading replaces the first only
-//!    when the gate accepts it.
+//!    squares painted flat, see [`super::preprocess`]), then, cut from a contour, from
+//!    its box (a corner of the contour may be off) and from its crop before the trimming (which may
+//!    take a part of the squares along), each also after the preprocessing. A later reading replaces
+//!    the first only when the gate accepts it.
 //!
 //! A board that cannot be read, or reads as an illegal position, is a value
 //! ([`Unreadable`], [`ReadPosition::legality`]), never an error or a panic.
@@ -327,7 +329,7 @@ fn read_capped(
     let mut readings = Vec::with_capacity(candidates.len());
     let per_call = model.map_or(1, boards_per_call);
     // The squares of the boards waiting for the model, and their slots in `readings`.
-    let mut batch = Batch { squares: Vec::new(), slots: Vec::new(), boards: Vec::new(), retry: preprocessing.retry };
+    let mut batch = Batch { squares: Vec::new(), slots: Vec::new(), boards: Vec::new(), steps: preprocessing };
     let mut model_boards = 0_usize;
     for (index, candidate) in candidates.iter().enumerate() {
         let (source, outcome) = match (&candidate.placement, model) {
@@ -339,17 +341,17 @@ fn read_capped(
                 } else {
                     model_boards = model_boards.saturating_add(1);
                     // `squares` fails only on an empty board, which `board_image` never returns.
-                    board_image(page, geometry, dpi, candidate).and_then(|board| {
+                    cut_board(page, geometry, dpi, candidate).and_then(|(board, others)| {
                         let board = preprocessed(board, preprocessing.first);
-                        model_squares(&board).map(|squares| (squares, board)).ok_or(Unreadable::OffPage)
+                        model_squares(&board).map(|squares| (squares, board, others)).ok_or(Unreadable::OffPage)
                     })
                 };
                 match outcome {
-                    Ok((squares, board)) => {
+                    Ok((squares, board, others)) => {
                         batch.squares.extend(squares);
                         batch.slots.push(readings.len());
-                        if !batch.retry.is_none() {
-                            batch.boards.push(board);
+                        if !batch.steps.retry.is_none() {
+                            batch.boards.push((board, others));
                         }
                         // Filled in when the batch runs.
                         (ReadingSource::Model, Err(Unreadable::NoModel))
@@ -380,37 +382,48 @@ fn preprocessed(board: GrayImage, steps: Steps) -> GrayImage {
 struct Batch {
     squares: Vec<f32>,
     slots: Vec<usize>,
-    /// The boards as read, kept for the retry; empty when there is none.
-    boards: Vec<GrayImage>,
-    retry: Steps,
+    /// The boards as read and their other crops ([`cut_board`]), kept for the retry; empty when there is none.
+    boards: Vec<(GrayImage, Vec<GrayImage>)>,
+    steps: Preprocessing,
 }
 
 impl Batch {
-    /// Classify the waiting boards in one call and fill in their readings; then read again, in
-    /// one more call, the boards the gate refused that the retry's steps change, and keep a
-    /// second reading only when the gate accepts it.
+    /// Classify the waiting boards in one call and fill in their readings; then read again the
+    /// boards the gate refused: after the retry's steps, and from their other crops, each
+    /// as it is and after the steps, when that is another image. A later reading is kept only when the
+    /// gate accepts it, the first that it does.
     fn run(&mut self, model: &dyn SquareClassifier, readings: &mut [BoardReading]) {
         if self.slots.is_empty() {
             return;
         }
         let outcomes = classify_boards(model, &self.squares, self.slots.len());
-        let (mut squares, mut slots) = (Vec::new(), Vec::new());
-        for (k, (&slot, outcome)) in self.slots.iter().zip(outcomes).enumerate() {
-            let refused = outcome.as_ref().is_ok_and(|p| !p.accepted);
-            if refused && let Some(board) = self.boards.get(k) {
-                let other = preprocess(board, self.retry);
-                if other != *board
-                    && let Some(retried) = model_squares(&other)
-                {
-                    squares.extend(retried);
-                    slots.push(slot);
-                }
-            }
+        for (&slot, outcome) in self.slots.iter().zip(outcomes) {
             if let Some(reading) = readings.get_mut(slot) {
                 reading.outcome = outcome;
             }
         }
-        if !slots.is_empty() {
+        // Each refused board's other readings to try, in order.
+        let mut tries: Vec<(usize, std::vec::IntoIter<GrayImage>)> = Vec::new();
+        for (&slot, (board, others)) in self.slots.iter().zip(&self.boards) {
+            if readings.get(slot).is_some_and(refused) {
+                let others: Vec<GrayImage> = others.iter().map(|o| preprocessed(o.clone(), self.steps.first)).collect();
+                let stepped = |b: &GrayImage| Some(preprocess(b, self.steps.retry)).filter(|after| after != b);
+                let again = stepped(board).into_iter().chain(others.iter().flat_map(|o| std::iter::once(o.clone()).chain(stepped(o))));
+                tries.push((slot, again.collect::<Vec<_>>().into_iter()));
+            }
+        }
+        while !tries.is_empty() {
+            let (mut squares, mut slots) = (Vec::new(), Vec::new());
+            tries.retain_mut(|(slot, again)| {
+                let next = if readings.get(*slot).is_some_and(refused) { again.next() } else { None };
+                let Some(retried) = next.as_ref().and_then(model_squares) else { return false };
+                squares.extend(retried);
+                slots.push(*slot);
+                true
+            });
+            if slots.is_empty() {
+                break;
+            }
             for (&slot, outcome) in slots.iter().zip(classify_boards(model, &squares, slots.len())) {
                 if outcome.as_ref().is_ok_and(|p| p.accepted)
                     && let Some(reading) = readings.get_mut(slot)
@@ -423,6 +436,11 @@ impl Batch {
         self.slots.clear();
         self.boards.clear();
     }
+}
+
+/// Whether the gate refused a board that was read.
+fn refused(reading: &BoardReading) -> bool {
+    reading.outcome.as_ref().is_ok_and(|p| !p.accepted)
 }
 
 /// The readings of `boards` boards, whose [`SQUARES_PER_BOARD`] squares each are in `squares`, in
@@ -499,6 +517,24 @@ fn finish(
 /// - With a box only, its pixels are cut and stretched bilinearly (the prototype's embedded
 ///   crop, resized by `split_board_into_cells`). The box is clamped to the raster.
 pub fn board_image(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &DiagramCandidate) -> Result<GrayImage, Unreadable> {
+    cut_board(page, geometry, dpi, candidate).map(|(board, _)| board)
+}
+
+/// The pixels of the candidate's box, stretched to a board.
+fn box_image(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &DiagramCandidate) -> Result<GrayImage, Unreadable> {
+    let view = geometry.user_to_view(candidate.bbox_user).ok_or(Unreadable::BadGeometry)?;
+    let px = view_to_pixels(view, dpi).ok_or(Unreadable::BadGeometry)?;
+    let (width, height) = (page.width(), page.height());
+    let rect = PixelRect { x0: px.x0.min(width), y0: px.y0.min(height), x1: px.x1.min(width), y1: px.y1.min(height) };
+    // Sampled in place: a box as large as the page costs no copy of it.
+    resize_region_bilinear(page, rect, BOARD_SIZE, BOARD_SIZE).ok_or(Unreadable::OffPage)
+}
+
+/// [`board_image`], and the other crops a board cut from its corners has, each another image: a
+/// corner of the contour may be off while the candidate's box is the board's, and trimming a frame
+/// off the crop ([`tighten`]) may take a part of the squares along. A box has none: trimmed, it was
+/// accepted wrong almost as often as right.
+fn cut_board(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &DiagramCandidate) -> Result<(GrayImage, Vec<GrayImage>), Unreadable> {
     if !(dpi.is_finite() && dpi > 0.0) {
         return Err(Unreadable::BadDpi);
     }
@@ -517,16 +553,12 @@ pub fn board_image(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidat
             if beside(|p| p.0, w) || beside(|p| p.1, h) {
                 return Err(Unreadable::OffPage);
             }
-            let board = warp(page, quad, BOARD_SIZE).ok_or(Unreadable::DegenerateQuad)?;
-            Ok(tighten(&board))
+            let whole = warp(page, quad, BOARD_SIZE).ok_or(Unreadable::DegenerateQuad)?;
+            let board = tighten(&whole);
+            let others = box_image(page, geometry, dpi, candidate).ok().into_iter().chain([whole]).filter(|other| *other != board).collect();
+            Ok((board, others))
         }
-        None => {
-            let view = geometry.user_to_view(candidate.bbox_user).ok_or(Unreadable::BadGeometry)?;
-            let px = view_to_pixels(view, dpi).ok_or(Unreadable::BadGeometry)?;
-            let rect = PixelRect { x0: px.x0.min(width), y0: px.y0.min(height), x1: px.x1.min(width), y1: px.y1.min(height) };
-            // Sampled in place: a box as large as the page costs no copy of it.
-            resize_region_bilinear(page, rect, BOARD_SIZE, BOARD_SIZE).ok_or(Unreadable::OffPage)
-        }
+        None => box_image(page, geometry, dpi, candidate).map(|board| (board, Vec::new())),
     }
 }
 
