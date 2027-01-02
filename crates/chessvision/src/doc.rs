@@ -50,6 +50,7 @@ pub mod html;
 pub mod markdown;
 pub mod pgn;
 pub mod reference;
+mod worded;
 pub mod worksheet;
 
 #[cfg(test)]

@@ -841,6 +841,8 @@ pub enum GameOrigin {
     Initial,
     /// The diagram before the moves: page index and the diagram's number on it.
     Diagram { page: u32, diagram: usize, accepted: bool },
+    /// The position the text before the moves gives in words, on that page (`White: ♔e4, a4; Black: …`).
+    Words { page: u32 },
 }
 
 /// A review flag of a game, and where on the page it was raised.
@@ -894,6 +896,8 @@ pub(crate) struct Seed {
     pub fen: Option<Fen>,
     pub accepted: bool,
     pub side_assumed: bool,
+    /// The text gave it in words: `diagram` is no diagram of the page, only a number of its own.
+    pub worded: bool,
 }
 
 /// Where an event is.
@@ -1677,7 +1681,8 @@ fn seed_score(seed: &Seed, number: Option<MoveNumber>) -> Option<(GameScore, Vec
         }
     }
     let mut score = GameScore::new(Some(board.to_string()));
-    let origin = PgnOrigin { page_index: seed.page, diagram: Some(seed.diagram.saturating_add(1)), puzzle: seed.puzzle, ..PgnOrigin::default() };
+    let diagram = (!seed.worded).then(|| seed.diagram.saturating_add(1));
+    let origin = PgnOrigin { page_index: seed.page, diagram, puzzle: seed.puzzle, ..PgnOrigin::default() };
     score.extra_tags.extend(origin.tags().into_iter().map(|(name, value)| Tag { name, value }));
     Some((score, flags, honour))
 }
@@ -1762,9 +1767,22 @@ fn is_label(text: &str) -> bool {
             let rest = chars.as_str();
             rest.is_empty()
                 || (!rest.starts_with('.') && !rest.ends_with('.') && !rest.contains("..") && rest.chars().all(|c| c.is_ascii_digit() || c == '.'))
+                || lettered_levels(word)
         }
         _ => false,
     }
+}
+
+/// Whether `word` is a capital with its levels in figures and small letters, a letter only after a
+/// figure: `D2a`, `M2b833`. Not a move that says its piece's rank (`R1a3`).
+fn lettered_levels(word: &str) -> bool {
+    let mut after_figure = false;
+    let levels = word.chars().skip(1).all(|c| {
+        let ok = c.is_ascii_digit() || (after_figure && matches!(c, 'a'..='h'));
+        after_figure = c.is_ascii_digit();
+        ok
+    });
+    levels && !(word.len() == 4 && word.starts_with(['K', 'Q', 'R', 'B', 'N']) && San::read(word, pdfcraft_chess::san::Lang::En).is_ok())
 }
 
 /// The label `text` (the words before a move) ends in, its `)` last: `A2)`, `In short: B)`.
@@ -1800,7 +1818,7 @@ const MAX_LABELS: usize = 256;
 /// The labels `label` ([`is_label`]) is one of, by what they start with, and whether it is their
 /// first: `B2.1` is the first of `B2`'s, `A2` one of `A`'s, `B` one of the capitals. Without dots
 /// each figure is a level, as books write them (`A222`, then `A2221` and `A2222`), but for a 0,
-/// which no level starts with (`B10` is one of `B`'s).
+/// which no level starts with (`B10` is one of `B`'s). A level can be a small letter (`D2a`, `D2b`).
 pub(super) fn label_group(label: &str) -> (&str, bool) {
     if let Some((group, last)) = label.rsplit_once('.') {
         return (group, last == "1");
@@ -1809,7 +1827,7 @@ pub(super) fn label_group(label: &str) -> (&str, bool) {
     let letter = chars.next().map_or("", |(_, c)| label.get(..c.len_utf8()).unwrap_or(label));
     match chars.next_back() {
         Some((_, '0')) => (letter, false),
-        Some((last, figure)) => (label.get(..last).unwrap_or(letter), figure == '1'),
+        Some((last, figure)) => (label.get(..last).unwrap_or(letter), matches!(figure, '1' | 'a')),
         None if label.starts_with(char::is_lowercase) => ("(a)", label == "a"),
         None => ("(A)", label == "A"),
     }
@@ -2536,10 +2554,11 @@ impl Walker {
             {
                 return Some((at, false));
             }
-            if !quoted(MAX_QUOTED) {
-                return None;
-            }
             let score = &self.games.get(open.game)?.score;
+            // However long the game after it: the label says which one is meant.
+            if !quoted(MAX_QUOTED) {
+                return label.and_then(|label| labelled_at(score, &self.labels, open.game, label, n, san)).map(|at| (at, false));
+            }
             if let Some(node) = captioned.and_then(|fen| shown_move(score, open.lines.first()?, fen, n, san)) {
                 return Some((Some(node), true));
             }
@@ -2664,7 +2683,7 @@ impl Walker {
     /// A diagram showing the position the open game's main line has reached is remembered by
     /// that game ([`Game::shown`]), whatever the moves after it make of the game.
     fn note_shown(&mut self, seed: &Seed) {
-        let Some(fen) = seed.fen.as_ref() else { return };
+        let Some(fen) = seed.fen.as_ref().filter(|_| !seed.worded) else { return };
         let Some((open, game)) = self.open.as_ref().and_then(|o| Some((o, self.games.get(o.game)?))) else { return };
         let Some(main) = open.lines.first() else { return };
         let shows =
@@ -2797,7 +2816,8 @@ impl Walker {
     }
 
     fn keep_spare(&mut self, seed: Seed) {
-        if seed.fen.is_none() {
+        // A position in words is for the text right after it.
+        if seed.fen.is_none() || seed.worded {
             return;
         }
         if self.spare.len() >= MAX_SPARE_DIAGRAMS {
@@ -2870,7 +2890,10 @@ impl Walker {
                     ..Line::default()
                 };
             }
-            if !same && let Anchor::Seed(s) = &anchor {
+            if !same
+                && let Anchor::Seed(s) = &anchor
+                && !s.worded
+            {
                 game.flags.push(GameFlag {
                     page: s.page,
                     source_rect: None,
@@ -3014,7 +3037,11 @@ impl Walker {
                     if honour && number.is_some() {
                         self.numbered.push((seed.page, seed.diagram));
                     }
-                    let origin = GameOrigin::Diagram { page: seed.page, diagram: seed.diagram, accepted: seed.accepted };
+                    let origin = if seed.worded {
+                        GameOrigin::Words { page: seed.page }
+                    } else {
+                        GameOrigin::Diagram { page: seed.page, diagram: seed.diagram, accepted: seed.accepted }
+                    };
                     started_from = Some(seed);
                     (origin, score, flags, honour)
                 }
@@ -3043,7 +3070,7 @@ impl Walker {
             header.apply(&mut score);
         }
         let trusted = match origin {
-            GameOrigin::Initial => true,
+            GameOrigin::Initial | GameOrigin::Words { .. } => true,
             GameOrigin::Diagram { page, diagram, accepted } => {
                 if !accepted {
                     flags.push(ReviewFlag::UntrustedStart { page, diagram });
@@ -3052,7 +3079,7 @@ impl Walker {
             }
         };
         let mut cut = false;
-        if matches!(origin, GameOrigin::Diagram { .. }) {
+        if !matches!(origin, GameOrigin::Initial) {
             cut = held.cut;
             for item in &held.items {
                 let text = match item {

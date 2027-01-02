@@ -394,6 +394,7 @@ pub fn pgn_export(doc: &ChessDoc, book: &PgnBook, positions: PgnPositions, style
 pub(crate) fn with_origin(doc: &ChessDoc, book: &PgnBook, game: &super::games::Game) -> GameScore {
     let (page, diagram) = match game.origin {
         GameOrigin::Diagram { page, diagram, .. } => (page, Some(diagram)),
+        GameOrigin::Words { page } => (page, None),
         GameOrigin::Initial => (game.page, None),
     };
     let puzzle = game.score.extra_tags.iter().find(|t| t.name == "PdfPuzzle").and_then(|t| t.value.parse().ok());
