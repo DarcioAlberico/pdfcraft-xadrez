@@ -348,8 +348,8 @@ fn the_keys_follow_their_inputs_and_their_recipe_is_fixed() {
     assert_eq!(alone.hex(), FROZEN_ALONE_KEY);
 }
 
-const FROZEN_SCAN_KEY: &str = "18aa31d4f19454ae18fdb1a79539dbfb9d3067ddeedc2f15f45ca2fe7afb6846";
-const FROZEN_ALONE_KEY: &str = "67169a8cef0ad94a59a164bf0df1299794cd261a8ed58965cca90b22e3b7578a";
+const FROZEN_SCAN_KEY: &str = "98b0518603cca184c57b18170b9b9b73b6c52b16269b9d7b4229141e5cee4951";
+const FROZEN_ALONE_KEY: &str = "e557807933dfd68f01e5424a94e8d0131d55bf804ab253de3e4e243cbb929ae3";
 
 /// An entry of version 1 as this build wrote it (a page of three diagrams: a font's, read; a
 /// vector board's and an image's, no model), frozen: every later build reads it, or raises

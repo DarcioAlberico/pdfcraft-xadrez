@@ -55,6 +55,9 @@
 //!   line goes on with past words, brackets and paragraphs ([`Walker::look_past`]). On a page read by OCR they also tell which piece an
 //!   illegal move was ([`told_by_next`]), and a move without a number in a lost line has the one
 //!   their numbers give it.
+//! - **A move the line already has.** A numbered move that the line being read has at that number is
+//!   no alternative to itself: it answers the move the line was an alternative to, when that one has
+//!   no reply yet ([`rule_own_move`]).
 //! - **Moves only spoken of.** A move without a number, in regular type, right after words, may be
 //!   one the text only mentions (`9...♕d5 stops ♘e5, but 10.♖e1`). It is played when it can be,
 //!   and the next move of its number is its alternative; when it cannot, and the page's text is the
@@ -131,6 +134,7 @@
 use cozy_chess::{Board, Color};
 use pdfcraft_chess::fen::{Castling, Fen, Position};
 use pdfcraft_chess::origin::PgnOrigin;
+use pdfcraft_chess::placement::{PieceKind, Square};
 use pdfcraft_chess::repair::{CONFIDENCE_ONE_SWAP, GameContext};
 use pdfcraft_chess::san::{San, SanBody, SanError};
 use serde::{Deserialize, Serialize};
@@ -394,26 +398,35 @@ const MIN_TOLD_BY: usize = 3;
 /// `♕a3`), and its line was lost there. `None` when two pieces play as many, or when they play as
 /// well without the move, which then is no move of this line. A pawn's move or a square read
 /// otherwise was tried and left out: mostly the position was wrong, not the print.
+///
+/// A king printed on a square it is not beside is no king wherever the line is (`3.♗c4 ♔c5`): when
+/// only one other piece can go there, fewer moves after it are enough, when all of them play.
 fn told_by_next(score: &GameScore, at: Option<usize>, san: &San, ahead: &[San]) -> Option<San> {
     let SanBody::Move { piece, to, capture, .. } = san.body else { return None };
-    if piece.is_none() || ahead.len() < MIN_TOLD_BY {
+    let board = score.board_after(at)?;
+    let king = Square::from_index(board.king(board.side_to_move()) as usize)?;
+    let beside = king.file().abs_diff(to.file()) <= 1 && king.rank().abs_diff(to.rank()) <= 1;
+    let no_king = piece == Some(PieceKind::King) && !beside;
+    let fewest = if no_king { 1 } else { MIN_TOLD_BY };
+    if piece.is_none() || ahead.len() < fewest {
         return None;
     }
-    let board = score.board_after(at)?;
-    let least = MIN_TOLD_BY.saturating_add(1);
+    let least = fewest.saturating_add(1);
     if let Some((next, rest)) = ahead.split_first()
-        && run_length(board.clone(), next, rest) >= MIN_TOLD_BY
+        && run_length(board.clone(), next, rest) >= fewest
     {
         return None;
     }
     let mut best: Option<(usize, San)> = None;
     let mut tied = false;
+    let mut readings = 0usize;
     for mv in pdfcraft_chess::legal_moves(&board) {
         let Ok(reading) = San::from_move(&board, mv) else { continue };
         let SanBody::Move { piece: p, to: t, capture: c, .. } = reading.body else { continue };
         if t != to || c != capture || p.is_none() || p == piece {
             continue;
         }
+        readings = readings.saturating_add(1);
         let plays = run_length(board.clone(), &reading, ahead);
         match best.as_ref().map_or(0, |(most, _)| *most) {
             most if plays > most => {
@@ -423,7 +436,8 @@ fn told_by_next(score: &GameScore, at: Option<usize>, san: &San, ahead: &[San]) 
             most => tied |= plays == most,
         }
     }
-    best.filter(|(plays, _)| !tied && *plays >= least).map(|(_, reading)| San { body: reading.body, suffix: san.suffix.clone() })
+    let enough = |plays: usize| plays > MIN_TOLD_BY || (plays >= least && plays > ahead.len() && readings == 1);
+    best.filter(|(plays, _)| !tied && enough(*plays)).map(|(_, reading)| San { body: reading.body, suffix: san.suffix.clone() })
 }
 
 /// The fewest moves after an illegal one that must play for them to say it was another with one
@@ -2037,6 +2051,8 @@ enum Placement {
     BoldLine(Line),
     /// The one line goes back to the main line's last move.
     MainTip(usize),
+    /// The one line goes back to this move, whose reply was not printed yet.
+    Back(usize),
     /// The bracket being read holds the replies to this move: the move is played after it.
     Reply(usize),
     /// The variations past line `k` close: their brackets were lost.
@@ -2057,8 +2073,8 @@ type MoveRule = fn(&RuleInput) -> Option<Placement>;
 
 /// The walker's rules, in the order they are tried; each may decide, and every one is tried
 /// unless one reads the move no further ([`Placement::Comment`]).
-const MOVE_RULES: [MoveRule; 8] =
-    [rule_in_prose, rule_after_ellipsis, rule_separator, rule_weight, rule_bold_line, rule_main_line, rule_reply, rule_implied_close];
+const MOVE_RULES: [MoveRule; 9] =
+    [rule_in_prose, rule_after_ellipsis, rule_separator, rule_weight, rule_own_move, rule_bold_line, rule_main_line, rule_reply, rule_implied_close];
 
 /// A move in prose stays in the comment: in a fragment, one numbered before the fragment's start,
 /// which no line of it can hold (`as after 1.e4`); one without a number, not in bold, right after
@@ -2112,6 +2128,40 @@ fn rule_separator(input: &RuleInput) -> Option<Placement> {
 /// Every move read is weighed ([`Open::regular_seen`]).
 fn rule_weight(_: &RuleInput) -> Option<Placement> {
     Some(Placement::Weight)
+}
+
+/// A numbered move the line being read already has at that number is no alternative to itself: it
+/// is the reply to the move the line was an alternative to (`10.♘c4`, then `10.♖e1 ♕f6 11.♘f1`,
+/// then the game's own `10...♕f6`), when that move still has none and the reply is legal there.
+/// One that words lead to, in regular type, is that move spoken of (`the 3...♗b4 set-up`).
+/// The line's last move printed again is that move: the text takes it up (`14.♗xd5` … `carried on a
+/// bit: 14.♗xd5 ♗xd5 15.e3`).
+fn rule_own_move(input: &RuleInput) -> Option<Placement> {
+    let (score, open, seen) = (input.score, input.open, input.seen);
+    let ([line], Some(n)) = (open.lines.as_slice(), seen.number) else { return None };
+    if seen.cued || line.spoken || line.skipped > 0 || (seen.prose_seen && !seen.bold) {
+        return None;
+    }
+    let from = if seen.bold && open.strayed { open.bold_tip } else { line.cursor };
+    let ply = ply_of(n);
+    let before = score.before_ply(from, ply)?;
+    let canonical = |at: Option<usize>| {
+        let board = score.board_after(at)?;
+        San::from_move(&board, seen.san.to_move(&board).ok()?).ok().map(|s| s.to_english())
+    };
+    let own = canonical(before)?;
+    let has_it =
+        score.children(before).iter().any(|&c| score.nodes.get(c).is_some_and(|m| m.san == own) && Some(c) != from && score.leads_to(Some(c), from));
+    if !has_it {
+        return None;
+    }
+    let waits = |&at: &usize| {
+        score.next_ply(Some(at)) == Some(ply)
+            && score.children(Some(at)).is_empty()
+            && score.nodes.get(at).is_some_and(|m| score.leads_to(m.parent, from))
+            && canonical(Some(at)).is_some()
+    };
+    (0..score.nodes.len()).rev().take(MAX_LOOKED_BACK).find(waits).map(Placement::Back)
 }
 
 /// A bold move after regular ones goes on the bold line, when it can be played there: the regular
@@ -3320,7 +3370,10 @@ impl Walker {
                     *line = Line { pending: std::mem::take(&mut line.pending), after_variations: line.after_variations, ..base };
                 }
             }
-            Placement::MainTip(tip) => {
+            Placement::MainTip(tip) | Placement::Back(tip) => {
+                if matches!(placement, Placement::Back(_)) && seen.bold {
+                    (open.bold_tip, open.strayed) = (Some(tip), false);
+                }
                 if let [line] = open.lines.as_mut_slice() {
                     *line = Line {
                         cursor: Some(tip),

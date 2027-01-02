@@ -496,11 +496,12 @@ fn bullet_dots(cells: &[Cell]) -> Option<Vec<Cell>> {
 }
 
 /// A word cleaned of what an old OCR layer or a scan's speck put in it: bullets for full stops
-/// ([`bullet_dots`]), a mark inside a square ([`without_square_marks`]) and letters for digits
-/// ([`misread_digits`]).
+/// ([`bullet_dots`]), a mark inside a square ([`without_square_marks`]), a capital `X`
+/// ([`capital_x`]) and letters for digits ([`misread_digits`]).
 fn cleaned(word: Vec<Cell>, lang: Lang) -> Vec<Cell> {
     let word = bullet_dots(&word).unwrap_or(word);
     let word = without_square_marks(&word, lang).unwrap_or(word);
+    let word = capital_x(&word, lang).unwrap_or(word);
     let word = misread_digits(&word, lang).unwrap_or(word);
     misread_signs(&word, lang).unwrap_or(word)
 }
@@ -510,6 +511,7 @@ fn cleaned(word: Vec<Cell>, lang: Lang) -> Vec<Cell> {
 /// - castling with its zeros or its hyphen set as others (`()-()`, `10...040`: [`mend_castling`]);
 /// - specks after a figurine, or its `x` as another letter (`♗.xf3`, `♕f-3`, `♗Kg3`:
 ///   [`mend_figurine`]);
+/// - a pawn's capture with a speck in it (`f.xe5`: [`mend_capture`]);
 /// - the question mark after a move set as a `P` (`17...♘a4P`, `♗xf7+!P`: [`mend_question`]);
 /// - the sign of a mate or of zugzwang a book's own font draws on a letter (`♕e5m`, `♕a5D`:
 ///   [`mend_sign`]).
@@ -520,6 +522,7 @@ fn misread_signs(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
     mend_ellipsis(&mut mended);
     mend_castling(&mut mended);
     mend_figurine(&mut mended);
+    mend_capture(&mut mended);
     mend_question(&mut mended);
     mend_sign(&mut mended);
     let same = mended.len() == cells.len() && mended.iter().zip(cells).all(|(a, b)| a.ch == b.ch);
@@ -605,14 +608,20 @@ fn mend_castling(cells: &mut Vec<Cell>) {
     }
 }
 
-/// A figurine's move with specks between the piece and what follows (`♗.xf3`, `♗+,b2`), a hyphen
-/// inside its square (`♕f-3`), or its `x` set as another letter (`♗Kg3`, `♘ye5`, `♗Xb4`).
+/// A figurine's move with a full stop before it that no number has (`.♗c5`, `".♗xb4`), specks
+/// between the piece and what follows (`♗.xf3`, `♗+,b2`, `♘)f3`), a hyphen inside its square
+/// (`♕f-3`) or after it (`27♗g7-`, a `+` cut short; `♖g1-g6-♖xf6` is a plan), or its `x` set as
+/// another letter (`♗Kg3`, `♘ye5`, `♗Xb4`).
 fn mend_figurine(cells: &mut Vec<Cell>) {
+    let lead = cells.iter().take_while(|c| LEADING.contains(&c.ch)).count();
+    if matches!(cells.get(lead..), Some([dot, piece, ..]) if dot.ch == '.' && figurine_piece(piece.ch).is_some()) {
+        cells.remove(lead);
+    }
     let start = number_end(cells).max(cells.iter().take_while(|c| LEADING.contains(&c.ch)).count());
     if !cells.get(start).is_some_and(|c| figurine_piece(c.ch).is_some()) {
         return;
     }
-    let specks = cells.iter().skip(start + 1).take_while(|c| matches!(c.ch, '.' | ',' | '\'' | '-' | '+' | '*')).count();
+    let specks = cells.iter().skip(start + 1).take_while(|c| matches!(c.ch, '.' | ',' | '\'' | '-' | '+' | '*' | ')' | '▼')).count();
     if (1..=2).contains(&specks) {
         cells.drain(start + 1..start + 1 + specks);
     }
@@ -624,6 +633,14 @@ fn mend_figurine(cells: &mut Vec<Cell>) {
     {
         cells.remove(hyphen);
     }
+    if let [.., f, r, hyphen] = cells.as_slice()
+        && file(Some(f))
+        && rank(Some(r))
+        && hyphen.ch == '-'
+        && cells.iter().filter(|c| c.ch == '-').count() == 1
+    {
+        cells.pop();
+    }
     // Right after the piece, or after the file or rank it leaves.
     for i in [start + 1, start + 2] {
         let square = file(cells.get(i + 1)) && rank(cells.get(i + 2));
@@ -631,6 +648,30 @@ fn mend_figurine(cells: &mut Vec<Cell>) {
             c.ch = 'x';
         }
     }
+}
+
+/// A pawn's capture with a speck beside its `x` (`f.xe5`, `f-xg.5`).
+fn mend_capture(cells: &mut Vec<Cell>) {
+    let start = number_end(cells).max(cells.iter().take_while(|c| LEADING.contains(&c.ch)).count());
+    let file = |c: &Cell| ('a'..='h').contains(&c.ch);
+    if matches!(cells.get(start..), Some([from, speck, x, to, ..])
+        if file(from) && matches!(speck.ch, '.' | ',' | '-' | '\'') && x.ch == 'x' && file(to))
+    {
+        cells.remove(start + 1);
+    }
+    if matches!(cells.get(start..), Some([from, x, to, speck, rank, ..])
+        if file(from) && x.ch == 'x' && file(to) && matches!(speck.ch, '.' | ',') && ('1'..='8').contains(&rank.ch))
+    {
+        cells.remove(start + 3);
+    }
+}
+
+/// A piece's capture with its `x` set as a capital (`RXe1`, and `KXhl` with the rank misread too).
+fn capital_x(cells: &[Cell], lang: Lang) -> Option<Vec<Cell>> {
+    let at =
+        cells.windows(3).position(|w| matches!(w, [piece, x, to] if piece.ch.is_ascii_uppercase() && x.ch == 'X' && ('a'..='h').contains(&to.ch)))?;
+    let small: Vec<Cell> = cells.iter().enumerate().map(|(i, c)| if i == at + 1 { Cell { ch: 'x', ..*c } } else { *c }).collect();
+    if reads_as_move(&small, lang) { Some(small) } else { misread_digits(&small, lang) }
 }
 
 /// The question marks after a move set as a `P`, or as a 2 after an exclamation mark (`a4P`,
@@ -842,7 +883,8 @@ fn split_number(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>,
 
 /// A move an old OCR layer split where no word ends, from word `i`: the number apart from its full
 /// stop (`21` `.Rd7`), or the 1 of a capture's or a numbered move's square, read as a letter, from
-/// its file (`Rxc` `l`, `27.Qc` `l`). The number may be split too (`3 1 .Qxe8` is move 31), but not where the line starts: its
+/// its file (`Rxc` `l`, `27.Qc` `l`; `♕d` `1+` and `Qe` `1+`, with no number, where the piece is a figurine
+/// or the rank has the mark of a move after it). The number may be split too (`3 1 .Qxe8` is move 31), but not where the line starts: its
 /// first digit may be an exercise's. The words joined, and how many, when together they read as a
 /// move.
 fn split_move(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>, usize)> {
@@ -866,7 +908,13 @@ fn split_move(words: &[Vec<Cell>], i: usize, lang: Lang) -> Option<(Vec<Cell>, u
         p.number.is_some() && matches!(chars.get(p.core), Some([piece, 'a'..='h']) if piece.is_uppercase() || figurine_piece(*piece).is_some())
     };
     let one = matches!(next.as_slice(), [c, marks @ ..] if matches!(c.ch, 'l' | 'I' | '1') && marks.iter().all(|m| !m.ch.is_alphanumeric()));
-    if number && whole && stopped(i + 1) || (capture || numbered) && one { join(2) } else { None }
+    // `♕d 1 -d2` is a manoeuvre told in words.
+    let goes_on = words.get(i + 2).is_some_and(|w| w.first().is_some_and(|c| matches!(c.ch, '-' | '–' | '—')));
+    let marked = next.iter().any(|c| matches!(c.ch, '+' | '#' | '!' | '?'));
+    let lead = word.iter().take_while(|c| LEADING.contains(&c.ch)).count();
+    let piece = matches!(word.get(lead..), Some([p, f]) if ('a'..='h').contains(&f.ch)
+        && (figurine_piece(p.ch).is_some() || (marked && p.ch.is_ascii_uppercase())));
+    if number && whole && stopped(i + 1) || (capture || numbered || (piece && !goes_on)) && one { join(2) } else { None }
 }
 
 /// A word a text layer lost a space in, cut where the space was: before Black's figurine right
@@ -969,10 +1017,10 @@ pub(crate) fn join_split_moves(words: Vec<Vec<Cell>>, lang: Lang, near: &[u16]) 
             continue;
         }
         // A figurine with nothing after it but a speck, its move number before it or not
-        // (`♖`, `15.♖`, `15♖.`).
+        // (`♖`, `15.♖`, `15♖.`, `♘,`, `♖..`).
         let lone_figurine = matches!(
             word.get(number_end(word)..).unwrap_or(&[]),
-            [c, speck @ ..] if figurine_piece(c.ch).is_some() && matches!(speck, [] | [Cell { ch: '.', .. }])
+            [c, speck @ ..] if figurine_piece(c.ch).is_some() && speck.len() <= 2 && speck.iter().all(|s| matches!(s.ch, '.' | ','))
         );
         // A promotion cut off its move (`e8` `=Q`), not a row of signs after it (`=====`).
         let promotion_next =
