@@ -853,8 +853,7 @@ fn a_refused_board_is_read_from_its_other_crop() {
     if let Some([_, _, _, bottom_left]) = corners.corners.as_mut() {
         bottom_left.1 += 8.0;
     }
-    let (trimmed, cut) = cut_board(&image, &geometry, DPI, &corners).unwrap();
-    let others = cut.others(&trimmed);
+    let (_, others) = cut_board(&image, &geometry, DPI, &corners).unwrap();
     assert_eq!(others.len(), 2);
     assert_eq!(others[0], box_image(&image, &geometry, DPI, &corners).unwrap());
     for other in &others {
@@ -863,12 +862,9 @@ fn a_refused_board_is_read_from_its_other_crop() {
         assert!(reading.accepted(), "{reading:?}");
         assert_eq!(placement_of(reading), ENDGAME);
     }
-    // A box is read as it is; when that is refused, trimmed.
     let boxed = DiagramCandidate { corners: None, ..box_quad_candidate(&geometry, outer) };
-    let (as_it_is, cut) = cut_board(&image, &geometry, DPI, &boxed).unwrap();
-    let inside = cut.others(&as_it_is).pop().expect("there is a frame to trim");
-    let model = Only { of: model_squares(&inside).unwrap(), fen: ENDGAME, calls: RefCell::default() };
-    assert!(read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0].accepted());
+    let (as_it_is, others) = cut_board(&image, &geometry, DPI, &boxed).unwrap();
+    assert!(others.is_empty(), "a box has no other crop");
     // A board no crop of which the gate accepts keeps its first reading; one the gate accepts is
     // read once.
     let model = Only { of: Vec::new(), fen: ENDGAME, calls: RefCell::default() };
@@ -876,9 +872,4 @@ fn a_refused_board_is_read_from_its_other_crop() {
     let model = Only { of: model_squares(&as_it_is).unwrap(), fen: ENDGAME, calls: RefCell::default() };
     assert!(read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0].accepted());
     assert_eq!(*model.calls.borrow(), [SQUARES_PER_BOARD]);
-    // With nothing to trim there is no other crop.
-    let mut bare = Page::new(240, 240);
-    bare.draw(ENDGAME, placed(20.0, 20.0, 0.0));
-    let (board, cut) = cut_board(&bare.image(), &geometry, DPI, &box_candidate(&geometry, 20.0, 20.0)).unwrap();
-    assert!(cut.others(&board).is_empty());
 }

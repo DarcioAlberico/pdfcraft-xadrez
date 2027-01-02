@@ -21,9 +21,9 @@
 //!    a person confirms it.
 //! 6. A board the gate refused is read again, in one more call for the batch each time: after the
 //!    retry's preprocessing ([`Preprocessing`]: by default its empty hatched or stippled dark
-//!    squares painted flat, see [`super::preprocess`]), then cut the other ways (its box when a
-//!    corner of its contour may be off; its crop before the trimming, which may take a part of the
-//!    squares along; a box, trimmed), each also after the preprocessing. A later reading replaces
+//!    squares painted flat, see [`super::preprocess`]), then, cut from a contour, from
+//!    its box (a corner of the contour may be off) and from its crop before the trimming (which may
+//!    take a part of the squares along), each also after the preprocessing. A later reading replaces
 //!    the first only when the gate accepts it.
 //!
 //! A board that cannot be read, or reads as an illegal position, is a value
@@ -341,17 +341,17 @@ fn read_capped(
                 } else {
                     model_boards = model_boards.saturating_add(1);
                     // `squares` fails only on an empty board, which `board_image` never returns.
-                    cut_board(page, geometry, dpi, candidate).and_then(|(board, cut)| {
+                    cut_board(page, geometry, dpi, candidate).and_then(|(board, others)| {
                         let board = preprocessed(board, preprocessing.first);
-                        model_squares(&board).map(|squares| (squares, board, cut)).ok_or(Unreadable::OffPage)
+                        model_squares(&board).map(|squares| (squares, board, others)).ok_or(Unreadable::OffPage)
                     })
                 };
                 match outcome {
-                    Ok((squares, board, cut)) => {
+                    Ok((squares, board, others)) => {
                         batch.squares.extend(squares);
                         batch.slots.push(readings.len());
                         if !batch.steps.retry.is_none() {
-                            batch.boards.push((board, cut));
+                            batch.boards.push((board, others));
                         }
                         // Filled in when the batch runs.
                         (ReadingSource::Model, Err(Unreadable::NoModel))
@@ -382,14 +382,14 @@ fn preprocessed(board: GrayImage, steps: Steps) -> GrayImage {
 struct Batch {
     squares: Vec<f32>,
     slots: Vec<usize>,
-    /// The boards as read and how they were cut, kept for the retry; empty when there is none.
-    boards: Vec<(GrayImage, Cut)>,
+    /// The boards as read and their other crops ([`cut_board`]), kept for the retry; empty when there is none.
+    boards: Vec<(GrayImage, Vec<GrayImage>)>,
     steps: Preprocessing,
 }
 
 impl Batch {
     /// Classify the waiting boards in one call and fill in their readings; then read again the
-    /// boards the gate refused: after the retry's steps, and from their other crops ([`Cut`]), each
+    /// boards the gate refused: after the retry's steps, and from their other crops, each
     /// as it is and after the steps, when that is another image. A later reading is kept only when the
     /// gate accepts it, the first that it does.
     fn run(&mut self, model: &dyn SquareClassifier, readings: &mut [BoardReading]) {
@@ -404,9 +404,9 @@ impl Batch {
         }
         // Each refused board's other readings to try, in order.
         let mut tries: Vec<(usize, std::vec::IntoIter<GrayImage>)> = Vec::new();
-        for (&slot, (board, cut)) in self.slots.iter().zip(&self.boards) {
+        for (&slot, (board, others)) in self.slots.iter().zip(&self.boards) {
             if readings.get(slot).is_some_and(refused) {
-                let others: Vec<GrayImage> = cut.others(board).into_iter().map(|o| preprocessed(o, self.steps.first)).collect();
+                let others: Vec<GrayImage> = others.iter().map(|o| preprocessed(o.clone(), self.steps.first)).collect();
                 let stepped = |b: &GrayImage| Some(preprocess(b, self.steps.retry)).filter(|after| after != b);
                 let again = stepped(board).into_iter().chain(others.iter().flat_map(|o| std::iter::once(o.clone()).chain(stepped(o))));
                 tries.push((slot, again.collect::<Vec<_>>().into_iter()));
@@ -520,28 +520,6 @@ pub fn board_image(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidat
     cut_board(page, geometry, dpi, candidate).map(|(board, _)| board)
 }
 
-/// How a board was cut, and so which other crops of it there are: a corner of a contour may be off
-/// while the box around it is the board's, trimming a frame off its crop ([`tighten`]) sometimes
-/// takes a part of the squares along, and a box with a frame in it is not trimmed.
-enum Cut {
-    /// Warped from its corners and trimmed: the candidate's box, when it is on the page, and the
-    /// crop not trimmed.
-    Corners { boxed: Option<GrayImage>, whole: GrayImage },
-    /// The box as it is.
-    Box,
-}
-
-impl Cut {
-    /// The crops `board` is not, each another image: the likelier to be right first.
-    fn others(&self, board: &GrayImage) -> Vec<GrayImage> {
-        let others = match self {
-            Cut::Corners { boxed, whole } => boxed.iter().chain([whole]).cloned().collect(),
-            Cut::Box => vec![tighten(board)],
-        };
-        others.into_iter().filter(|other| other != board).collect()
-    }
-}
-
 /// The pixels of the candidate's box, stretched to a board.
 fn box_image(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &DiagramCandidate) -> Result<GrayImage, Unreadable> {
     let view = geometry.user_to_view(candidate.bbox_user).ok_or(Unreadable::BadGeometry)?;
@@ -552,8 +530,11 @@ fn box_image(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &Di
     resize_region_bilinear(page, rect, BOARD_SIZE, BOARD_SIZE).ok_or(Unreadable::OffPage)
 }
 
-/// [`board_image`] and how it was cut.
-fn cut_board(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &DiagramCandidate) -> Result<(GrayImage, Cut), Unreadable> {
+/// [`board_image`], and the other crops a board cut from its corners has, each another image: a
+/// corner of the contour may be off while the candidate's box is the board's, and trimming a frame
+/// off the crop ([`tighten`]) may take a part of the squares along. A box has none: trimmed, it was
+/// accepted wrong almost as often as right.
+fn cut_board(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &DiagramCandidate) -> Result<(GrayImage, Vec<GrayImage>), Unreadable> {
     if !(dpi.is_finite() && dpi > 0.0) {
         return Err(Unreadable::BadDpi);
     }
@@ -572,10 +553,12 @@ fn cut_board(page: &GrayImage, geometry: &PageGeometry, dpi: f32, candidate: &Di
             if beside(|p| p.0, w) || beside(|p| p.1, h) {
                 return Err(Unreadable::OffPage);
             }
-            let board = warp(page, quad, BOARD_SIZE).ok_or(Unreadable::DegenerateQuad)?;
-            Ok((tighten(&board), Cut::Corners { boxed: box_image(page, geometry, dpi, candidate).ok(), whole: board }))
+            let whole = warp(page, quad, BOARD_SIZE).ok_or(Unreadable::DegenerateQuad)?;
+            let board = tighten(&whole);
+            let others = box_image(page, geometry, dpi, candidate).ok().into_iter().chain([whole]).filter(|other| *other != board).collect();
+            Ok((board, others))
         }
-        None => box_image(page, geometry, dpi, candidate).map(|board| (board, Cut::Box)),
+        None => box_image(page, geometry, dpi, candidate).map(|board| (board, Vec::new())),
     }
 }
 
