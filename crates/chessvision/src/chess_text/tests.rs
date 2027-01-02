@@ -442,7 +442,7 @@ fn a_number_misread_alone_on_its_line_is_read_from_the_lines_around_it() {
 #[test]
 fn signs_a_scan_misread_are_read_again() {
     // (printed, the moves read)
-    let cases: [(&str, &[&str]); 13] = [
+    let cases: [(&str, &[&str]); 17] = [
         ("2.♕e5m ♔xe5m; 3.♖h8m", &["Qe5#", "Kxe5#", "Rh8#"]),
         ("8.0 00 ♘xe4 9.0 00! ♘f6", &["0-0-0", "Nxe4", "0-0-0", "Nf6"]),
         ("13...0 14.♘f3 ♗d6", &["0-0", "Nf3", "Bd6"]),
@@ -456,6 +456,10 @@ fn signs_a_scan_misread_are_read_again() {
         ("12.0 0 0! ♗d6", &["0-0-0", "Bd6"]),
         ("15♖. d1 ♕c7 16.♖ e 1", &["Rd1", "Qc7", "Re1"]),
         ("(11...0 0) 12.♖e1", &["0-0", "Re1"]),
+        ("2♘)f3 .♗c5 \".♗xb4 ♗▼h3 27♗g7- .♗.xc5 ♘, xd4 ♖.. e8", &["Nf3", "Bc5", "Bxb4", "Bh3", "Bg7", "Bxc5", "Nxd4", "Re8"]),
+        ("♕d 1+ ♖e 1 Qe 1+ Rb l+ 9 f.xe5 f-xg.5", &["Qd1+", "Re1", "Qe1+", "Rb1+", "fxe5", "fxg5"]),
+        ("usually ♕d 1 -d2 or ♖g1-g6- ♖xf6", &["Rxf6"]),
+        ("27.RXel KXhl 12.e4 ♗f8-g7", &["Rxe1", "Kxh1", "e4", "Bf8-g7"]),
     ];
     for (printed, want) in cases {
         let read = Page::new().text(printed).read(Some(Lang::En));

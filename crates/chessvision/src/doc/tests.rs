@@ -934,7 +934,7 @@ fn the_moves_that_follow_tell_which_piece_was_misread() {
     // So few moves do not say the book's own text has a misprint.
     assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4 Nf6 5.Nc3", false).1[4], MoveStatus::Illegal);
     // Too few moves after it, or moves that do not play: it stays illegal.
-    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Ba4", true).1[4], MoveStatus::Illegal);
+    assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Qb5 a6 4.Ba4", true).1[4], MoveStatus::Illegal);
     assert_eq!(read_line("1.e4 e5 2.Nf3 Nc6 3.Kb5 a6 4.Bb4 Nf6 5.Nc3", true).1[4], MoveStatus::Illegal);
     // The queen and the bishop both reach e2, and the moves after it say nothing of which.
     assert_eq!(read_line("1.e4 e5 2.Nf3 a6 3.Re2 h6 4.a3 h5 5.a4", true).1[4], MoveStatus::Illegal);
@@ -3904,7 +3904,7 @@ fn the_reading_is_kept_and_an_older_document_walks_as_before() {
     let old = ChessDoc::from_json(&old.to_string()).unwrap();
     let again = walk(&old.pages, WalkRules::BOOK);
     assert_eq!(walked(&again), walked(&doc), "walked from its SAN `exd4` and its flag, as before");
-    assert_eq!(READER_VERSION, 14, "a refused diagram is read from its other crops");
+    assert_eq!(READER_VERSION, 15, "a scan's moves with specks in them are read");
 }
 
 proptest! {
@@ -4193,5 +4193,65 @@ mod rules {
             assert!(said(lines, WalkRules::BOOK), "{lines:?}");
             assert!(!said(lines, WalkRules { implied_close: false, ..WalkRules::BOOK }), "{lines:?}");
         }
+    }
+}
+
+#[test]
+fn a_move_its_line_already_has_answers_the_move_before_the_alternative() {
+    // The game's `10...Qf6` after an alternative that has the same reply, all in bold.
+    let lines = [
+        (20.0, "*1.e4 *e5 *2.Nf3 *Nc6 *3.Bc4 *Bc5 *4.c3 *Nf6 *5.d3 *d6 *6.O-O *O-O *7.Nbd2 *a6 *8.Bb3 *Ba7 *9.h3 *Nh5"),
+        (34.0, "*10.Nc4"),
+        (48.0, "An important point, as *10.Re1 *Qf6 *11.Nf1 (11.d4 exd4) *11...Qg6 *12.Nh4 *Qf6 *13.Nf3 equalises."),
+        (62.0, "*10...Qf6"),
+        (76.0, "*10...Nf4 *11.Bxf4 *exf4 *12.d4 is better for White."),
+        (90.0, "*11.Ne3 *Nf4 *12.Nd5 *Nxd5 *13.exd5"),
+    ];
+    let doc = build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[], &[], &[]));
+    assert!(moves(&doc.pages[0]).iter().all(|m| m.1 == MoveStatus::Valid), "{:?}", moves(&doc.pages[0]));
+    let pgn = bare(&doc, 0);
+    assert!(pgn.contains("9. h3 Nh5 10. Nc4 ("), "{pgn}");
+    assert!(pgn.ends_with("11. Ne3 Nf4 12. Nd5 Nxd5 13. exd5 *"), "{pgn}");
+    // Spoken of in a sentence, it is the move the line has, and answers nothing else.
+    let lines = [
+        (20.0, "1.e4 e6 2.d4 d5 3.Nc3"),
+        (34.0, "3.Nd2 is another way."),
+        (41.0, "3.Nc3 Bb4 4.e5 c5"),
+        (48.0, "Few feel at ease against the 3...Bb4 set-up in practice."),
+    ];
+    let doc = build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[], &[], &[]));
+    assert_eq!(bare(&doc, 0), "1. e4 e6 2. d4 d5 3. Nc3 (3. Nd2) 3... Bb4 4. e5 c5 *");
+    // The line's last move printed again is that move.
+    let lines = [
+        (20.0, "*1.e4 *e6 *2.d4 *d5 *3.Nc3"),
+        (34.0, "3.Nd2 is another way."),
+        (48.0, "*3...Bb4"),
+        (62.0, "The main line."),
+        (76.0, "*3...Bb4 *4.e5 *c5"),
+    ];
+    let doc = build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[], &[], &[]));
+    assert_eq!(bare(&doc, 0), "1. e4 e6 2. d4 d5 3. Nc3 (3. Nd2) 3... Bb4 4. e5 c5 *");
+}
+
+#[test]
+fn a_king_out_of_its_reach_is_the_one_piece_that_can_go_there() {
+    let read = |ocr: bool, text: &str| {
+        let text = page_text(vec![line(20.0, text)]);
+        build_page(&PageInput { ocr, ..input(0, &text, &[], &[], &[]) })
+    };
+    // No king goes from e8 to c5; of the other pieces only the bishop does, and the next move follows.
+    let doc = read(true, "1.e4 e5 2.Nf3 Nc6 3.Bc4 Kc5 4.b4 and White offers a pawn.");
+    assert_eq!(mainline(&doc), ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "b4"]);
+    // Nothing after it says the line is the right one; two pieces can go there; a move after it
+    // does not play; a book's own text layer printed what it meant.
+    for (ocr, text) in [
+        (true, "1.e4 e5 2.Nf3 Nc6 3.Bc4 Kc5 wins."),
+        (true, "1.e4 e5 2.Nf3 Nc6 3.Nc3 d6 4.Kb5 a6"),
+        (true, "1.e4 e5 2.Nf3 Nc6 3.Bc4 Kc5 4.b4 Ke4"),
+        (false, "1.e4 e5 2.Nf3 Nc6 3.Bc4 Kc5 4.b4"),
+    ] {
+        let doc = read(ocr, text);
+        let illegal = moves(&doc.pages[0]).iter().filter(|m| m.1 == MoveStatus::Illegal).count();
+        assert_eq!(illegal, 1, "{text}");
     }
 }
