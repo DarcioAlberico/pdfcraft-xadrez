@@ -4212,6 +4212,11 @@ fn a_move_its_line_already_has_answers_the_move_before_the_alternative() {
     let pgn = bare(&doc, 0);
     assert!(pgn.contains("9. h3 Nh5 10. Nc4 ("), "{pgn}");
     assert!(pgn.ends_with("11. Ne3 Nf4 12. Nd5 Nxd5 13. exd5 *"), "{pgn}");
+    // `4.Bc4` answers `3...Nf6`, not the `3...Nd7` read after it, where its next move plays too.
+    let lines =
+        [(20.0, "1.e4 e5 2.Nf3 Nc6"), (34.0, "2...d6 3.d4 Nf6"), (48.0, "3...Nd7 4.Bc4 c6 5.O-O"), (62.0, "4.Bc4 a6"), (76.0, "4...h6 5.Nc3")];
+    let doc = build_page(&input(0, &page_text(lines.iter().map(|(y, l)| line(*y, l)).collect()), &[], &[], &[]));
+    assert_eq!(bare(&doc, 0), "1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4 Nf6 (3... Nd7 4. Bc4 c6 5. O-O) 4. Bc4 a6 ( 4... h6 5. Nc3)) *");
     // Spoken of in a sentence, it is the move the line has, and answers nothing else.
     let lines = [
         (20.0, "1.e4 e6 2.d4 d5 3.Nc3"),
