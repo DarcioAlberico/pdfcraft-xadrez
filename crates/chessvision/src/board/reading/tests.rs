@@ -820,3 +820,65 @@ fn a_stippled_board_in_a_frame_is_read_on_the_retry() {
     assert_eq!(placement_of(reading), ENDGAME);
     assert!(reading.accepted(), "{reading:?}");
 }
+
+/// A classifier sure of `fen` on the crop `of`, and of nothing on any other.
+struct Only {
+    of: Vec<f32>,
+    fen: &'static str,
+    calls: RefCell<Vec<usize>>,
+}
+
+impl SquareClassifier for Only {
+    fn classify(&self, squares: &[f32], count: usize) -> Result<Vec<f32>, ModelError> {
+        self.calls.borrow_mut().push(count);
+        let weak = || matrix("8/8/8/8/8/8/8/8", 0.4);
+        Ok(squares
+            .chunks(SQUARES_PER_BOARD * SQUARE_VALUES)
+            .flat_map(|board| [if board == self.of { matrix(self.fen, 0.99) } else { weak() }, weak()].concat())
+            .collect())
+    }
+}
+
+#[test]
+fn a_refused_board_is_read_from_its_other_crop() {
+    let (x, y) = (20_usize, 20_usize);
+    let mut page = Page::new(240, 240);
+    page.draw(ENDGAME, placed(x as f32, y as f32, 0.0));
+    let outer = ((x - 12, y - 12), (x + SIDE as usize + 12, y + SIDE as usize + 12));
+    frame(&mut page, outer.0, outer.1, 3);
+    let (geometry, image) = (page.geometry(Rotation::R0), page.image());
+    // A contour's crop is trimmed of its frame; when that one is refused, its box and the crop
+    // before the trimming are read. Here one corner of the contour is off.
+    let mut corners = box_quad_candidate(&geometry, outer);
+    if let Some([_, _, _, bottom_left]) = corners.corners.as_mut() {
+        bottom_left.1 += 8.0;
+    }
+    let (trimmed, cut) = cut_board(&image, &geometry, DPI, &corners).unwrap();
+    let others = cut.others(&trimmed);
+    assert_eq!(others.len(), 2);
+    assert_eq!(others[0], box_image(&image, &geometry, DPI, &corners).unwrap());
+    for other in &others {
+        let model = Only { of: model_squares(other).unwrap(), fen: ENDGAME, calls: RefCell::default() };
+        let reading = &read(&image, &geometry, DPI, std::slice::from_ref(&corners), Some(&model))[0];
+        assert!(reading.accepted(), "{reading:?}");
+        assert_eq!(placement_of(reading), ENDGAME);
+    }
+    // A box is read as it is; when that is refused, trimmed.
+    let boxed = DiagramCandidate { corners: None, ..box_quad_candidate(&geometry, outer) };
+    let (as_it_is, cut) = cut_board(&image, &geometry, DPI, &boxed).unwrap();
+    let inside = cut.others(&as_it_is).pop().expect("there is a frame to trim");
+    let model = Only { of: model_squares(&inside).unwrap(), fen: ENDGAME, calls: RefCell::default() };
+    assert!(read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0].accepted());
+    // A board no crop of which the gate accepts keeps its first reading; one the gate accepts is
+    // read once.
+    let model = Only { of: Vec::new(), fen: ENDGAME, calls: RefCell::default() };
+    assert!(!read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0].accepted());
+    let model = Only { of: model_squares(&as_it_is).unwrap(), fen: ENDGAME, calls: RefCell::default() };
+    assert!(read(&image, &geometry, DPI, std::slice::from_ref(&boxed), Some(&model))[0].accepted());
+    assert_eq!(*model.calls.borrow(), [SQUARES_PER_BOARD]);
+    // With nothing to trim there is no other crop.
+    let mut bare = Page::new(240, 240);
+    bare.draw(ENDGAME, placed(20.0, 20.0, 0.0));
+    let (board, cut) = cut_board(&bare.image(), &geometry, DPI, &box_candidate(&geometry, 20.0, 20.0)).unwrap();
+    assert!(cut.others(&board).is_empty());
+}
